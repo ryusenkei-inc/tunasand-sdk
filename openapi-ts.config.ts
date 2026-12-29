@@ -1,0 +1,83 @@
+import { createRequire } from 'node:module';
+import { defineConfig, type Plugins } from '@hey-api/openapi-ts';
+
+/* 公開の SDK の型とクライアント（src/gen/<文書>、追跡しない。インストールと型検査とビルドで作り直す）
+   - 元は本体が書き出す文書（@tunasand/openapi）。SDK は本体のコードを読まず、文書から生成する
+   - 呼び先は接続の設定の基点（文書の servers を使わない）
+   - 冪等の鍵はクライアントが付ける（生成の引数では任意） */
+
+/** 文書のファイル（開発の依存 @tunasand/openapi の openapi/<名前>.json） */
+const documentOf = (name: string): string => createRequire(import.meta.url).resolve(`@tunasand/openapi/openapi/${name}.json`);
+
+/** 経路を持つ文書（型、関数、fetch のクライアント） */
+const HTTP_DOCUMENTS = ['workspace', 'console'] as const;
+
+/** 本体が型の文書に書くテンプレートリテラルの埋め込みの pattern（.* は ${string}、数の形は ${number}） */
+const TEMPLATE_HOLES = [
+  ['.*', 'string'],
+  ['-?[0-9]+(?:\\.[0-9]+)?', 'number'],
+] as const;
+
+/** 正規表現で文字そのものを表すときにエスケープする文字 */
+const ESCAPED = '\\^$.*+?()[]{}|';
+
+/** pattern がテンプレートリテラルの形なら型を戻す（ほかの pattern は既定の文字列） */
+const templateType: NonNullable<Plugins.HeyApiTypeScript.Resolvers['string']> = (ctx) => {
+  const pattern = ctx.schema.pattern;
+  if (!pattern?.startsWith('^') || !pattern.endsWith('$')) return undefined;
+  const template = ctx.$.type.template();
+  let text = '';
+  let holes = 0;
+  for (let i = 1; i < pattern.length - 1; ) {
+    const hole = TEMPLATE_HOLES.find(([p]) => pattern.startsWith(p, i));
+    if (hole) {
+      if (text) template.add(text);
+      template.add(ctx.$.type(hole[1]));
+      text = '';
+      holes++;
+      i += hole[0].length;
+    } else if (pattern[i] === '\\' && i + 1 < pattern.length - 1) {
+      text += pattern[i + 1];
+      i += 2;
+    } else if (ESCAPED.includes(pattern[i]!)) {
+      return undefined;
+    } else {
+      text += pattern[i];
+      i++;
+    }
+  }
+  if (!holes) return undefined;
+  if (text) template.add(text);
+  return template;
+};
+
+type Operation = { 'x-tunasand-kind'?: string; parameters?: { in?: string; name?: string; required?: boolean }[] };
+type Spec = { paths?: Record<string, Record<string, Operation>> };
+
+/** 外に出す操作だけを残す（区分 x-tunasand-kind が public。/v0 と、外に渡す版のない経路） */
+const publicOperations = (spec: Spec): void => {
+  const paths = spec.paths ?? {};
+  for (const [path, item] of Object.entries(paths)) {
+    for (const [method, operation] of Object.entries(item)) if (operation['x-tunasand-kind'] !== 'public') delete item[method];
+    if (!Object.keys(item).length) delete paths[path];
+  }
+};
+
+/** 冪等の鍵のヘッダーを任意の引数にする（クライアントが GET でない要求に付ける。呼ぶ側は業務で決まる鍵と再試行の鍵だけを渡す） */
+const optionalIdempotencyKey = (spec: Spec): void => {
+  for (const item of Object.values(spec.paths ?? {}))
+    for (const operation of Object.values(item))
+      for (const p of operation.parameters ?? []) if (p.in === 'header' && p.name?.toLowerCase() === 'idempotency-key') p.required = false;
+};
+
+export default defineConfig([
+  ...HTTP_DOCUMENTS.map((name) => ({
+    input: documentOf(name),
+    output: { path: `src/gen/${name}`, importFileExtension: '.ts' },
+    // 使う操作のない部品は生成しない（orphans）
+    parser: { filters: { orphans: false }, patch: { input: (spec: object) => [publicOperations, optionalIdempotencyKey].forEach((patch) => patch(spec as Spec)) } },
+    plugins: [{ name: '@hey-api/client-fetch' as const, baseUrl: false, throwOnError: true }, { name: '@hey-api/sdk' as const, auth: false, responseStyle: 'data' as const }],
+  })),
+  // コアとアプリのコードが受け渡す値の型（部品だけの文書）
+  { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }] },
+]);

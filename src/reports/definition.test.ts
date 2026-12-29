@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { bucketStartOf, bucketStartsOf, type ReportDefinition, reportProblems, reportRangeOf } from './definition.ts';
+
+const DEAL = '0193b5a0-0000-7000-8000-000000000001';
+const PAYMENT = '0193b5a0-0000-7000-8000-000000000002';
+
+const base: ReportDefinition = {
+  values: [
+    { key: 'deals', label: '成約数', source: { collection: DEAL, at: 'closed_on' }, measure: 'count' },
+    { key: 'amount', label: '成約額', source: { collection: DEAL, at: 'closed_on' }, measure: { sum: 'amount' } },
+    { key: 'unit', label: '客単価', ratio: ['amount', 'deals'], unit: { suffix: '円' } },
+  ],
+  rows: [{ kind: 'field', field: 'status' }],
+  columns: [{ kind: 'period', bucket: 'month' }],
+  filters: [],
+  period: { kind: 'relative', last: 6, unit: 'month', current: true },
+  chart: 'table',
+  chartValue: 'deals',
+};
+
+describe('定義の誤り', () => {
+  it('正しい定義は誤りがないこと', () => {
+    expect(reportProblems(base, '2026-12-19')).toEqual([]);
+  });
+
+  it('形の違う定義は invalid と位置を返すこと', () => {
+    expect(reportProblems({ ...base, values: [] })).toEqual([{ path: 'values', code: 'invalid' }]);
+  });
+
+  it('比率がない値か比率を指すと ratio_target を返すこと', () => {
+    const values = [...base.values, { key: 'bad', label: '誤り', ratio: ['unit', 'missing'], unit: 'percent' } as const];
+    expect(reportProblems({ ...base, values })).toEqual([{ path: 'values.3.ratio', code: 'ratio_target' }]);
+  });
+
+  it('件数と人数に単位を付けると value_unit を返すこと', () => {
+    const values = [{ ...base.values[0]!, unit: 'yen' } as const, { ...base.values[1]!, unit: 'yen' } as const, base.values[2]!];
+    expect(reportProblems({ ...base, values })).toEqual([{ path: 'values.0.unit', code: 'value_unit' }]);
+  });
+
+  it('グラフの値が値にないと chart_value を返すこと', () => {
+    expect(reportProblems({ ...base, chartValue: 'missing' })).toEqual([{ path: 'chartValue', code: 'chart_value' }]);
+  });
+
+  it('元のコレクションが違う値の組では、元の項目の軸と絞り込みが source_field になること', () => {
+    const values = [base.values[0]!, { key: 'paid', label: '入金額', source: { collection: PAYMENT, at: 'paid_on' }, measure: { sum: 'amount' } } as const];
+    const filters = [{ field: 'kind', op: 'in', values: ['a'] }, { field: 'plan', person: { collection: DEAL, pick: 'latest' }, op: 'filled' }] as const;
+    expect(reportProblems({ ...base, values, filters })).toEqual([
+      { path: 'rows.0', code: 'source_field' },
+      { path: 'filters.0', code: 'source_field' },
+    ]);
+  });
+
+  it('期間の軸のない定義の前の列との差は show_period になること', () => {
+    const values = [{ ...base.values[0]!, show: 'diff_previous' } as const];
+    expect(reportProblems({ ...base, values, columns: [] })).toEqual([{ path: 'values.0.show', code: 'show_period' }]);
+  });
+
+  it('日の区切りが92日を超える期間は day_range になること', () => {
+    expect(reportProblems({ ...base, columns: [{ kind: 'period', bucket: 'day' }], period: { kind: 'fixed', from: '2026-01-01', to: '2026-06-01' } })).toEqual([{ path: 'period', code: 'day_range' }]);
+  });
+
+  it('同じ軸を2回置くと axis_duplicate になること', () => {
+    expect(reportProblems({ ...base, rows: [base.rows[0]!, base.rows[0]!] })).toEqual([{ path: 'rows.1', code: 'axis_duplicate' }]);
+  });
+});
+
+describe('期間', () => {
+  it('今の月を含む直近の6か月は、5か月前の月の初めから来月の初めまでであること', () => {
+    expect(reportRangeOf({ kind: 'relative', last: 6, unit: 'month', current: true }, '2026-12-19')).toEqual({ from: '2026-07-01', to: '2027-01-01' });
+  });
+
+  it('今の四半期を含まない直近の2四半期は、今の四半期の前で切ること', () => {
+    expect(reportRangeOf({ kind: 'relative', last: 2, unit: 'quarter', current: false }, '2026-12-19')).toEqual({ from: '2026-04-01', to: '2026-10-01' });
+  });
+
+  it('週の区切りは週の始まりの設定の曜日から始まること', () => {
+    expect(bucketStartOf('2026-12-19', 'week', 0)).toBe('2026-12-13');
+    expect(bucketStartOf('2026-12-19', 'week', 1)).toBe('2026-12-14');
+    expect(bucketStartsOf({ from: '2026-12-01', to: '2026-12-15' }, 'week', 0)).toEqual(['2026-11-29', '2026-12-06', '2026-12-13']);
+  });
+
+  it('区切りが上限を超えると null を返すこと', () => {
+    expect(bucketStartsOf({ from: '2026-01-01', to: '2026-06-01' }, 'day', 0)).toBeNull();
+  });
+});

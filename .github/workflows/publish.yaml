@@ -1,0 +1,50 @@
+# npm への公開: タグ v<バージョン>
+#   タグは package.json の version と同じ、main のコミットだけ。dist-tag は latest
+#   認証: npm の trusted publishing（OIDC）、トークンは保持しない。出どころ（provenance）を付ける
+#   最初に1回: npm の @tunasand/sdk の設定で、このリポの publish.yaml を trusted publisher に登録する（オーナーの操作）
+#   検査: 型、試験、ビルド（scripts/check-dist.ts）、包みの中身（scripts/check-pack.ts）
+#   包みは pnpm pack で作る（publishConfig の exports を dist に書き換えるため）。公開は npm publish（trusted publishing は npm の CLI が行う）
+name: publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - name: タグの検査（版の形、package.json の version、main のコミット）
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag_invalid $version"; exit 1; }
+          actual=$(node -p "require('./package.json').version")
+          test "$version" = "$actual" || { echo "tag_version_mismatch tag=$version package=$actual"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "release_not_on_main $GITHUB_SHA"; exit 1; }
+      - name: npm の版の検査（trusted publishing は 11.5.1 以上）
+        run: |
+          v=$(npm --version)
+          lowest=$(printf '%s %s' "$v" 11.5.1 | tr ' ' '\n' | sort -V | head -1)
+          test "$lowest" = 11.5.1 || { echo "npm_too_old $v"; exit 1; }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm check:pack
+      - name: 包みを作る
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+      - name: 公開（trusted publishing、provenance）
+        run: npm publish "$RUNNER_TEMP"/pack/*.tgz --access public --tag latest --provenance

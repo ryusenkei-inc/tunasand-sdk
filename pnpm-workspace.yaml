@@ -1,0 +1,12 @@
+# 公開から2日未満のバージョンは解決しない
+minimumReleaseAge: 2880
+minimumReleaseAgeExclude:
+  - "@ryusenkei/*"
+  - "@tunasand/*"
+
+overrides:
+  # @ryusenkei/web が読む @ryusenkei/core を、このパッケージの依存と同じ版に揃える（2つ入ると、ログにトレースの相関が付かない）
+  "@ryusenkei/core": ^0.9.0
+  # rolldown の wasm の binding（tsdown 経由）が 2.0 のベータ版を要求するため、安定版の 1.x に固定
+  "@emnapi/core": ^1.11.3
+  "@emnapi/runtime": ^1.11.3

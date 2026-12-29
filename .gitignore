@@ -1,0 +1,8 @@
+node_modules/
+# ビルドの出力
+dist/
+*.tgz
+# 生成した型とクライアント（openapi-ts.config.ts、インストールと型検査とビルドで作り直す）
+src/gen/
+# テストの見本のアプリ（src/cli/app.test.ts が作って消す）
+.app-*/
