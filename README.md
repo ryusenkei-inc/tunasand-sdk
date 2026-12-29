@@ -62,7 +62,9 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/catalog` | The catalog of names and messages shown to people (`CATALOGS`, error and problem labels) |
 | `@tunasand/sdk/workspace` | Workspace screen paths and the record pages of apps |
 | `@tunasand/sdk/templates` | Reading project template (package) documents and planning the missing apps |
-| `@tunasand/sdk/brand` | The product display name `BRAND_NAME` |
+| `@tunasand/sdk/brand` | The product display name `BRAND_NAME`, the logo shapes `BRAND_MARK` and `BRAND_WORDMARK` |
+| `@tunasand/sdk/brand/palette.css` | The brand colors as CSS variables (`--brand-*`) |
+| `@tunasand/sdk/search-text` | Search normalization shared by server and client (`searchTextOf`, `searchMatcherOf`) |
 | `@tunasand/sdk/login` | `loginProjectTokens`: obtains project API access tokens from the `tunasand login` credentials (Node) |
 | `@tunasand/sdk/skill` | The `SkillContent` shape and validation |
 | `@tunasand/sdk/seo` | Effective page head values (`pageHeadOf`: title, description, canonical, robots, OG, JSON-LD) |

@@ -38,11 +38,13 @@
 | `@tunasand/sdk/rich-text` | 本文のブロックと本文の設定とコンポーネントの型、描画の補助 |
 | `@tunasand/sdk/money` | 通貨と金額の値、丸めと和、表示の書式、入力の解釈、国 |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
-| `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME` |
+| `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME`、ロゴの形`BRAND_MARK`と`BRAND_WORDMARK` |
+| `@tunasand/sdk/brand/palette.css` | 製品の原色のCSS変数（`--brand-*`） |
+| `@tunasand/sdk/search-text` | 検索の正規化（サーバーとブラウザーで同じ関数。`searchTextOf`、`searchMatcherOf`） |
 | `@tunasand/sdk/catalog` | Tunasandの人に見せる名前と文言のカタログ`CATALOGS`（操作、操作の履歴、スキルと作業、運営者の経路、設定の領域と管理の権限、イベントとWebhookの購読、画面、通知、申請、外部関数の時点、APIのエラーの文、検査の問題の文）と`catalogText`、エラーと問題の画面の文`errorLabel`、`errorTitle`、`issueLabel`、`problemLabel`、`mergeMessages`、エラーのコードの型`ErrorCode`と再試行できるコード`RETRYABLE_ERRORS`、本文の上限`FILE_SIZE_MAX`と`JSON_BODY_MAX` |
 | `@tunasand/sdk/workspace` | ワークスペースの画面のパス（`workspaceRecordPath`、`workspaceDataPath`、`workspacePagePath`、`workspaceChannelPath`、`workspaceImportPath`、`workspaceApprovalPath`）と、レコードを持つアプリのページ`recordPagesOf` |
 | `@tunasand/sdk/templates` | プロジェクトのテンプレート（パッケージ）の文書の読み。足りないアプリの引き当て`templateAppOf`、当てる計画に使う`resolvedSuites`と`resolvedTemplateCollection`、確認の画面のパス`packageConfirmPath`。文書は`GET /v0/templates`が返す |
-| `@tunasand/sdk/datetime` | 日付と時刻の値、厳密な解釈と入力の解釈、時間帯の変換、時計、暦と期間の計算、表示の書式 |
+| `@tunasand/sdk/datetime` | 日付と時刻の値、厳密な解釈と入力の解釈、時間帯の変換、時計、暦と期間の計算、表示の書式（日付の範囲の名前`DATE_PRESETS`、流れの見出し`formatDayHeading`、グラフの区間`calendarAxisLabel`、時間帯の表示`timeZoneParts`ほか） |
 | `@tunasand/sdk/i18n` | アプリの文言の表（ICU MessageFormat）とキーでの取り出し`createTranslator`（無いキーと差し込みの不足は型の誤り） |
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形 |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |

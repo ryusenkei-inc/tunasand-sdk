@@ -24,6 +24,8 @@ export default defineConfig([{
   dts: true,
   clean: true,
   sourcemap: false,
+  // 原色の CSS（入口 brand/palette.css）はそのまま dist に置く
+  copy: [{ from: 'src/brand/palette.css', to: 'dist/brand' }],
   // モジュールごとに出力する（利用側の束が、使わないモジュールのzodのスキーマを落とせるように）
   unbundle: true,
   // 外部の依存（@ryusenkei/web）は副作用なしとして扱う。使わないエントリポイントに副作用だけの import を残さないため

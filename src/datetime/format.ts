@@ -146,7 +146,7 @@ export function formatRelative(value: DateValue | null | undefined, nowMs: numbe
 }
 
 /** 流れの日付の見出し（今日、昨日、それより前は曜日つきの日付） */
-function formatDayHeading(value: DateValue | null | undefined, nowMs: number, options: FormatOptions = {}): string {
+export function formatDayHeading(value: DateValue | null | undefined, nowMs: number, options: FormatOptions = {}): string {
   const v = readDateValue(value);
   if (!v) return NO_DATE;
   const days = 'date' in v ? daysFrom(Temporal.PlainDate.from(v.date), dateIn(nowMs, options.timeZone)) : calendarDaysBetween(v.ms, nowMs, options.timeZone);
@@ -160,7 +160,7 @@ export type AxisLabel = Readonly<{ label: string; sub?: string; title: string }>
  * 暦の区間の文字（at は区間の始まりの YYYY-MM-DD か YYYY-MM）
  * - 月: 「7月」、最初の区間と1月の下に年。日: 「12/1」、最初の区間と年の変わる区間の下に年
  */
-function calendarAxisLabel(at: string, unit: 'day' | 'month', first: boolean, locale: DateLocale = 'ja'): AxisLabel {
+export function calendarAxisLabel(at: string, unit: 'day' | 'month', first: boolean, locale: DateLocale = 'ja'): AxisLabel {
   const date = at.length === 7 ? `${at}-01` : at.slice(0, 10);
   if (!isCalendarDate(date)) return { label: at, title: at };
   const newYear = unit === 'month' ? date.slice(5, 7) === '01' : date.slice(5) === '01-01';
@@ -172,13 +172,13 @@ function calendarAxisLabel(at: string, unit: 'day' | 'month', first: boolean, lo
 export const formatMonthTitle = (month: string, locale: DateLocale = 'ja'): string => ofDate('monthFull', `${month.slice(0, 7)}-01`, locale);
 
 /** 月（YYYY-MM）の短い名前（「12月」） */
-const formatMonthName = (month: string, locale: DateLocale = 'ja'): string => ofDate('monthShort', `${month.slice(0, 7)}-01`, locale);
+export const formatMonthName = (month: string, locale: DateLocale = 'ja'): string => ofDate('monthShort', `${month.slice(0, 7)}-01`, locale);
 
 /** 年（「2026年」） */
 export const formatYear = (year: number, locale: DateLocale = 'ja'): string => ofDate('year', `${String(year).padStart(4, '0')}-01-01`, locale);
 
 /** 年の範囲（「2016年 〜 2027年」） */
-const formatYearRange = (from: number, to: number, locale: DateLocale = 'ja'): string => `${formatYear(from, locale)}${PERIOD_SEPARATOR}${formatYear(to, locale)}`;
+export const formatYearRange = (from: number, to: number, locale: DateLocale = 'ja'): string => `${formatYear(from, locale)}${PERIOD_SEPARATOR}${formatYear(to, locale)}`;
 
 // 1970-01-04は日曜
 const SUNDAY_MS = 3 * DAY_MS;
@@ -200,10 +200,10 @@ export function formatDateSpan(from: string, to: string, locale: DateLocale = 'j
 }
 
 /** 時刻（HH:MM）の表示（「9:30」。時の0を詰める） */
-const formatClock = (time: string): string => time.replace(/^0(?=\d:)/, '');
+export const formatClock = (time: string): string => time.replace(/^0(?=\d:)/, '');
 
 /** 時間帯の表示の名前（zone は IANA の名前、name は Intl の名前、offset は UTC との差の「UTC+9」） */
-function timeZoneParts(timeZone: string | undefined, nowMs: number, locale: DateLocale = 'ja'): Readonly<{ zone: string; name: string; offset: string }> {
+export function timeZoneParts(timeZone: string | undefined, nowMs: number, locale: DateLocale = 'ja'): Readonly<{ zone: string; name: string; offset: string }> {
   const zone = timeZone ?? Temporal.Now.timeZoneId();
   const part = (timeZoneName: 'longGeneric' | 'long' | 'shortOffset') => new Intl.DateTimeFormat(LOCALE_TAGS[locale], { timeZone: zone, timeZoneName }).formatToParts(nowMs).find((p) => p.type === 'timeZoneName')?.value ?? '';
   // 名前のない時間帯（UTC）の longGeneric は「GMT+00:00」のような差だけになる
