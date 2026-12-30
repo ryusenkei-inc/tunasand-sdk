@@ -1,5 +1,3 @@
-import { DAY_MS } from '@tunasand/foundation/datetime';
-
 /* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ */
 
 /** エンドユーザーの台帳を表す対象（アクティビティのコレクション、キーの対象） */
@@ -21,7 +19,7 @@ export const END_USER_EMAIL_CONFIRMATION_REQUESTED = 'end_user.email_confirmatio
 export const ENTITLEMENT_SAVED = 'entitlement.saved';
 
 /** メールアドレスの確認のトークンの形と有効の期間 */
-export const EMAIL_CONFIRMATION = { pattern: /^[0-9a-f]{32}$/, ttlMs: 7 * DAY_MS } as const satisfies Readonly<{ pattern: RegExp; ttlMs: number }>;
+export const EMAIL_CONFIRMATION = { pattern: /^[0-9a-f]{32}$/, ttlMs: 7 * 24 * 60 * 60 * 1000 } as const satisfies Readonly<{ pattern: RegExp; ttlMs: number }>;
 
 /** エンドユーザーとして見る操作の置き場 */
 export const END_USER_VIEW_AS_PANEL = 'sites:view-as';

@@ -1,7 +1,6 @@
 import { RemoteReceiver } from '@remote-dom/core/receivers';
 import { remoteComponentOf, remoteRootsOf, remoteTreeProblem } from '../bridge/remote.ts';
 import { BRIDGE_NAMESPACE as ns, BRIDGE_VERSION as v, type EmbedSlot } from '../bridge/protocol.ts';
-import { DEFAULT_TIME_ZONE } from '@tunasand/foundation/datetime';
 import { DEFAULT_CURRENCY } from '@tunasand/foundation/money';
 
 /* 画面の確かめの試験のホスト（app/screen-test の文書が読む。SDK のビルドが束ね、画面の確かめが文字で返す）
@@ -103,7 +102,7 @@ host.openScreen = async (screen, slot, dialog, id, section) => {
     records: slot === 'list.action' ? ['r1'] : [],
     account: { id: 'a1' },
     locale: 'ja',
-    region: { currency: DEFAULT_CURRENCY, timeZone: DEFAULT_TIME_ZONE },
+    region: { currency: DEFAULT_CURRENCY, timeZone: 'Asia/Tokyo' },
     theme: { scheme: 'light', tokens: {} },
     dialog: deleting ? { data: { label: 'sample' } } : dialog || slot === 'record.create' ? { data: null } : null,
     remote: { screen, formats: ['remote-dom-1'], images: [] },

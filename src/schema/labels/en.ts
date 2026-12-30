@@ -1,4 +1,3 @@
-import type { Catalog } from '@tunasand/foundation/i18n';
 import type { SCHEMA_PROBLEM_MESSAGES } from './ja.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
 
@@ -255,4 +254,4 @@ export const SCHEMA_PROBLEM_MESSAGES_EN = {
   fixed_value: 'For this {target}, set {field} of {collection} to {option}',
   body_field_missing: 'Collection {collection} has no body field {field}',
   date_time_invalid: 'Invalid date and time format',
-} as const satisfies Catalog<typeof SCHEMA_PROBLEM_MESSAGES>;
+} as const satisfies Record<keyof typeof SCHEMA_PROBLEM_MESSAGES, string>;

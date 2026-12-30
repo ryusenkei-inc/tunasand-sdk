@@ -1,4 +1,3 @@
-import type { Catalog } from '@tunasand/foundation/i18n';
 import type { RICH_TEXT_PROBLEM_MESSAGES } from './ja.ts';
 
 /* 本文の検査の問題の英語の文: API・MCP の issues の既定の文（キーは ja.ts と同じ） */
@@ -79,4 +78,4 @@ export const RICH_TEXT_PROBLEM_MESSAGES_EN = {
   prop_shape: '{label} has an invalid shape',
   prop_integer: '{label} must be an integer',
   component_props_shape: 'Props of {label} have an invalid shape',
-} as const satisfies Catalog<typeof RICH_TEXT_PROBLEM_MESSAGES>;
+} as const satisfies Record<keyof typeof RICH_TEXT_PROBLEM_MESSAGES, string>;

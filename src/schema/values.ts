@@ -1,6 +1,5 @@
 import { isRecord } from './guards.ts';
 import { audienceOf, innerAudienceOf, isDeliveredAudience, type Audience, type Collection, type FieldDef } from './collection.ts';
-import { epochMsOf, type Instant } from '@tunasand/foundation/datetime';
 
 /* 項目の値の整形と抽出: 配信する項目・空の値・入力の整形・参照している ID・参照と値の項目 */
 
@@ -75,6 +74,6 @@ export const numberOf = (v: unknown): number | null => (typeof v === 'number' &&
 
 /** 日時の値の時刻（エポックからのミリ秒。読めなければ null） */
 export const timeOf = (v: unknown): number | null => {
-  const ms = typeof v === 'string' ? epochMsOf(v as Instant) : Number.NaN;
+  const ms = typeof v === 'string' ? Date.parse(v) : Number.NaN;
   return Number.isNaN(ms) ? null : ms;
 };

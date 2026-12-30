@@ -82,8 +82,9 @@ describe('要約の項目', () => {
 describe('金額の表示の文字', () => {
   const price: FieldDef = { key: 'price', label: '価格', type: 'money' };
 
-  it('金額は通貨の記号の書式にし、形の合わない値は空にすること', () => {
-    expect(valueText(price, { amount: 9800, currency: 'jpy' })).toBe('¥9,800');
+  it('金額は Intl の通貨の書式にし、形の合わない値は空にすること', () => {
+    expect(valueText(price, { amount: 9800, currency: 'jpy' })).toBe('￥9,800');
+    expect(valueText(price, { amount: -9800, currency: 'jpy' })).toBe('-￥9,800');
     expect(valueText(price, { amount: 9850, currency: 'usd' }, { locale: 'en' })).toBe('$98.50');
     expect(valueText(price, '9800')).toBe('');
   });

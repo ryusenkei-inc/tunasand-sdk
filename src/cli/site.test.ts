@@ -110,8 +110,8 @@ describe('switch', () => {
       expect(result.code).toBe(0);
       expect(result.requests).toEqual([
         { line: 'GET /v0/installations/i1', key: null, body: null },
-        { line: 'POST /v0/installations:preview', key: expect.stringMatching(/^[0-9a-f]{32}$/), body: { apps: [{ app_id: 'a1', version_id: version }] } },
-        { line: 'POST /v0/installations:apply', key: expect.stringMatching(/^[0-9a-f]{32}$/), body: { apps: [{ app_id: 'a1', version_id: version }], digest: 'd1' } },
+        { line: 'POST /v0/installations:preview', key: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), body: { apps: [{ app_id: 'a1', version_id: version }] } },
+        { line: 'POST /v0/installations:apply', key: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), body: { apps: [{ app_id: 'a1', version_id: version }], digest: 'd1' } },
       ]);
       expect(result.out).toEqual([`switched: i1 ${version}`]);
     }

@@ -1,7 +1,7 @@
 import { optionsOf, collectionByRef } from '../schema/collection.ts';
 import { pagePathOf } from '../schema/page.ts';
 import type { Collection, CollectionSchema, FieldDef, PageRecord } from '../schema/index.ts';
-import { type Clock, createClock } from '@tunasand/foundation/datetime';
+import { instantOf, plainDateOf, utcText } from '../internal/temporal.ts';
 
 /* スキーマの宣言から値を取る補助: 選択肢の表示名・項目の宣言・ページの URL・プロジェクトのタイムゾーンの日時
    スキーマ: プロジェクトのコンテンツスキーマ（導入先の設定、コレクションのスラッグか id と項目の key は呼び出す側が指定） */
@@ -38,15 +38,20 @@ export function pagePath(schema: CollectionSchema, collection: string, record: P
   return path;
 }
 
-/** プロジェクトのタイムゾーンでの日時の変換（表示用の日付と日時の組 dated を含む） */
-export type DeliveryClock = Clock &
-  Readonly<{
-    /** 日時の項目から、表示用のタイムゾーンの日付と `ISO 8601` の日時（日時の形でない値はそのまま） */
-    dated: (value: string) => Readonly<{ date: string; at: string }>;
-  }>;
+/** プロジェクトのタイムゾーンでの表示用の日付と日時の組（ほかの日時の計算は Temporal） */
+export type DeliveryClock = Readonly<{
+  timeZone: string;
+  /** 日時の項目から、タイムゾーンの日付と UTC の日時（日付だけの値はその日の始まり、日時の形でない値はそのまま） */
+  dated: (value: string) => Readonly<{ date: string; at: string }>;
+}>;
 
 /** 日時の変換を作成（timeZone はプロジェクトの設定にある IANA の名前） */
 export function createDeliveryClock(timeZone: string): DeliveryClock {
-  const clock = createClock({ timeZone });
-  return { ...clock, dated: (value) => ({ date: clock.dateOf(value), at: clock.storedInstant(value) ?? value }) };
+  const dated = (value: string): Readonly<{ date: string; at: string }> => {
+    const date = plainDateOf(value);
+    if (date) return { date: value, at: utcText(date.toZonedDateTime(timeZone).toInstant()) };
+    const at = instantOf(value);
+    return at ? { date: at.toZonedDateTimeISO(timeZone).toPlainDate().toString(), at: utcText(at) } : { date: value, at: value };
+  };
+  return { timeZone, dated };
 }

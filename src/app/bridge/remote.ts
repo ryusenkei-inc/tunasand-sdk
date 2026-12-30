@@ -1,4 +1,4 @@
-import { isCalendarDate, isUtcInstant } from '@tunasand/foundation/datetime';
+import { instantOf, plainDateOf } from '../../internal/temporal.ts';
 import { BRIDGE_APP_PAGE_NAME, BRIDGE_CAN_AREAS, BRIDGE_CHANNEL_KIND, BRIDGE_SETTINGS_AREAS, type EmbedSlot, isEmbedPath } from './protocol.ts';
 
 /* remote DOM の部品の木
@@ -450,11 +450,11 @@ function webUrlOf(v: unknown, origins: readonly string[] | null): boolean {
 }
 
 /** 暦にある日か（YYYY-MM-DD） */
-const isDate = (v: unknown): v is string => typeof v === 'string' && isCalendarDate(v);
+const isDate = (v: unknown): v is string => typeof v === 'string' && plainDateOf(v) !== null;
 const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 /** UTC の時刻か（日は暦にある日） */
-const isInstant = (v: unknown): boolean => typeof v === 'string' && isUtcInstant(v);
+const isInstant = (v: unknown): boolean => typeof v === 'string' && v.endsWith('Z') && instantOf(v) !== null;
 
 /** ワークスペースの中の行き先の形か（bridge/protocol.ts の BridgeTarget） */
 function isTarget(v: unknown): boolean {

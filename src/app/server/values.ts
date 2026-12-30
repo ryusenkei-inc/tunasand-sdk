@@ -2,8 +2,7 @@
 
 import type { AppCheckAnswer, AppCheckCall, AppDeclaredSave, AppPageRequest, AppPortErrorCode, AppRecord, AppRecordCondition, AppRecordPage, AppSettingRowField, CalendarField, ListSpec } from './types.ts';
 import type { AppEvent, AppPortResult, AppScope, AppSettings, AppRouteRequest, SaveCheck, SettingRow, WorkspaceClient, WorkspaceRecordPage } from './declarations.ts';
-import { formatMessage, type ParamsArg, type ParamValue } from '@tunasand/foundation/i18n';
-import { problemOf, problemText } from '@tunasand/foundation/i18n';
+import { formatMessage, type ParamsArg, type ParamValue, problemOf, problemText } from '../../internal/messages.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
 import type { Immutable } from '../../internal/immutable.ts';

@@ -67,7 +67,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/seo` | Effective page head values (`pageHeadOf`: title, description, canonical, robots, OG, JSON-LD) |
 | `@tunasand/sdk/analytics` | Page view judgment and recording (`viewOf`, `recordView`) |
 
-Value helpers for dates and times, money, tax, message tables (`createTranslator`), search normalization, and file formats are in `@tunasand/foundation` (`/datetime`, `/money`, `/tax`, `/i18n`, `/search-text`, `/formats`, `/idempotency`), a dependency of this package. Types of the SDK refer to it, so a project that reads these values adds it to its own dependencies.
+Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations (`Money`, `/tax`) are in `@tunasand/foundation` (`/money`, `/tax`), a dependency of this package. Types of the SDK refer to `Money`, so a project that reads money values adds it to its own dependencies.
 
 The detailed guide (Japanese) is [docs/guide.ja.md](docs/guide.ja.md).
 

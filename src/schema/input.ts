@@ -3,7 +3,7 @@ import { blockSchemaOf, type DeclaredComponent, resolveProfile } from '../rich-t
 import { z } from 'zod';
 import { isRecord } from './guards.ts';
 import type { FieldDef, SchemaDeclarations } from './collection.ts';
-import { CALENDAR_DATE_PATTERN, isCalendarDate, parseInstant } from '@tunasand/foundation/datetime';
+import { PLAIN_DATE_PATTERN, plainDateOf, utcTextOf } from '../internal/temporal.ts';
 import { fileValueOf } from './file.ts';
 import { isEmailText, isUrlText, phoneE164Of } from './contact.ts';
 import { DECIMAL_PATTERN, decimalOf, scaledOf } from './decimal.ts';
@@ -95,7 +95,7 @@ function dateTimeZod(f: FieldDef, needed: boolean, missing: string, options: Val
   const format = valueText('value_datetime', f);
   const text = z.string(errorOf(missing, format));
   const base = needed ? text.trim().min(1, missing) : text;
-  const toDateTime = options.toDateTime ?? parseInstant;
+  const toDateTime = options.toDateTime ?? utcTextOf;
   const checked = base.transform((v, ctx) => (!v ? v : toDateTime(v) || (ctx.addIssue({ code: 'custom', message: format }), z.NEVER)));
   return needed ? checked : checked.nullish();
 }
@@ -152,7 +152,7 @@ export function fieldZod(field: FieldDef, stage: Stage, options: ValueOptions = 
     }
     case 'date': {
       const format = valueText('value_date', field);
-      const day = z.string(errorOf(missing, format)).refine(isCalendarDate, format);
+      const day = z.string(errorOf(missing, format)).refine((v) => plainDateOf(v) !== null, format);
       return needed ? day : day.nullish().or(z.literal(''));
     }
     case 'datetime':
@@ -248,7 +248,7 @@ function valueSchemaOf(f: FieldDef): JsonSchema {
     case 'url':
       return { type: 'string', format: 'uri' };
     case 'date':
-      return { type: 'string', pattern: CALENDAR_DATE_PATTERN };
+      return { type: 'string', pattern: PLAIN_DATE_PATTERN };
     case 'datetime':
       return { type: 'string' };
     case 'select':

@@ -4,7 +4,7 @@
 
 ## 責務
 
-導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表は`@tunasand/foundation/i18n`）。
+導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表はuse-intlの`createTranslator`）。
 
 ## エントリポイント
 
@@ -48,7 +48,7 @@
 | `@tunasand/sdk/seo` | ページのheadの実効の値`pageHeadOf`（題、説明、canonical、robots、OG、種類ごとのJSON-LD、改稿日）。設定とコレクションごとの検索の設定（読む項目の`key`）はSEOのアプリの配信のルート`GET /v0/apps/seo/settings`、コレクションの定義とSEOのアプリの設定からは`seoCollectionOf`。サイトマップの全ページ（noindexを除く絶対URLとlastmod）は`seoSitemapOf`。長さの目安`SEO_LENGTHS`と字数`displayLengthOf` |
 | `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
 
-日付と時刻、金額と通貨、税、文言の表（`createTranslator`）、検索の正規化、ファイルの形式は`@tunasand/foundation`（`/datetime`、`/money`、`/tax`、`/i18n`、`/search-text`、`/formats`、`/idempotency`）が持つ。SDKの依存で、SDKの型が参照するので、これらの値を読むプロジェクトは自分の依存に足す。
+日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算（`Money`、税）は`@tunasand/foundation`（`/money`、`/tax`）が持つ。SDKの依存で、SDKの型が`Money`を参照するので、金額を読むプロジェクトは自分の依存に足す。
 
 アップロードした実体の型は`File`（`@tunasand/sdk/schema`）。ブラウザのコードでブラウザの`File`と両方を使うときは、`import type { File as TunasandFile } from '@tunasand/sdk/schema'`と別名で読む。
 

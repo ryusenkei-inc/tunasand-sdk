@@ -1,4 +1,4 @@
-import { calendarDateOfValue, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, isCalendarDate, parseInstant } from '@tunasand/foundation/datetime';
+import { Temporal } from 'temporal-polyfill';
 import type { z } from 'zod';
 import type { CollectionSchema } from '../../schema.ts';
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';
@@ -13,6 +13,7 @@ import { inboundCallResponse } from './inboundCalls.ts';
 import { portArgsOf, portInputOf, portResultResponse } from './portOperations.ts';
 import { CALENDAR_PORT, DELEGABLE, MAIL_TRANSPORT_PORT, MESSAGE_PORT, PAYMENT_PORT, PERSON, SEARCH_PORT } from './values.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
+import { plainDateOf, utcTextOf } from '../../internal/temporal.ts';
 import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency.ts';
 
 /* 同梱のアプリの形のサーバー（AppServer）を、ホスティングするアプリのコードの入口にする変換の層
@@ -459,7 +460,7 @@ async function paymentAccountOf(scope: AppScope, endUserId: string): Promise<App
   if (!subscriptions.ok) return subscriptions;
   if (!payments.ok) return payments;
   if (!entitlements.ok) return entitlements;
-  const today = calendarDateOfValue(new Date().toISOString(), project.time_zone);
+  const today = Temporal.Now.plainDateISO(project.time_zone).toString();
   const byId = new Map(entitlements.value.map((e) => [e.id, e]));
   const entitlementOf = (id: string | null): AccountPayment['entitlement'] => {
     const e = id === null ? undefined : byId.get(id);
@@ -1064,8 +1065,8 @@ function indicatorRangeOf(text: string): IndicatorRange | null {
   if (ends.length !== 2) return null;
   const [from, to] = ends.map((v) => {
     const date = v.slice(0, 10);
-    const at = parseInstant(v);
-    return isCalendarDate(date) && v.slice(10, 19) === 'T00:00:00' && at ? { date, at } : null;
+    const at = utcTextOf(v);
+    return plainDateOf(date) !== null && v.slice(10, 19) === 'T00:00:00' && at ? { date, at } : null;
   }) as [{ date: string; at: string } | null, { date: string; at: string } | null];
   return from && to && from.date < to.date ? { from: from.date, to: to.date, fromAt: from.at, toAt: to.at } : null;
 }
@@ -1185,7 +1186,7 @@ function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, pa
  * - 設定で足す規則は既定の組み立てに出ないので、そのコレクションの publish_check はマニフェストの checks に書く
  */
 export function appServerManifest<S>(server: AppServer<S>): AppManifest {
-  const parts = partsOf(server, { site: { id: '', name: '', timeZone: DEFAULT_TIME_ZONE, weekStart: DEFAULT_WEEK_START }, settings: server.app.settings.parse({}), schema: { collections: [] } }, { site: false, settings: false, schema: false });
+  const parts = partsOf(server, { site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { collections: [] } }, { site: false, settings: false, schema: false });
   if (parts.draftCollections && !(server.app.manifest.settings ?? []).some((s) => s.drafts === true)) throw new Error('code_drafts_undeclared');
   const routes = codeRoutesOf(server.app.manifest, parts).map(codeRouteOf);
   const listValues = Object.keys(parts.recordListValues ?? {}).map((key) => ({ key, route: listValuesPath(key) }));

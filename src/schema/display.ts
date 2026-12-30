@@ -1,5 +1,5 @@
-import { formatDate, formatDateTime, readDateValue } from '@tunasand/foundation/datetime';
-import { formatMoney, isMoney } from '@tunasand/foundation/money';
+import { isMoney, type Money } from '@tunasand/foundation/money';
+import { instantOf, plainDateOf } from '../internal/temporal.ts';
 import { isRecord } from './guards.ts';
 import type { Collection, FieldDef } from './collection.ts';
 import { titleFieldOf } from './collection.ts';
@@ -40,11 +40,21 @@ function namedText(kind: NamedKind, value: unknown, names: DisplayNames | undefi
   return typeof value === 'string' && value !== '' ? (names?.(kind, value) ?? '') : '';
 }
 
+const DATE = { year: 'numeric', month: '2-digit', day: '2-digit' } as const satisfies Intl.DateTimeFormatOptions;
+const DATE_TIME = { ...DATE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const satisfies Intl.DateTimeFormatOptions;
+
+/** 日付と日時の文字（日付だけの値は暦の日付、時点は timeZone の日付か日時。解釈できない値はそのまま） */
 function dateText(value: unknown, withTime: boolean, { timeZone, locale = DEFAULT_LOCALE }: ValueTextOptions): string {
   if (typeof value !== 'string' || value === '') return '';
-  if (!readDateValue(value)) return value;
-  const options = { timeZone, locale: locale.startsWith('en') ? 'en' : 'ja' } as const;
-  return withTime ? formatDateTime(value, options) : formatDate(value, options);
+  const date = plainDateOf(value);
+  if (date) return date.toLocaleString(locale, DATE);
+  return instantOf(value)?.toLocaleString(locale, { ...(withTime ? DATE_TIME : DATE), timeZone }) ?? value;
+}
+
+/** 金額の文字（amount は通貨の最小の単位で、桁は通貨の既定の小数の桁） */
+function moneyText(money: Money, locale: string): string {
+  const format = new Intl.NumberFormat(locale, { style: 'currency', currency: money.currency });
+  return format.format(money.amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 0));
 }
 
 /** 1つの値の文字（配列の要素も） */
@@ -71,7 +81,7 @@ function oneText(field: FieldDef, value: unknown, options: ValueTextOptions): st
     case 'file':
       return namedText(field.type, value, options.names);
     case 'money':
-      return isMoney(value) ? formatMoney(value, { locale: options.locale?.startsWith('en') ? 'en' : 'ja' }) : '';
+      return isMoney(value) ? moneyText(value, options.locale ?? DEFAULT_LOCALE) : '';
     case 'object':
     case 'rich_text':
       return '';

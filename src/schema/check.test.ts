@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkFields, shapeProblems } from './check.ts';
 import { normalizeValues } from './input.ts';
 import type { Collection } from './collection.ts';
-import { createClock } from '@tunasand/foundation/datetime';
+import { utcTextOf } from '../internal/temporal.ts';
 
 const NOTE: Collection = {
   id: '01900000-0000-7000-8000-000000000044', slug: 'note',
@@ -15,7 +15,7 @@ const NOTE: Collection = {
     { key: 'log', label: '履歴', type: 'object', multiple: true, fields: [{ key: 'at', label: '日時', type: 'datetime' }] },
   ],
 };
-const OPTIONS = { toDateTime: createClock({ timeZone: 'Asia/Tokyo' }).toDateTime };
+const OPTIONS = { toDateTime: utcTextOf };
 
 describe('値の形の検査（すべての格納先で共通）', () => {
   it('日時・ファイルの参照・本文の形を検査（まとまりの中も、path は key と行の番号）', () => {

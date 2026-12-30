@@ -3,8 +3,8 @@
 
 import type { Step } from '@ryusenkei/core/jobs';
 import type { z } from 'zod';
-import type { Weekday } from '@tunasand/foundation/datetime';
-import type { ParamValue } from '@tunasand/foundation/i18n';
+import type { ParamValue } from '../../internal/messages.ts';
+import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
 import type { Country, Currency } from '@tunasand/foundation/money';
 import type { Collection, CollectionSchema } from '../../schema.ts';
 import type {
@@ -924,7 +924,7 @@ export type AppDefinition<S = Readonly<Record<string, never>>> = Readonly<{ key:
  */
 export type AppSetupContext<S> = Readonly<{
   settings: S;
-  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: Weekday }>;
+  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: GetGeneralSettingsResponses[200]['week_start'] }>;
 }>;
 
 /** 各側のアプリ（P は側ごとの内容、create は組み立ての時点で1回） */

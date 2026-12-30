@@ -1,4 +1,4 @@
-import { formatMessage, type ParamsArg, type Problem, problemFactory, problemText } from '@tunasand/foundation/i18n';
+import { formatMessage, type ParamsArg, type Problem, problemFactory, problemText } from '../internal/messages.ts';
 import { SCHEMA_PROBLEM_MESSAGES_EN } from './labels/en.ts';
 import { SCHEMA_PROBLEM_MESSAGES } from './labels/ja.ts';
 

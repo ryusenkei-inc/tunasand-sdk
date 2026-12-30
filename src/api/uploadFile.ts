@@ -1,7 +1,7 @@
 import { abortFile, completeFile, createFile, getFile, signFileParts, uploadFiles } from '../gen/workspace/sdk.gen.ts';
 import type { File as ApiFile, UploadFilesData } from '../gen/workspace/types.gen.ts';
 import { type ApiClient, DataApiError } from '../internal/apiClient.ts';
-import { epochMsOf, parseInstant } from '@tunasand/foundation/datetime';
+import { instantOf } from '../internal/temporal.ts';
 import { createApiClient } from './client.ts';
 import { FILE_SIZE_MAX } from './values.ts';
 import { API_BASE } from '../internal/apiBase.ts';
@@ -132,8 +132,8 @@ async function putRelay(api: ApiClient, id: string, number: number, body: Blob, 
 }
 
 const expiresSoon = (expiresAt: string): boolean => {
-  const at = parseInstant(expiresAt);
-  return at === null || epochMsOf(at) - Date.now() < TARGET_MARGIN_MS;
+  const at = instantOf(expiresAt);
+  return at === null || at.epochMilliseconds - Date.now() < TARGET_MARGIN_MS;
 };
 
 const isRelay = (url: string, id: string, number: number): boolean => new URL(url).pathname.endsWith(`/${id}/parts/${number}`);

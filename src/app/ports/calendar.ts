@@ -1,5 +1,5 @@
 import type { CalendarFailureKind, SearchFailureKind, SearchGrouping, SearchPerformanceQuery, SearchPropertyAccess } from './types.ts';
-import { isCalendarDate } from '@tunasand/foundation/datetime';
+import { plainDateOf } from '../../internal/temporal.ts';
 import { allOf } from '../../internal/allOf.ts';
 
 /* カレンダーと検索の実績のポートの値（型は文書 app.json の生成） */
@@ -25,8 +25,8 @@ const isCount = (value: number, min: number, max: number): boolean => Number.isI
 
 /** 実績の読み取りの条件が正しいか（日付の範囲、まとめ方、行の数と位置） */
 export const isSearchPerformanceQuery = (query: SearchPerformanceQuery): boolean =>
-  isCalendarDate(query.from) &&
-  isCalendarDate(query.to) &&
+  plainDateOf(query.from) !== null &&
+  plainDateOf(query.to) !== null &&
   query.from <= query.to &&
   (SEARCH_GROUPINGS as readonly string[]).includes(query.grouping) &&
   isCount(query.limit, 1, SEARCH_LIMITS.rowsMax) &&
