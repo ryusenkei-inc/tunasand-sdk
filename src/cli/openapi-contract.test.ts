@@ -400,14 +400,19 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     expect(problems).toEqual([]);
   });
 
-  it('site switch が、インストールの版を切り替える操作を文書の経路で呼ぶこと', async () => {
+  it('site switch が、インストールを取得し、計画を作り、計画のダイジェストで適用する操作を文書の経路で呼ぶこと', async () => {
     const installation = { id: 'i1', app_id: APP, label: 'サイト', description: null, category: 'content', state: 'active', version_id: 'v1', pending_version_id: null, latest_version_id: 'v2', auto_update: false, aggregate_projects: [], consented: [], pending: [], capability_classes: {}, parts: [], mapped: {}, unresolved: [], roles: [], permissions: [], created_at: NOW, uninstalled_at: null, restore_until: null, data_deleted_at: null, data_handling_consent: null, requires: [], required_by: [], settings: {} };
+    const app = { id: APP, organization_id: 'o1', publisher: null, name: 'site', previous_names: [], label: 'サイト', description: null, category: 'content', verified: false, latest_version_id: 'v2', provides: [], channel_kinds: [], countries: null, created_at: NOW, requested_at: null };
+    const node = { app, manifest: {}, installation_id: 'i1', label: 'サイト', version_id: 'v2', from_version_id: 'v1', major: 1, action: 'update', refusal: null, reason: { requested: true }, capabilities: [{ capability: 'read:records', class: 'internal' }], added: [], data_handling: { definitions: [], consent_required: false }, ports: [], schema_changes: [], slugs: {}, site: true, older: false, defaults: {}, price: null };
+    const plan = { nodes: [node], providers: {}, conflicts: [], total: { amounts: [], usage: [] }, digest: 'sha256:plan' };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
-      'POST /v0/installations/i1:switch-version': () => reply(installation),
+      'GET /v0/installations/i1': () => reply(installation),
+      'POST /v0/installations:preview': () => reply(plan),
+      'POST /v0/installations:apply': () => reply({ data: [installation] }),
     }));
-    expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v1'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v2'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
-    expect(calls).toEqual(['switch_installation_version', 'switch_installation_version']);
+    expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v1'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
+    expect(calls).toEqual(['get_installation', 'preview_installations', 'apply_installations', 'get_installation', 'preview_installations', 'apply_installations']);
     expect(problems).toEqual([]);
   });
 });

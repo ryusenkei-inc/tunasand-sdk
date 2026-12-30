@@ -70,39 +70,80 @@ describe('switch', () => {
   const V1 = '0190f5c8-0000-7000-8000-000000000001';
   const V2 = '0190f5c8-0000-7000-8000-000000000002';
   const ENV = { TUNASAND_WORKSPACE_URL: 'https://demo.example.jp', TUNASAND_ACCOUNT_TOKEN: 'tsa_x' };
-  /** 受けた要求と、切り替えの応答（同意の要る版は pending_version_id に積む） */
-  const workspace = (pending: string | null = null) => {
+  type Node = Readonly<{ action: string; app?: string; added?: readonly string[]; consent?: boolean; refusal?: string }>;
+  const nodeOf = ({ action, app = 'a1', added = [], consent = false, refusal }: Node) => ({
+    app: { id: app, name: app },
+    action,
+    added,
+    data_handling: { definitions: [], consent_required: consent },
+    refusal: refusal ? { reason: refusal } : null,
+  });
+  /** 受けた要求と、インストールの取得、計画、適用の応答 */
+  const workspace = (nodes: readonly Node[], appId: string | null = 'a1') => {
     const calls: { line: string; key: string | null; body: unknown }[] = [];
     const fetcher = (async (input: Request) => {
       const url = new URL(input.url);
-      calls.push({ line: `${input.method} ${url.pathname}`, key: input.headers.get('idempotency-key'), body: await input.json() });
-      return Response.json({ id: 'i1', pending_version_id: pending });
+      const line = `${input.method} ${url.pathname}`;
+      calls.push({ line, key: input.headers.get('idempotency-key'), body: input.method === 'GET' ? null : await input.json() });
+      if (line === 'GET /v0/installations/i1') return Response.json({ id: 'i1', app_id: appId });
+      if (line === 'POST /v0/installations:preview') return Response.json({ nodes: nodes.map(nodeOf), digest: 'd1' });
+      return Response.json({ data: [{ id: 'i1' }] });
     }) as typeof fetch;
     return { calls, fetcher };
   };
-
-  it('新しい版も古い版も、同じ切り替えの操作に版の ID を渡すこと', async () => {
+  const run = async (version: string, nodes: readonly Node[], appId?: string | null) => {
     const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { calls, fetcher } = workspace(nodes, appId);
     try {
-      for (const version of [V1, V2]) {
-        const { calls, fetcher } = workspace();
-        expect(await runSiteCli(['switch', '--installation', 'i1', '--version', version], ENV, fetcher)).toBe(0);
-        expect(calls).toEqual([{ line: 'POST /v0/installations/i1:switch-version', key: expect.stringMatching(/^[0-9a-f]{32}$/), body: { version } }]);
-      }
-      expect(out.mock.calls.map(([line]) => line)).toEqual([`switched: i1 ${V1}`, `switched: i1 ${V2}`]);
+      const code = await runSiteCli(['switch', '--installation', 'i1', '--version', version], ENV, fetcher);
+      return { code, calls: calls.map((c) => c.line), requests: calls, out: out.mock.calls.map(([line]) => line), errors: errors.mock.calls.map(([line]) => line) };
     } finally {
       out.mockRestore();
+      errors.mockRestore();
+    }
+  };
+
+  it('新しい版も古い版も、版の ID を計画に渡し、計画のダイジェストで適用すること', async () => {
+    for (const version of [V1, V2]) {
+      const result = await run(version, [{ action: 'update' }]);
+      expect(result.code).toBe(0);
+      expect(result.requests).toEqual([
+        { line: 'GET /v0/installations/i1', key: null, body: null },
+        { line: 'POST /v0/installations:preview', key: expect.stringMatching(/^[0-9a-f]{32}$/), body: { apps: [{ app_id: 'a1', version_id: version }] } },
+        { line: 'POST /v0/installations:apply', key: expect.stringMatching(/^[0-9a-f]{32}$/), body: { apps: [{ app_id: 'a1', version_id: version }], digest: 'd1' } },
+      ]);
+      expect(result.out).toEqual([`switched: i1 ${version}`]);
     }
   });
 
-  it('同意の要る版は、切り替わらず同意待ちと出すこと', async () => {
-    const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    try {
-      expect(await runSiteCli(['switch', '--installation', 'i1', '--version', V2], ENV, workspace(V2).fetcher)).toBe(0);
-      expect(out.mock.calls.map(([line]) => line)).toEqual([`pending_consent: i1 ${V2}`]);
-    } finally {
-      out.mockRestore();
-    }
+  it.each([
+    ['能力が増える版', { action: 'update', added: ['read:records'] }],
+    ['データの扱いの同意が要る版', { action: 'update', consent: true }],
+    ['人の同意を待つ（hold）版', { action: 'hold' }],
+  ] satisfies [string, Node][])('%sは、適用せず同意が要ると出すこと', async (_, node) => {
+    const result = await run(V2, [node]);
+    expect(result).toMatchObject({ code: 0, calls: ['GET /v0/installations/i1', 'POST /v0/installations:preview'], out: [`consent_required: i1 ${V2}`] });
+  });
+
+  it('今の版と同じなら、適用せず変わらないと出すこと', async () => {
+    const result = await run(V1, [{ action: 'keep' }]);
+    expect(result).toMatchObject({ code: 0, calls: ['GET /v0/installations/i1', 'POST /v0/installations:preview'], out: [`unchanged: i1 ${V1}`] });
+  });
+
+  it('計画が拒んだ切り替えは、適用せず理由を出して拒否の終了にすること', async () => {
+    const result = await run(V1, [{ action: 'refuse', refusal: 'older_version_forbidden' }]);
+    expect(result).toMatchObject({ code: 2, calls: ['GET /v0/installations/i1', 'POST /v0/installations:preview'], errors: ['refused: a1 older_version_forbidden'] });
+  });
+
+  it('ほかのアプリも替える計画は、適用せずそのアプリを出して拒否の終了にすること', async () => {
+    const result = await run(V2, [{ action: 'create', app: 'dep' }, { action: 'update' }]);
+    expect(result).toMatchObject({ code: 2, calls: ['GET /v0/installations/i1', 'POST /v0/installations:preview'], errors: ['plan_changes_other_apps: dep'] });
+  });
+
+  it('アプリのないインストールは、計画を作らず拒否の終了にすること', async () => {
+    const result = await run(V2, [], null);
+    expect(result).toMatchObject({ code: 2, calls: ['GET /v0/installations/i1'], errors: ['installation_without_app: i1'] });
   });
 
   it('本体が拒んだ切り替えは、状態と本文を出して拒否の終了にすること', async () => {
