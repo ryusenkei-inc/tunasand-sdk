@@ -1,0 +1,129 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { manifestProblems, runAppCli } from './app.ts';
+import { readArtifact } from './artifact/artifact.ts';
+
+/* 見本のアプリ（SDK のパッケージの中の一時のディレクトリ。束は SDK の入口を自分のパッケージの名前で読む）で tunasand build と tunasand check を流す */
+
+const SDK_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+const MANIFEST = { manifest_version: 1, runtime: 'hosted', label: '見本', description: '見本のアプリ', ui: [{ slot: 'page', key: 'home', label: 'ホーム' }] };
+
+const hostedOf = (manifest: unknown) => `import { appServerCode, appServerManifest, NO_SETTINGS } from '@tunasand/sdk/app/server';
+const SERVER = { app: { key: 'sample', name: 'sample', manifest: ${JSON.stringify(manifest)}, settings: NO_SETTINGS }, create: () => ({ routes: [] }) };
+export const app = { ...SERVER.app, manifest: appServerManifest(SERVER) };
+export default appServerCode(SERVER);
+`;
+const SCREENS = `import { startRemoteScreens } from '@tunasand/sdk/app/screen';
+void startRemoteScreens({ 'page:home': () => null });
+`;
+
+let dir: string;
+let lines: string[];
+beforeEach(() => {
+  dir = mkdtempSync(join(SDK_ROOT, '.app-'));
+  lines = [];
+  vi.spyOn(console, 'log').mockImplementation((s: string) => { lines.push(s); });
+  vi.spyOn(console, 'error').mockImplementation((s: string) => { lines.push(s); });
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
+
+const put = (files: Readonly<Record<string, string>>) => {
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), content);
+  }
+};
+const dist = (path: string) => join(dir, 'dist', path);
+const build = () => runAppCli('build', ['--dir', dir], {});
+const check = (...argv: string[]) => runAppCli('check', ['--dir', dir, ...argv], {});
+
+describe('tunasand build', () => {
+  it('dist/にマニフェスト、短い名前、コードの束、成果物、画面の束を書くこと', { timeout: 60_000 }, async () => {
+    put({ 'src/hosted.ts': hostedOf(MANIFEST), 'src/screens.tsx': SCREENS });
+    expect(await build()).toBe(0);
+    expect(JSON.parse(readFileSync(dist('tunasand-app.json'), 'utf8'))).toMatchObject({ manifest_version: 1, runtime: 'hosted', ui: [{ slot: 'page', key: 'home' }], ja: { label: '見本', ui: { 'page:home': 'ホーム' } } });
+    expect(JSON.parse(readFileSync(dist('app.json'), 'utf8'))).toEqual({ name: 'sample' });
+    expect(JSON.parse(readFileSync(dist('build/tunasand-build.json'), 'utf8'))).toEqual({ version: 1, entry: 'index.js', server: 'server' });
+    expect((await readArtifact(dist('artifact'))).index.entry).toBe('index.js');
+    expect(existsSync(dist('ui/index.js'))).toBe(true);
+    expect(lines).toContain(`built: ${join(dir, 'dist')}`);
+  });
+
+  it('先にdist/を消すこと', { timeout: 60_000 }, async () => {
+    put({ 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [] }), 'dist/old.txt': 'x' });
+    expect(await build()).toBe(0);
+    expect(existsSync(dist('old.txt'))).toBe(false);
+    expect(existsSync(dist('ui'))).toBe(false);
+  });
+
+  it.each([
+    ['画面の宣言があってsrc/screens.tsxがない', { 'src/hosted.ts': hostedOf(MANIFEST) }, 'app_screens_missing'],
+    ['画面の宣言がなくsrc/screens.tsxがある', { 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [] }), 'src/screens.tsx': SCREENS }, 'app_screens_unused'],
+    ['画面の束にzodが入る', { 'src/hosted.ts': hostedOf(MANIFEST), 'src/screens.tsx': `import { z } from 'zod';\nexport const s = z.string().parse('a');\n${SCREENS}` }, 'ui_bundle_zod'],
+    ['runtimeがhostedでない', { 'src/hosted.ts': hostedOf({ ...MANIFEST, runtime: 'bundled', ui: [] }) }, 'app_runtime_not_hosted'],
+    ['src/hosted.tsがない', {}, 'app_entry_missing'],
+  ])('%sときは作らないこと', { timeout: 60_000 }, async (_, files, code) => {
+    put(files);
+    expect(await build()).toBe(1);
+    expect(lines.join('\n')).toContain(code);
+  });
+});
+
+describe('tunasand check', () => {
+  it('作ったdist/を通すこと', { timeout: 60_000 }, async () => {
+    put({ 'src/hosted.ts': hostedOf(MANIFEST), 'src/screens.tsx': SCREENS });
+    expect(await build()).toBe(0);
+    expect(await check()).toBe(0);
+    expect(lines).toContain(`checked: ${join(dir, 'dist')}`);
+  });
+
+  it('ビルドしていなければapp_not_builtで止まること', async () => {
+    expect(await check()).toBe(1);
+    expect(lines.join('\n')).toContain('app_not_built');
+  });
+
+  it('スキーマに通らないマニフェストと、Nodeのモジュールと外のURLを読む画面の束を拒むこと', async () => {
+    put({ 'dist/tunasand-app.json': JSON.stringify({ ...MANIFEST, unknown_key: 1 }), 'dist/ui/index.js': "import 'node:fs';\nimport('https://cdn.example/x.js');\nexport {};" });
+    expect(await check()).toBe(2);
+    const text = lines.join('\n');
+    expect(text).toContain(`${dist('tunasand-app.json')}: / (additionalProperties`);
+    expect(text).toContain('[node_import] node:fs');
+    expect(text).toContain('[remote_import] https://cdn.example/x.js');
+  });
+
+  it('--manifestのファイルだけを検査すること', async () => {
+    put({ 'site/tunasand-app.json': JSON.stringify({ $schema: './node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト' } }) });
+    expect(await check('--manifest', join(dir, 'site', 'tunasand-app.json'))).toBe(0);
+  });
+
+  it.each([[['--unknown', 'x']], [['--dir']], [['--dir', 'a', '--dir', 'b']]])('引数 %j は使い方を出して終わること', async (argv) => {
+    expect(await runAppCli('check', argv, {})).toBe(1);
+    expect(lines.join('\n')).toContain('usage');
+  });
+});
+
+describe('マニフェストの検査', () => {
+  const document = { manifest_version: 1, runtime: 'hosted', capabilities: { document_request: ['submit'] }, hosting: { database: ['SESSIONS'] }, ja: { label: 'サイト', description: '公式サイト' } };
+  const pathsOf = (value: unknown) => manifestProblems(value).map((p) => p.path);
+
+  it('`@tunasand/openapi`のスキーマに通る文書は問題がないこと', () => {
+    expect(pathsOf(document)).toEqual([]);
+    expect(pathsOf({ $schema: './node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json', ...document })).toEqual([]);
+  });
+
+  it.each([
+    ['知らない項目', { ...document, unknown_key: 1 }, '/'],
+    ['値の候補の外', { ...document, runtime: 'site' }, '/runtime'],
+    ['必須の項目がない', { ...document, ja: {} }, '/ja'],
+    ['オブジェクトでない文書', null, '/'],
+    ['経路の引数の名前が[a-z][a-z0-9_]*でない', { ...document, routes: [{ method: 'GET', path: '/students/:endUser' }] }, '/routes/0/path'],
+  ])('%sを拒むこと', (_, value, path) => {
+    expect(pathsOf(value)).toContain(path);
+  });
+});

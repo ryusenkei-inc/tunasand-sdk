@@ -1,0 +1,13 @@
+/* 製品の原色（値はここだけ）。部品と画面は直接使わず、意味のトークンから引く
+   ロゴの色（BRAND_MARK と BRAND_WORDMARK の fill）は同じ値（src/brand.test.ts が照合する） */
+:root {
+  --brand-ink: #19120f;
+  --brand-primary: #e5006f;
+  --brand-primary-strong: #b8005a;
+  --brand-link: #d50068;
+  --brand-toast: #f2aa55;
+  --brand-crust: #8a4520;
+  --brand-filling: #d64c7c;
+  --brand-ground: #f7f5f3;
+  --brand-white: #ffffff;
+}
