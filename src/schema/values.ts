@@ -1,6 +1,6 @@
 import { isRecord } from './guards.ts';
 import { audienceOf, innerAudienceOf, isDeliveredAudience, type Audience, type Collection, type FieldDef } from './collection.ts';
-import { epochMsOf, type Instant } from '../datetime/index.ts';
+import { epochMsOf, type Instant } from '@tunasand/foundation/datetime';
 
 /* 項目の値の整形と抽出: 配信する項目・空の値・入力の整形・参照している ID・参照と値の項目 */
 

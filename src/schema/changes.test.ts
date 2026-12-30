@@ -1,4 +1,4 @@
-import { problemText } from '../i18n/index.ts';
+import { problemText } from '@tunasand/foundation/i18n';
 import { ja } from './test/strict.ts';
 import { describe, expect, it } from 'vitest';
 import { diffSchema, needsApproval } from './changes.ts';

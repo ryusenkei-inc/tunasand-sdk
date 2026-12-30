@@ -1,7 +1,7 @@
 import { audienceFindings, type AudienceHistoryEntry, type AudienceWidening } from './audience.ts';
 import { sameJson } from './json.ts';
 import { FILES_COLLECTION, isFilesCollection } from './filesCollection.ts';
-import type { Problem } from '../i18n/index.ts';
+import type { Problem } from '@tunasand/foundation/i18n';
 import { schemaProblem, schemaProblemEnglish } from './problems.ts';
 import { formBotChallengeOf, formFieldKeysOf } from './forms.ts';
 import { kindOf } from './kinds.ts';

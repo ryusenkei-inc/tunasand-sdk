@@ -1,7 +1,7 @@
 import { optionsOf, collectionByRef } from '../schema/collection.ts';
 import { pagePathOf } from '../schema/page.ts';
 import type { Collection, CollectionSchema, FieldDef, PageRecord } from '../schema/index.ts';
-import { type Clock, createClock } from '../datetime/index.ts';
+import { type Clock, createClock } from '@tunasand/foundation/datetime';
 
 /* スキーマの宣言から値を取る補助: 選択肢の表示名・項目の宣言・ページの URL・プロジェクトのタイムゾーンの日時
    スキーマ: プロジェクトのコンテンツスキーマ（導入先の設定、コレクションのスラッグか id と項目の key は呼び出す側が指定） */

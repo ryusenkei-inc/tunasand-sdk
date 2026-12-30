@@ -1,8 +1,8 @@
 import { RemoteReceiver } from '@remote-dom/core/receivers';
 import { remoteComponentOf, remoteRootsOf, remoteTreeProblem } from '../bridge/remote.ts';
 import { BRIDGE_NAMESPACE as ns, BRIDGE_VERSION as v, type EmbedSlot } from '../bridge/protocol.ts';
-import { DEFAULT_TIME_ZONE } from '../../datetime/defaults.ts';
-import { DEFAULT_CURRENCY } from '../../money/currencies.ts';
+import { DEFAULT_TIME_ZONE } from '@tunasand/foundation/datetime';
+import { DEFAULT_CURRENCY } from '@tunasand/foundation/money';
 
 /* 画面の確かめの試験のホスト（app/screen-test の文書が読む。SDK のビルドが束ね、画面の確かめが文字で返す）
    - window.openScreen で画面を開き、window.press でボタンを押し、window.select で流れの段を選ぶ。記録は window.screenLog

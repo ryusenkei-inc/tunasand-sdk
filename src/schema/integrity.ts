@@ -1,7 +1,7 @@
 import { schemaProblemText as text } from './problems.ts';
 import { createdStates, type StateTransition, transitionListed, transitionsBetween } from './transitions.ts';
 import { isGaplessSequence, isListCollection, isSequenceField, END_USER_FIELD_TYPE, titleFieldOf, type Collection, type FieldDef } from './collection.ts';
-import { epochMsOf, type Instant, instantOf } from '../datetime/index.ts';
+import { epochMsOf, type Instant, instantOf } from '@tunasand/foundation/datetime';
 
 /* レコードの整合の宣言（SQL の条件で守れる形だけ、守るのは主の DB）
    一意 unique: コレクションの最上位の1つか複数の項目の組。正規化した値をコレクションの表の列 uniques に持ち、組ごとの一意の索引で守る

@@ -1,4 +1,4 @@
-import { problemMessage } from '../../i18n/index.ts';
+import { problemMessage } from '@tunasand/foundation/i18n';
 import { RICH_TEXT_PROBLEM_MESSAGES } from '../labels/ja.ts';
 
 /** 問題の既定の文を画面の文に（試験で文を確かめる） */

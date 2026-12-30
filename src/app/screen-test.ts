@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_TIME_ZONE } from '../datetime/defaults.ts';
+import { DEFAULT_TIME_ZONE } from '@tunasand/foundation/datetime';
 import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
-import { DEFAULT_CURRENCY } from '../money/currencies.ts';
+import { DEFAULT_CURRENCY } from '@tunasand/foundation/money';
 
 /* 公開の SDK のエントリポイント app/screen-test: アプリの画面の確かめ（アプリの src/screens.browser.test.ts が読む。Node の試験の道具）
    tunasand build の dist/ の画面の束（ui/index.js）を、画面のホストと同じ文書と CSP の iframe で読み、試験のホストで画面を開いてボタンを押す

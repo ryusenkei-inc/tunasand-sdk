@@ -1,4 +1,4 @@
-import type { Catalog } from '../../i18n/index.ts';
+import type { Catalog } from '@tunasand/foundation/i18n';
 import type { RICH_TEXT_PROBLEM_MESSAGES } from './ja.ts';
 
 /* 本文の検査の問題の英語の文: API・MCP の issues の既定の文（キーは ja.ts と同じ） */

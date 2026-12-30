@@ -22,6 +22,9 @@ importers:
       '@ryusenkei/web':
         specifier: ^0.17.0
         version: 0.17.0
+      '@tunasand/foundation':
+        specifier: ^0.1.0
+        version: 0.1.0(@types/react@19.3.4)(react@19.3.1)
       ajv:
         specifier: ^8.20.0
         version: 8.21.0
@@ -52,9 +55,6 @@ importers:
       temporal-polyfill:
         specifier: ^1.0.9
         version: 1.0.9
-      use-intl:
-        specifier: ^4.15.1
-        version: 4.16.2(@types/react@19.3.4)(react@19.3.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -445,6 +445,9 @@ packages:
 
   '@schummar/icu-type-parser@1.21.5':
     resolution: {integrity: sha512-bXHSaW5jRTmke9Vd0h5P7BtWZG9Znqb8gSDxZnxaGSJnGwPLDPfS+3g0BKzeWqzgZPsIVZkM7m2tbo18cm5HBw==}
+
+  '@tunasand/foundation@0.1.0':
+    resolution: {integrity: sha512-gihMxaj6TZqm+4h3to3oQVHsj87EKcz4OykDSFwo6GYokxWJn9+NDEcZYt4xXDBNU8+xjaqZ+n6vN9pCklA/eg==}
 
   '@tunasand/openapi@0.6.0':
     resolution: {integrity: sha512-ykVF4Y2pHXw4gk7vXCi3GJ/AHT4SQcRhFJXOw4DnuFqCP/9kvoQEbK0ALFZNXHv5fZ5k5sIfXk60IsTaowsAZA==}
@@ -1579,6 +1582,15 @@ snapshots:
       '@ryusenkei/core': 0.9.0
 
   '@schummar/icu-type-parser@1.21.5': {}
+
+  '@tunasand/foundation@0.1.0(@types/react@19.3.4)(react@19.3.1)':
+    dependencies:
+      '@formatjs/icu-messageformat-parser': 3.5.23
+      temporal-polyfill: 1.0.9
+      use-intl: 4.16.2(@types/react@19.3.4)(react@19.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - react
 
   '@tunasand/openapi@0.6.0': {}
 

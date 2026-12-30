@@ -1,7 +1,7 @@
 import { abortFile, completeFile, createFile, getFile, signFileParts, uploadFiles } from '../gen/workspace/sdk.gen.ts';
 import type { File as ApiFile, UploadFilesData } from '../gen/workspace/types.gen.ts';
 import { type ApiClient, DataApiError } from '../internal/apiClient.ts';
-import { epochMsOf, parseInstant } from '../datetime/instants.ts';
+import { epochMsOf, parseInstant } from '@tunasand/foundation/datetime';
 import { createApiClient } from './client.ts';
 import { FILE_SIZE_MAX } from './values.ts';
 import { API_BASE } from '../internal/apiBase.ts';

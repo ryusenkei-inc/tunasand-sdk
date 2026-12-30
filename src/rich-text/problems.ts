@@ -1,4 +1,4 @@
-import { formatMessage, type ParamsArg, type ParamValue, problemFactory, problemText } from '../i18n/index.ts';
+import { formatMessage, type ParamsArg, type ParamValue, problemFactory, problemText } from '@tunasand/foundation/i18n';
 import { BODY_GUIDE_LABELS, RICH_TEXT_PROBLEM_MESSAGES, CORE_COMPONENT_LABELS } from './labels/ja.ts';
 
 /* 本文の検査の問題（コードは labels/ja.ts のキー）と、表示の文言の取り出し */

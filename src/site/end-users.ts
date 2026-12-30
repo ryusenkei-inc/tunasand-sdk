@@ -25,7 +25,7 @@ import type * as Public from '../gen/workspace/types.gen.ts';
 import type { Issue } from '../app/server/types.ts';
 import { type Delivery, DeliveryError } from '../delivery/client.ts';
 import { hostedDelivery } from '../delivery/hosted.ts';
-import { epochMsOf } from '../datetime/values.ts';
+import { epochMsOf } from '@tunasand/foundation/datetime';
 import type { Immutable } from '../internal/immutable.ts';
 import { END_USER_API_ERRORS, END_USER_EVENTS, END_USER_GRACE_SEC, SELF_API_ERRORS, type WebhookMessage } from '../internal/wire.ts';
 import type { EndUserApiEntitlement, EndUserApiResult, EndUserEnsureResult, EndUserEntitlementResult, EndUserEntitlementView, EndUserEventData, EndUserMergedEventData, EndUserTokens } from '../app/end-users/types.ts';

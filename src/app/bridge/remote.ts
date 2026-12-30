@@ -1,4 +1,4 @@
-import { isCalendarDate, isUtcInstant } from '../../datetime/values.ts';
+import { isCalendarDate, isUtcInstant } from '@tunasand/foundation/datetime';
 import { BRIDGE_APP_PAGE_NAME, BRIDGE_CAN_AREAS, BRIDGE_CHANNEL_KIND, BRIDGE_SETTINGS_AREAS, type EmbedSlot, isEmbedPath } from './protocol.ts';
 
 /* remote DOM の部品の木

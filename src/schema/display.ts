@@ -1,6 +1,5 @@
-import { formatDate, formatDateTime } from '../datetime/index.ts';
-import { readDateValue } from '../datetime/format.ts';
-import { formatMoney, isMoney } from '../money/index.ts';
+import { formatDate, formatDateTime, readDateValue } from '@tunasand/foundation/datetime';
+import { formatMoney, isMoney } from '@tunasand/foundation/money';
 import { isRecord } from './guards.ts';
 import type { Collection, FieldDef } from './collection.ts';
 import { titleFieldOf } from './collection.ts';

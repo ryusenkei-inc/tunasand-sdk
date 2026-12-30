@@ -1,6 +1,6 @@
 import type { AppPortResult } from './server/declarations.ts';
 import type { AppPortFailure, ErrorCode, ErrorParams, Issue, IssueInput } from './server/types.ts';
-import { problemMessage, problemOf } from '../i18n/problems.ts';
+import { problemMessage, problemOf } from '@tunasand/foundation/i18n';
 import { PROBLEM_CONTENT_TYPE } from '../internal/wire.ts';
 import { ERROR_STATUS, newUuidV7 } from './server/values.ts';
 import type { z } from 'zod';

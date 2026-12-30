@@ -1,5 +1,5 @@
 import { RICH_TEXT_PROBLEM_MESSAGES } from '../../rich-text/index.ts';
-import { problemMessage } from '../../i18n/index.ts';
+import { problemMessage } from '@tunasand/foundation/i18n';
 import { resolvedSchema } from '../audience.ts';
 import { SCHEMA_PROBLEM_MESSAGES } from '../labels/ja.ts';
 import type { ResolvedSchema } from '../collection.ts';

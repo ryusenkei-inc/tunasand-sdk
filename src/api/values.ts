@@ -1,4 +1,4 @@
-import { DAY_MS } from '../datetime/values.ts';
+import { DAY_MS } from '@tunasand/foundation/datetime';
 
 /* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ */
 

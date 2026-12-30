@@ -53,23 +53,21 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/screen-test` | `screenProblems`: opens the `dist/` screens in a browser under the host's document and CSP (Node; the browser comes from `playwright-core` in the app's tests) |
 | `@tunasand/sdk/app/eslint` | The ESLint configuration `tunasandApp` for apps |
 | `@tunasand/sdk/app/tsconfig.json` | The TypeScript configuration for apps (use with `extends`) |
-| `@tunasand/sdk/schema` | Content schema types, page paths, image crops, value display, screen settings, tax |
+| `@tunasand/sdk/schema` | Content schema types, page paths, image crops, value display, screen settings |
 | `@tunasand/sdk/rich-text` | Body blocks, body profiles and component types, rendering helpers, Markdown conversion |
-| `@tunasand/sdk/money` | Currency and amount values, rounding and sums, display formats, input parsing, countries |
 | `@tunasand/sdk/decimal` | Decimal values and arithmetic |
-| `@tunasand/sdk/datetime` | Date and time values, strict and input parsing, time zones, clocks, calendar and period arithmetic, display formats |
-| `@tunasand/sdk/i18n` | Message tables (ICU MessageFormat) and `createTranslator`; a missing key or argument is a type error |
 | `@tunasand/sdk/reports` | Shapes of report tables and chart values |
 | `@tunasand/sdk/catalog` | The catalog of names and messages shown to people (`CATALOGS`, error and problem labels) |
 | `@tunasand/sdk/workspace` | Workspace screen paths and the record pages of apps |
 | `@tunasand/sdk/templates` | Reading project template (package) documents and planning the missing apps |
 | `@tunasand/sdk/brand` | The product display name `BRAND_NAME`, the logo shapes `BRAND_MARK` and `BRAND_WORDMARK` |
 | `@tunasand/sdk/brand/palette.css` | The brand colors as CSS variables (`--brand-*`) |
-| `@tunasand/sdk/search-text` | Search normalization shared by server and client (`searchTextOf`, `searchMatcherOf`) |
 | `@tunasand/sdk/login` | `loginProjectTokens`: obtains project API access tokens from the `tunasand login` credentials (Node) |
 | `@tunasand/sdk/skill` | The `SkillContent` shape and validation |
 | `@tunasand/sdk/seo` | Effective page head values (`pageHeadOf`: title, description, canonical, robots, OG, JSON-LD) |
 | `@tunasand/sdk/analytics` | Page view judgment and recording (`viewOf`, `recordView`) |
+
+Value helpers for dates and times, money, tax, message tables (`createTranslator`), search normalization, and file formats are in `@tunasand/foundation` (`/datetime`, `/money`, `/tax`, `/i18n`, `/search-text`, `/formats`, `/idempotency`), a dependency of this package. Types of the SDK refer to it, so a project that reads these values adds it to its own dependencies.
 
 The detailed guide (Japanese) is [docs/guide.ja.md](docs/guide.ja.md).
 

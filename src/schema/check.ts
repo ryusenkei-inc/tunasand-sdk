@@ -1,7 +1,7 @@
 import { valueText } from './problems.ts';
 import type { z } from 'zod';
 import { fieldZod } from './input.ts';
-import { isMoney } from '../money/index.ts';
+import { isMoney } from '@tunasand/foundation/money';
 import { isRecord } from './guards.ts';
 import type { Collection, Counts, FieldDef, FieldProblem, SchemaDeclarations } from './collection.ts';
 

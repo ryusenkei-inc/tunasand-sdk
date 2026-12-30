@@ -1,6 +1,6 @@
 {
   "name": "@tunasand/sdk",
-  "version": "0.55.0",
+  "version": "0.56.0",
   "description": "tunasand の導入先のサイトとアプリ向けの SDK（配信 API の取得・本文の型・プレビューの受け口・手元の開発の配信 API・アプリのビルドと検査と公開の CLI）",
   "license": "MIT",
   "author": "RYUSENKEI",
@@ -37,16 +37,12 @@
     "./api": "./src/api.ts",
     "./schema": "./src/schema.ts",
     "./rich-text": "./src/rich-text.ts",
-    "./money": "./src/money.ts",
     "./decimal": "./src/decimal.ts",
     "./brand": "./src/brand.ts",
     "./brand/palette.css": "./src/brand/palette.css",
-    "./search-text": "./src/search-text.ts",
     "./catalog": "./src/catalog.ts",
     "./workspace": "./src/workspace.ts",
     "./templates": "./src/templates.ts",
-    "./datetime": "./src/datetime.ts",
-    "./i18n": "./src/i18n.ts",
     "./reports": "./src/reports.ts",
     "./login": "./src/login.ts",
     "./seo": "./src/seo.ts",
@@ -159,10 +155,6 @@
         "types": "./dist/rich-text.d.ts",
         "default": "./dist/rich-text.js"
       },
-      "./money": {
-        "types": "./dist/money.d.ts",
-        "default": "./dist/money.js"
-      },
       "./decimal": {
         "types": "./dist/decimal.d.ts",
         "default": "./dist/decimal.js"
@@ -172,10 +164,6 @@
         "default": "./dist/brand.js"
       },
       "./brand/palette.css": "./dist/brand/palette.css",
-      "./search-text": {
-        "types": "./dist/search-text.d.ts",
-        "default": "./dist/search-text.js"
-      },
       "./catalog": {
         "types": "./dist/catalog.d.ts",
         "default": "./dist/catalog.js"
@@ -187,14 +175,6 @@
       "./templates": {
         "types": "./dist/templates.d.ts",
         "default": "./dist/templates.js"
-      },
-      "./datetime": {
-        "types": "./dist/datetime.d.ts",
-        "default": "./dist/datetime.js"
-      },
-      "./i18n": {
-        "types": "./dist/i18n.d.ts",
-        "default": "./dist/i18n.js"
       },
       "./reports": {
         "types": "./dist/reports.d.ts",
@@ -226,6 +206,7 @@
     "@remote-dom/core": "^1.12.1",
     "@ryusenkei/core": "^0.9.0",
     "@ryusenkei/web": "^0.17.0",
+    "@tunasand/foundation": "^0.1.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "mdast-util-directive": "^3.2.0",
@@ -236,7 +217,6 @@
     "micromark-extension-directive": "^4.0.0",
     "micromark-extension-gfm": "^3.0.0",
     "temporal-polyfill": "^1.0.9",
-    "use-intl": "^4.15.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

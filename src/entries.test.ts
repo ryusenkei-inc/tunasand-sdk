@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 /* 束に入る入口（アプリとサイトのコードが読む）は、値の読み込みで検証の定義（zod）に届かない */
 
-const LIGHT_ENTRIES = ['app/code', 'app/server', 'site/preview', 'site/resources', 'site/operations', 'site/page-metrics', 'money', 'datetime', 'decimal', 'brand', 'search-text', 'catalog', 'workspace', 'templates'] as const;
+const LIGHT_ENTRIES = ['app/code', 'app/server', 'site/preview', 'site/resources', 'site/operations', 'site/page-metrics', 'decimal', 'brand', 'catalog', 'workspace', 'templates'] as const;
 
 /** モジュールが値として読む指定（型だけの import と export を除く） */
 function valueSpecifiers(file: string): string[] {

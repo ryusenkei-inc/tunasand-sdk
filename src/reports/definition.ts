@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type * as Gen from '../gen/workspace/types.gen.ts';
 import type { IndicatorValue } from '../app/server/types.ts';
-import { DEFAULT_WEEK_START, isCalendarDate, type PeriodCalendar, type PeriodUnit, periodKeyOf, periodRange, type Weekday } from '../datetime/index.ts';
+import { DEFAULT_WEEK_START, isCalendarDate, type PeriodCalendar, type PeriodUnit, periodKeyOf, periodRange, type Weekday } from '@tunasand/foundation/datetime';
 import { Temporal } from 'temporal-polyfill';
 import type { Immutable } from '../internal/immutable.ts';
 

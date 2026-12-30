@@ -4,7 +4,7 @@
 
 ## 責務
 
-導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表は`./i18n`）。
+導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表は`@tunasand/foundation/i18n`）。
 
 ## エントリポイント
 
@@ -35,22 +35,20 @@
 | `@tunasand/sdk/skill` | スキルの形`SkillContent`と検査（`skillContentProblems`、`skillWarnings`）、入口のファイル`SKILL_ENTRY`と上限 |
 | `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
 | `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値。失敗は`DataApiError` |
-| `@tunasand/sdk/schema` | コンテンツスキーマの型・ページのパス・画像の切り抜き・値の表示・画面の設定の項目と配置・税 |
+| `@tunasand/sdk/schema` | コンテンツスキーマの型・ページのパス・画像の切り抜き・値の表示・画面の設定の項目と配置 |
 | `@tunasand/sdk/rich-text` | 本文のブロックと本文の設定とコンポーネントの型、描画の補助 |
-| `@tunasand/sdk/money` | 通貨と金額の値、丸めと和、表示の書式、入力の解釈、国 |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
 | `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME`、ロゴの形`BRAND_MARK`と`BRAND_WORDMARK` |
 | `@tunasand/sdk/brand/palette.css` | 製品の原色のCSS変数（`--brand-*`） |
-| `@tunasand/sdk/search-text` | 検索の正規化（サーバーとブラウザーで同じ関数。`searchTextOf`、`searchMatcherOf`） |
 | `@tunasand/sdk/catalog` | Tunasandの人に見せる名前と文言のカタログ`CATALOGS`（操作、操作の履歴、スキルと作業、運営者の経路、設定の領域と管理の権限、イベントとWebhookの購読、画面、通知、申請、外部関数の時点、APIのエラーの文、検査の問題の文）と`catalogText`、エラーと問題の画面の文`errorLabel`、`errorTitle`、`issueLabel`、`problemLabel`、`mergeMessages`、エラーのコードの型`ErrorCode`と再試行できるコード`RETRYABLE_ERRORS`、本文の上限`FILE_SIZE_MAX`と`JSON_BODY_MAX` |
 | `@tunasand/sdk/workspace` | ワークスペースの画面のパス（`workspaceRecordPath`、`workspaceDataPath`、`workspacePagePath`、`workspaceChannelPath`、`workspaceImportPath`、`workspaceApprovalPath`）と、レコードを持つアプリのページ`recordPagesOf` |
 | `@tunasand/sdk/templates` | プロジェクトのテンプレート（パッケージ）の文書の読み。足りないアプリの引き当て`templateAppOf`、当てる計画に使う`resolvedSuites`と`resolvedTemplateCollection`、確認の画面のパス`packageConfirmPath`。文書は`GET /v0/templates`が返す |
-| `@tunasand/sdk/datetime` | 日付と時刻の値、厳密な解釈と入力の解釈、時間帯の変換、時計、暦と期間の計算、表示の書式（日付の範囲の名前`DATE_PRESETS`、流れの見出し`formatDayHeading`、グラフの区間`calendarAxisLabel`、時間帯の表示`timeZoneParts`ほか） |
-| `@tunasand/sdk/i18n` | アプリの文言の表（ICU MessageFormat）とキーでの取り出し`createTranslator`（無いキーと差し込みの不足は型の誤り） |
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形 |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
 | `@tunasand/sdk/seo` | ページのheadの実効の値`pageHeadOf`（題、説明、canonical、robots、OG、種類ごとのJSON-LD、改稿日）。設定とコレクションごとの検索の設定（読む項目の`key`）はSEOのアプリの配信のルート`GET /v0/apps/seo/settings`、コレクションの定義とSEOのアプリの設定からは`seoCollectionOf`。サイトマップの全ページ（noindexを除く絶対URLとlastmod）は`seoSitemapOf`。長さの目安`SEO_LENGTHS`と字数`displayLengthOf` |
 | `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
+
+日付と時刻、金額と通貨、税、文言の表（`createTranslator`）、検索の正規化、ファイルの形式は`@tunasand/foundation`（`/datetime`、`/money`、`/tax`、`/i18n`、`/search-text`、`/formats`、`/idempotency`）が持つ。SDKの依存で、SDKの型が参照するので、これらの値を読むプロジェクトは自分の依存に足す。
 
 アップロードした実体の型は`File`（`@tunasand/sdk/schema`）。ブラウザのコードでブラウザの`File`と両方を使うときは、`import type { File as TunasandFile } from '@tunasand/sdk/schema'`と別名で読む。
 

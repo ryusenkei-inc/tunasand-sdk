@@ -1,4 +1,4 @@
-import { calendarDateOfValue, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, isCalendarDate, parseInstant } from '../../datetime.ts';
+import { calendarDateOfValue, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, isCalendarDate, parseInstant } from '@tunasand/foundation/datetime';
 import type { z } from 'zod';
 import type { CollectionSchema } from '../../schema.ts';
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';

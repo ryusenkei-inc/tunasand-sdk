@@ -1,5 +1,5 @@
 import type { ChannelAddressKind, ChannelCapability, ChannelMode, ConnectionAccountSource, DataTraining } from './types.ts';
-import { epochMsOf } from '../../datetime/values.ts';
+import { epochMsOf } from '@tunasand/foundation/datetime';
 import { allOf } from '../../internal/allOf.ts';
 
 /* チャネル、接続、データの扱い、表示名の取り直しの値（型は文書 app.json の生成） */

@@ -3,12 +3,11 @@ import { blockSchemaOf, type DeclaredComponent, resolveProfile } from '../rich-t
 import { z } from 'zod';
 import { isRecord } from './guards.ts';
 import type { FieldDef, SchemaDeclarations } from './collection.ts';
-import { isCalendarDate, parseInstant } from '../datetime/index.ts';
-import { CALENDAR_DATE_PATTERN } from '../datetime/instants.ts';
+import { CALENDAR_DATE_PATTERN, isCalendarDate, parseInstant } from '@tunasand/foundation/datetime';
 import { fileValueOf } from './file.ts';
 import { isEmailText, isUrlText, phoneE164Of } from './contact.ts';
 import { DECIMAL_PATTERN, decimalOf, scaledOf } from './decimal.ts';
-import { CURRENCY_CODES, isMoney } from '../money/index.ts';
+import { CURRENCY_CODES, isMoney } from '@tunasand/foundation/money';
 
 /* 項目の定義から入力の検査を作成: API の zod と MCP のツールの JSON Schema
    値の形の検査: すべてのコレクションの項目で fieldZod だけ

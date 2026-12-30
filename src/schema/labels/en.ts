@@ -1,4 +1,4 @@
-import type { Catalog } from '../../i18n/index.ts';
+import type { Catalog } from '@tunasand/foundation/i18n';
 import type { SCHEMA_PROBLEM_MESSAGES } from './ja.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
 

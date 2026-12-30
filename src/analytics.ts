@@ -1,6 +1,6 @@
 import { isBotUserAgent } from '@ryusenkei/web/analytics';
 import type * as Gen from './gen/app/types.gen.ts';
-import { zonedOf } from './datetime/index.ts';
+import { zonedOf } from '@tunasand/foundation/datetime';
 import type { Delivery } from './delivery/client.ts';
 import { hostedDelivery } from './delivery/hosted.ts';
 import type { Immutable } from './internal/immutable.ts';

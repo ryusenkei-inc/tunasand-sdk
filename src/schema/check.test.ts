@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkFields, shapeProblems } from './check.ts';
 import { normalizeValues } from './input.ts';
 import type { Collection } from './collection.ts';
-import { createClock } from '../datetime/index.ts';
+import { createClock } from '@tunasand/foundation/datetime';
 
 const NOTE: Collection = {
   id: '01900000-0000-7000-8000-000000000044', slug: 'note',

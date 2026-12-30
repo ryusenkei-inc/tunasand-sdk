@@ -1,8 +1,8 @@
 import type { ErrorCode } from '../gen/app/types.gen.ts';
 import type * as Gen from '../gen/app/types.gen.ts';
 import { FILE_SIZE_MAX, JSON_BODY_MAX } from '../api/values.ts';
-import { formatMessage, type Locale, type ParamValue } from '../i18n/index.ts';
-import { problemMessage, problemText } from '../i18n/problems.ts';
+import { formatMessage, type Locale, type ParamValue } from '@tunasand/foundation/i18n';
+import { problemMessage, problemText } from '@tunasand/foundation/i18n';
 import type { Immutable } from '../internal/immutable.ts';
 import ja from '@tunasand/openapi/catalog/ja.json' with { type: 'json' };
 import type { TunasandCatalog } from '../catalog.ts';

@@ -1,5 +1,5 @@
 import type { CalendarFailureKind, SearchFailureKind, SearchGrouping, SearchPerformanceQuery, SearchPropertyAccess } from './types.ts';
-import { isCalendarDate } from '../../datetime/values.ts';
+import { isCalendarDate } from '@tunasand/foundation/datetime';
 import { allOf } from '../../internal/allOf.ts';
 
 /* カレンダーと検索の実績のポートの値（型は文書 app.json の生成） */

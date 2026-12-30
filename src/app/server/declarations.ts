@@ -3,9 +3,9 @@
 
 import type { Step } from '@ryusenkei/core/jobs';
 import type { z } from 'zod';
-import type { Weekday } from '../../datetime.ts';
-import type { ParamValue } from '../../i18n.ts';
-import type { Country, Currency } from '../../money.ts';
+import type { Weekday } from '@tunasand/foundation/datetime';
+import type { ParamValue } from '@tunasand/foundation/i18n';
+import type { Country, Currency } from '@tunasand/foundation/money';
 import type { Collection, CollectionSchema } from '../../schema.ts';
 import type {
   AppChannel,
