@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { accountClientOf } from '../internal/accountClient.ts';
 import { terminal } from '../internal/terminal.ts';
 import { API_BASE } from '../internal/apiBase.ts';
-import { keyedHeaders } from '../internal/idempotency.ts';
+import { type ApiMethod, apiSend } from '../internal/apiClient.ts';
 
 /* tunasand api（package.json の bin tunasand のサブコマンド）
    tunasand api <get|post|patch|put|delete> </v0/…> [<本文の JSON のファイル>]
@@ -31,7 +31,7 @@ export async function runApiCli(argv: readonly string[], env: Env, fetcher: type
   const client = await accountClientOf(env, fetcher);
   if ('error' in client) return (terminal.error(client.error), API_EXIT_CODES.failed);
   const body = file === undefined ? undefined : readFileSync(file, 'utf8');
-  const res = await client.fetch(path as `${typeof API_BASE}/${string}`, { method: method!.toUpperCase(), headers: keyedHeaders(method!, body === undefined ? {} : { 'content-type': 'application/json' }), ...(body !== undefined && { body }) });
+  const res = await apiSend(client, method!.toUpperCase() as ApiMethod, path as `${typeof API_BASE}/${string}`, body);
   const text = await res.text();
   if (text) terminal.out(text);
   if (res.ok) return API_EXIT_CODES.ok;

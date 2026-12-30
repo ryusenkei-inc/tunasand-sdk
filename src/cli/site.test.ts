@@ -73,16 +73,18 @@ describe('switch', () => {
   /** 一覧の2ページ（V2 は2ページ目の前のバージョン）と、受けた要求 */
   const workspace = () => {
     const calls: string[] = [];
+    const keys: Record<string, string | null> = {};
     const fetcher = (async (input: Request) => {
       const url = new URL(input.url);
       calls.push(`${input.method} ${url.pathname}${url.search}`);
+      keys[`${input.method} ${url.pathname}`] = input.headers.get('idempotency-key');
       if (url.pathname.endsWith('/versions')) {
         const page = url.searchParams.get('cursor') ? { data: [{ id: V2, state: 'previous' }], next_cursor: null } : { data: [{ id: V1, state: 'available' }], next_cursor: 'c2' };
         return Response.json(page);
       }
       return Response.json({ id: 'i1' });
     }) as typeof fetch;
-    return { calls, fetcher };
+    return { calls, keys, fetcher };
   };
 
   it('一覧の state が previous のバージョンは戻し、ほかは更新を呼ぶこと', async () => {
@@ -94,6 +96,21 @@ describe('switch', () => {
       const updated = workspace();
       expect(await runSiteCli(['switch', '--installation', 'i1', '--version', V1], ENV, updated.fetcher)).toBe(0);
       expect(updated.calls).toEqual(['GET /v0/installations/i1/versions', 'POST /v0/installations/i1:update-version']);
+    } finally {
+      out.mockRestore();
+    }
+  });
+
+  it('書き込みの要求（戻しと更新）は Idempotency-Key を持ち、GET は持たないこと', async () => {
+    const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const restored = workspace();
+      await runSiteCli(['switch', '--installation', 'i1', '--version', V2], ENV, restored.fetcher);
+      const updated = workspace();
+      await runSiteCli(['switch', '--installation', 'i1', '--version', V1], ENV, updated.fetcher);
+      expect(restored.keys[`POST /v0/installations/i1/versions/${V2}:restore`]).toMatch(/^[0-9a-f]{32}$/);
+      expect(updated.keys['POST /v0/installations/i1:update-version']).toMatch(/^[0-9a-f]{32}$/);
+      expect(updated.keys['GET /v0/installations/i1/versions']).toBeNull();
     } finally {
       out.mockRestore();
     }

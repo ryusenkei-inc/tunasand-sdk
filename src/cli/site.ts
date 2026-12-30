@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { newUuidV7 } from '../app/server/values.ts';
 import { accountClientOf } from '../internal/accountClient.ts';
 import { API_BASE } from '../internal/apiBase.ts';
-import { DataApiError } from '../internal/apiClient.ts';
+import { apiSend, DataApiError } from '../internal/apiClient.ts';
 import { terminal } from '../internal/terminal.ts';
 import { runSiteBuildCli } from './artifact/site.ts';
 
@@ -98,7 +98,7 @@ async function switchVersion(installation: string, version: string, env: Env, fe
   const failed = async (res: Response) => (terminal.error(MESSAGES.status(res.status, await res.text())), SITE_EXIT_CODES.rejected);
   let state: string | null = null;
   for (let cursor: string | null = ''; state === null && cursor !== null; ) {
-    const res = await client.fetch(`${at}/versions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+    const res = await apiSend(client, 'GET', `${at}/versions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
     if (!res.ok) return failed(res);
     const page = (await res.json()) as VersionPage;
     state = page.data.find((v) => v.id === version)?.state ?? null;
@@ -106,8 +106,8 @@ async function switchVersion(installation: string, version: string, env: Env, fe
   }
   if (state === null) return (terminal.error(MESSAGES.versionNotFound(version)), SITE_EXIT_CODES.rejected);
   const res = state === 'previous'
-    ? await client.fetch(`${at}/versions/${encodeURIComponent(version)}:restore`, { method: 'POST' })
-    : await client.fetch(`${at}:update-version`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version }) });
+    ? await apiSend(client, 'POST', `${at}/versions/${encodeURIComponent(version)}:restore`)
+    : await apiSend(client, 'POST', `${at}:update-version`, JSON.stringify({ version }));
   if (!res.ok) return failed(res);
   terminal.out(MESSAGES.switched(installation, version));
   return SITE_EXIT_CODES.ok;

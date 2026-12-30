@@ -46,9 +46,16 @@ export type ApiClient = Readonly<{
   fetchUpload?(path: `${typeof API_BASE}/${string}`, init: RequestInit, onProgress: (sentBytes: number) => void): Promise<Response>;
 }>;
 
+/** 公開の API のメソッド */
+export type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+/** 公開の API に要求を送る（CLI の要求の唯一の道。json は JSON の本文の文字列。GET でない要求は冪等の鍵を付ける） */
+export const apiSend = (client: ApiClient, method: ApiMethod, path: `${typeof API_BASE}/${string}`, json?: string): Promise<Response> =>
+  client.fetch(path, { method, headers: keyedHeaders(method, json === undefined ? {} : { 'content-type': 'application/json' }), ...(json !== undefined && { body: json }) });
+
 /** 公開の API の呼び出し（本文は JSON、204は undefined、失敗は DataApiError。GET でない呼び出しは冪等の鍵を付ける） */
-export async function apiCall<T>(client: ApiClient, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: `${typeof API_BASE}/${string}`, body?: unknown): Promise<T> {
-  const res = await client.fetch(path, { method, headers: keyedHeaders(method, body === undefined ? {} : { 'content-type': 'application/json' }), ...(body !== undefined && { body: JSON.stringify(body) }) });
+export async function apiCall<T>(client: ApiClient, method: ApiMethod, path: `${typeof API_BASE}/${string}`, body?: unknown): Promise<T> {
+  const res = await apiSend(client, method, path, body === undefined ? undefined : JSON.stringify(body));
   if (!res.ok) throw new DataApiError(method, res.status, await res.text());
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
