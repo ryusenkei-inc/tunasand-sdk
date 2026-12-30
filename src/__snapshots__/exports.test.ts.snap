@@ -3434,6 +3434,16 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "writeAppCalendarEvents",
     "writeImport",
   ],
+  "./app/artifact": [
+    "BuildFinding",
+    "BuildInput",
+    "BuildProblem",
+    "BuildResult",
+    "ReviewedCode",
+    "SiteArtifact",
+    "buildArtifact",
+    "siteDigestOf",
+  ],
   "./app/bridge": [
     "BRIDGE_API_METHODS",
     "BRIDGE_APP_PAGE_NAME",

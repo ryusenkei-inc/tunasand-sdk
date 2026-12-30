@@ -49,6 +49,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/bridge` | Bridge between an embedded screen and the workspace: request, result and event types, limits, message guards |
 | `@tunasand/sdk/app/integrations` | Payload types and signature verification for external functions and webhooks |
 | `@tunasand/sdk/app/build` | The shape of `tunasand-build.json`, the build output location |
+| `@tunasand/sdk/app/artifact` | `buildArtifact` checks a build output and makes the artifact to publish; `siteDigestOf` (Node, for framework adapters and their tests) |
 | `@tunasand/sdk/app/screen-test` | `screenProblems`: opens the `dist/` screens in a browser under the host's document and CSP (Node; the browser comes from `playwright-core` in the app's tests) |
 | `@tunasand/sdk/app/eslint` | The ESLint configuration `tunasandApp` for apps |
 | `@tunasand/sdk/app/tsconfig.json` | The TypeScript configuration for apps (use with `extends`) |

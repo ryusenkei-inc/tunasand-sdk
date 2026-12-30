@@ -27,6 +27,7 @@
     "./app/bridge": "./src/app/bridge.ts",
     "./app/integrations": "./src/app/integrations.ts",
     "./app/build": "./src/app/build.ts",
+    "./app/artifact": "./src/app/artifact.ts",
     "./app/screen-test": "./src/app/screen-test.ts",
     "./app/eslint": "./src/app/eslint.ts",
     "./app/tsconfig.json": "./app/tsconfig.json",
@@ -120,6 +121,10 @@
       "./app/build": {
         "types": "./dist/app/build.d.ts",
         "default": "./dist/app/build.js"
+      },
+      "./app/artifact": {
+        "types": "./dist/app/artifact.d.ts",
+        "default": "./dist/app/artifact.js"
       },
       "./app/screen-test": {
         "types": "./dist/app/screen-test.d.ts",
