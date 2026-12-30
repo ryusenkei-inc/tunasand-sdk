@@ -447,7 +447,7 @@ packages:
     resolution: {integrity: sha512-bXHSaW5jRTmke9Vd0h5P7BtWZG9Znqb8gSDxZnxaGSJnGwPLDPfS+3g0BKzeWqzgZPsIVZkM7m2tbo18cm5HBw==}
 
   '@tunasand/openapi@0.6.0':
-    resolution: {integrity: sha512-MkIkqyh3ZccQPSTBchBvXNnLTqh9oUkjaT9Mn0BijBZoIb7XMHfomU+D7up3JSBMzVvLxNlqsd7RwD2wYIk4fw==}
+    resolution: {integrity: sha512-ykVF4Y2pHXw4gk7vXCi3GJ/AHT4SQcRhFJXOw4DnuFqCP/9kvoQEbK0ALFZNXHv5fZ5k5sIfXk60IsTaowsAZA==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
