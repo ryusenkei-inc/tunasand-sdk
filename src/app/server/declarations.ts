@@ -587,7 +587,8 @@ export type AppRecordsPort = Readonly<{
   /**
    * 受け付けで読む、宣言の外のコレクションのレコードの値（AppRecordIntake。collection はコレクションの id）
    * - 型 end_user の項目を持つコレクションだけで、ほかのコレクションとないレコードは null
-   * - マニフェストの events で record.saved を購読したアプリだけ（ほかは app_collection_undeclared）
+   * - マニフェストの events で record.saved を購読し、そのコレクションを読めるインストールだけ（ほかは forbidden の結果で、params.target はコレクション）
+   * - 宣言のない名前は app_collection_undeclared
    */
   intake: (scope: AppScope, collection: string, id: string) => Promise<AppPortResult<AppRecordIntake | null>>;
   /** マニフェストのコレクションのこの環境の id（利用者の権限で管理の API を呼ぶとき、権限の表と作成の依頼のキー。宣言のない名前は app_collection_undeclared） */

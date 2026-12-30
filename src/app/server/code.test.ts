@@ -297,6 +297,19 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     for (const use of uses) await expect(inCheck(use, recorder(bound(() => json({}))).ops)).rejects.toThrow('code_port_unsupported');
   });
 
+  test('records の intake を受け付けの項目を読むレコードのルートに組み、購読していないコレクションの ID は forbidden の結果、ないレコードは null、宣言のない名前は例外にすること', async () => {
+    const intake = { title: 't', answer: null, name: null, email: 'a@example.com' };
+    const read = (answer: Response) => recorder(bound(() => answer));
+    const ok = read(json({ _id: 'r1', _intake: intake }));
+    expect(await inCheck(({ records }, scope) => records.intake(scope, 'staff', 'r1'), ok.ops)).toEqual({ ok: true, value: intake });
+    expect(lookups(ok.sent).map((s) => (s as string[])[1])).toEqual([`/collections/${STAFF}/records/r1?perspective=latest&fields=_intake`]);
+    expect(await inCheck(({ records }, scope) => records.intake(scope, SHIFT, 'r1'), read(json({ _id: 'r1' })).ops)).toEqual({ ok: true, value: null });
+    expect(await inCheck(({ records }, scope) => records.intake(scope, SHIFT, 'gone'), read(new Response(null, { status: 404 })).ops)).toEqual({ ok: true, value: null });
+    const denied = new Response(JSON.stringify({ code: 'forbidden', params: { target: 'collection' } }), { status: 403 });
+    expect(await inCheck(({ records }, scope) => records.intake(scope, SHIFT, 'r1'), read(denied).ops)).toEqual({ ok: false, error: 'forbidden', params: { target: 'collection' } });
+    await expect(inCheck(({ records }, scope) => records.intake(scope, 'other', 'r1'), read(json({})).ops)).rejects.toThrow('app_collection_undeclared');
+  });
+
   test('state の値の読み書きをインストールの状態の置き場のルートに、占有を公開の API のレコードの :hold と :release に組むこと', async () => {
     const { ops, sent } = recorder((method, path) => (method === 'GET' ? json({ values: { a: 1, b: null } }) : path.endsWith(':hold') ? json({ held: true, holder: null }) : new Response(null, { status: 204 })));
     const target = { collection: COLLECTION, record: 'r1', client: 'tab' };
