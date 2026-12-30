@@ -401,7 +401,7 @@ describe('tunasand api-key、secret、import、site と文書', () => {
   });
 
   it('site switch が、インストールの版を切り替える操作を文書の経路で呼ぶこと', async () => {
-    const installation = { id: 'i1', app_id: APP, label: 'サイト', description: null, category: 'content', state: 'active', version_id: 'v1', pending_version_id: null, latest_version_id: 'v2', auto_update: false, aggregate_projects: [], consented: [], pending: [], capability_classes: {}, parts: [], mapped: {}, unresolved: [], roles: [], permissions: [], created_at: NOW, uninstalled_at: null, restore_until: null, data_deleted_at: null, data_handling_consent: null, requires: [], required_by: [] };
+    const installation = { id: 'i1', app_id: APP, label: 'サイト', description: null, category: 'content', state: 'active', version_id: 'v1', pending_version_id: null, latest_version_id: 'v2', auto_update: false, aggregate_projects: [], consented: [], pending: [], capability_classes: {}, parts: [], mapped: {}, unresolved: [], roles: [], permissions: [], created_at: NOW, uninstalled_at: null, restore_until: null, data_deleted_at: null, data_handling_consent: null, requires: [], required_by: [], settings: {} };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
       'POST /v0/installations/i1:switch-version': () => reply(installation),
     }));

@@ -153,14 +153,8 @@ const isSelfApiError = (code: unknown): code is SelfApiError => (SELF_API_ERRORS
 /** 本人のレコードの経路で、サイトが確かめた本人の ID を渡すヘッダー */
 const END_USER_HEADER = 'tunasand-end-user';
 
-/**
- * 本人のレコードのエンドポイントの呼び出し（#712、<基点>/end-users/me/<コレクション>）
- * - delivery はインストールのトークンを付けた接続（配信 API の鍵では呼べない）。endUserId はサイトが自分で確認した本人で、ヘッダーで送る
- * - query は配信 API の一覧の文法（filter[key]・order・ids・limit・cursor）で、絞れるのは本人が見られる項目だけ
- */
 /** 本人のレコードの経路の呼び出し（endUserId はサイトの申告の本人で、エンドユーザーのトークンの接続は null） */
-const selfCall = async <T>(delivery: Delivery, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, endUserId: string | null, body?: unknown): Promise<SelfCall<T>> => {
-  const call = `/end-users/me${path}`;
+const selfCall = async <T>(delivery: Delivery, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', call: string, endUserId: string | null, body?: unknown): Promise<SelfCall<T>> => {
   const res = await delivery(call, { method, headers: { ...(endUserId !== null && { [END_USER_HEADER]: endUserId }), ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
   if (res.ok) return { ok: true, value: (await res.json()) as T };
   const text = await res.text();
@@ -183,8 +177,14 @@ const screenTokenCall = async (delivery: Delivery, installation: string, endUser
   throw new DeliveryError(call, res.status, text);
 };
 
-const at = (collection: string, id?: string) => `/${encodeURIComponent(collection)}${id === undefined ? '' : `/${encodeURIComponent(id)}`}`;
+/** 本人のレコードの経路（<基点>/collections/<コレクション>/records。範囲は本人のレコード） */
+const at = (collection: string, id?: string) => `/collections/${encodeURIComponent(collection)}/records${id === undefined ? '' : `/${encodeURIComponent(id)}`}`;
 
+/**
+ * 本人のレコードのエンドポイントの呼び出し（#712）
+ * - delivery はインストールのトークンを付けた接続（配信 API の鍵では呼べない）。endUserId はサイトが自分で確認した本人で、ヘッダーで送る
+ * - query は配信 API の一覧の文法（filter[key]・order・ids・limit・cursor）で、絞れるのは本人が見られる項目だけ
+ */
 export function createSelfClient(delivery: Delivery = hostedDelivery()) {
   const call = <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, endUserId: string, body?: unknown) => selfCall<T>(delivery, method, path, endUserId, body);
   return {

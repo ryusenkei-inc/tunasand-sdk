@@ -67,7 +67,7 @@ export const END_USER_EVENTS = { statusChanged: 'end_user.status_changed', delet
 /** エンドユーザーの API の業務の失敗のコード（ほかは配信 API の共通のエラー） */
 export const END_USER_API_ERRORS = ['invalid_id_token', 'end_user_not_linked', 'end_user_pending', 'not_found', 'already_linked', 'merge_conflict', 'invalid_state', 'invalid_invite', 'invalid_end_user_token', 'forbidden', 'version_conflict', 'duplicate_id'] as const;
 
-/** 本人のレコードのエンドポイント（/end-users/me/<コレクション>）の業務の失敗のコード */
+/** 本人のレコードのエンドポイント（/collections/<コレクション>/records）の業務の失敗のコード */
 export const SELF_API_ERRORS = ['not_found', 'forbidden', 'invalid_input', 'save_unmet', 'version_conflict', 'invalid_state', 'rate_limited', 'invalid_end_user_token'] as const;
 
 /** SDK の障害の間の猶予の秒の範囲（設定の grace_sec） */

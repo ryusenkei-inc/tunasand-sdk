@@ -63,8 +63,8 @@ importers:
         specifier: ^0.99.0
         version: 0.99.0(typescript@5.9.3)
       '@tunasand/openapi':
-        specifier: ^0.4.1
-        version: 0.4.1
+        specifier: ^0.5.0
+        version: 0.5.0
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -446,8 +446,8 @@ packages:
   '@schummar/icu-type-parser@1.21.5':
     resolution: {integrity: sha512-bXHSaW5jRTmke9Vd0h5P7BtWZG9Znqb8gSDxZnxaGSJnGwPLDPfS+3g0BKzeWqzgZPsIVZkM7m2tbo18cm5HBw==}
 
-  '@tunasand/openapi@0.4.1':
-    resolution: {integrity: sha512-TgzyPth3TSWoowcunVMfYUrNC4WsIus+7pgWWyxLLWLFj7VAjMSlDQz6JeF93FBSgbyZKur3qibYV+xQF/wV7w==}
+  '@tunasand/openapi@0.5.0':
+    resolution: {integrity: sha512-wBsDlDxDUYiYuHQp7gce5dJFosZDCaUwi6NLOMujEObVj9jHgJ5h5VrUiByJQDM6q/cv4xlVDU8rRPHgOItDwA==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1580,7 +1580,7 @@ snapshots:
 
   '@schummar/icu-type-parser@1.21.5': {}
 
-  '@tunasand/openapi@0.4.1': {}
+  '@tunasand/openapi@0.5.0': {}
 
   '@types/chai@5.2.3':
     dependencies:

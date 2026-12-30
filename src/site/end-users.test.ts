@@ -160,10 +160,10 @@ describe('createSelfClient（#712）', () => {
     expect(await own.update('progress', 'r1', 'p1', 1, { done_at: null })).toEqual({ ok: false, error: 'invalid_state', params: { reason: 'end_user_inactive' } });
     await expect(own.delete('progress', 'r1', 'p1')).rejects.toMatchObject({ name: 'DeliveryError', status: 500 });
     expect(calls).toEqual([
-      { method: 'GET', path: '/end-users/me/progress?filter%5Blesson%5D=l1', endUser: 'p1', body: undefined },
-      { method: 'POST', path: '/end-users/me/progress', endUser: 'p1', body: { memo: 'x' } },
-      { method: 'PATCH', path: '/end-users/me/progress/r1', endUser: 'p1', body: { done_at: null, _version: 1 } },
-      { method: 'DELETE', path: '/end-users/me/progress/r1', endUser: 'p1', body: undefined },
+      { method: 'GET', path: '/collections/progress/records?filter%5Blesson%5D=l1', endUser: 'p1', body: undefined },
+      { method: 'POST', path: '/collections/progress/records', endUser: 'p1', body: { memo: 'x' } },
+      { method: 'PATCH', path: '/collections/progress/records/r1', endUser: 'p1', body: { done_at: null, _version: 1 } },
+      { method: 'DELETE', path: '/collections/progress/records/r1', endUser: 'p1', body: undefined },
     ]);
   });
 

@@ -14,7 +14,7 @@ const getMe = (client: ApiClient): Promise<AppUser> => api.getMe({ client: creat
 
 /** 呼んだ主体がコレクションに行える操作の ID */
 export async function appCollectionCan(client: ApiClient, collection: string): Promise<readonly string[]> {
-  return (await api.getSchema({ client: createApiClient(client) })).viewer_can[collection] ?? [];
+  return (await api.getSchema({ client: createApiClient(client) })).viewer_can?.[collection] ?? [];
 }
 
 /** アカウントが持つアプリの権限（key は権限、delegable は代理でも満たすか、held はアカウントが直接の権限で持つか） */

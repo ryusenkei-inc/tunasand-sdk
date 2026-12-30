@@ -576,8 +576,8 @@ const shown = visibleItem(lesson, access, entitledKeysOf(lessonType));
 | `ensure({ issuer, audience, subject })` | `POST <基点>/end-users:ensure` | `{ issuer, audience, subject }` |
 | `checkSubmission(collection, idToken, version)` | `POST <基点>/forms/<コレクション>/submissions:check?version=` | `{ id_token }` |
 | （なし） | `POST <基点>/end-users` | `{ key? }` |
-| （なし、インストールのトークンだけ） | `POST <基点>/end-users/consents`・`/end-users/consents:check`・`/end-users/consents:set-block`・`/end-users/suppressions`・`/end-users/payments:checkout`・`/end-users/payments:confirm`・`/end-users/payments:open-portal` | `end_user_id`ほか |
-| （なし、インストールのトークンだけ） | `GET <基点>/end-users/consents`・`/end-users/channel-blocks`（クエリ`end_user_id`）・`/end-users/offers` | なし（レスポンスは`{ data, next_cursor }`） |
+| （なし、インストールのトークンだけ） | `POST <基点>/end-users/<ID>/consents`・`/end-users/<ID>/consents:check`・`/suppressions`・`/payments:checkout`・`/payments:confirm`・`/payments:open-portal`、`PATCH <基点>/end-users/<ID>/channels/<チャネル>` | `end_user_id`ほか（同意とブロックは経路のID） |
+| （なし、インストールのトークンだけ） | `GET <基点>/end-users/<ID>/consents`・`/end-users/<ID>/channels`・`/offers` | なし（レスポンスは`{ data, next_cursor }`） |
 
 - レスポンス: エンドユーザーのID、状態（`active`・`suspended`）と状態のバージョン`version`、権利のすべて（`entitlements`の対象のコレクション`collection`とレコード`record`（どちらも`{ id, slug }`）・`starts_on`・`ends_on`、失効の時刻`expires_at`、エンドユーザーの状態だけ）、判定の基準の日付`today`、障害の間の猶予`grace_sec`
 - 業務の失敗（`END_USER_API_ERRORS`）は線の上のコードのまま`{ ok: false, error, params?, requestId? }`で返り、ほかは`DeliveryError`。鍵の権限が足りなければ403の`forbidden`（`params.required.operation`）
