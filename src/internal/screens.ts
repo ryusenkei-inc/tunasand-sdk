@@ -1,5 +1,5 @@
 /* 画面のコードが描く画面（tunasand build と、画面の確かめ app/screen-test が読む）
-   規則は本体の contract の hostedCodeScreensOf と同じ（本体の試験が同じ答えを確かめる）: url のない画面のうち、画面のコードが描けるスロット。collection を持つ page（list が true のものを除く）は除く */
+   規則は本体の contract の hostedCodeScreensOf の写し（照合する試験はなく、本体の規則を変えたらこの写しも直す）: url のない画面のうち、画面のコードが描けるスロット。collection を持つ page（list が true のものを除く）は除く */
 
 /** マニフェストの画面の宣言 */
 export type ManifestUi = Readonly<{ slot: string; key?: string; url?: string; collection?: string; frame?: boolean; area?: string; list?: boolean }>;
