@@ -41,7 +41,7 @@ describe('tunasand api-key と secret', () => {
       const body = request.method === 'GET' || request.method === 'DELETE' ? null : await request.json();
       const path = new URL(request.url).pathname;
       requests.push({ method: request.method, path, body });
-      if (path === `${API_BASE}/api-keys:create-sealed`) return Response.json({ ...ISSUED, sealed: await sealTo((body as { public_key: JsonWebKey }).public_key, KEY) }, { status: 201 });
+      if (path === `${API_BASE}/api-keys:issue-sealed`) return Response.json({ ...ISSUED, sealed: await sealTo((body as { public_key: JsonWebKey }).public_key, KEY) }, { status: 201 });
       if (path === `${API_BASE}/api-keys`) return Response.json({ data: [ISSUED] });
       if (request.method === 'DELETE') return new Response(null, { status: 204 });
       return Response.json({ ...ISSUED, delivered_to: 'channel:c1/channel_access_token' });
@@ -53,7 +53,7 @@ describe('tunasand api-key と secret', () => {
     writeFileSync(file, 'OTHER=1\n');
     expect(await runCredentialsCli('api-key', ['create', '--label', '試験', '--env-file', file, '--env-key', 'TUNASAND_API_KEY', '--expires-in-days', '30'], ENV, server(requests))).toBe(CREDENTIALS_EXIT_CODES.ok);
     expect(readFileSync(file, 'utf8')).toBe(`OTHER=1\nTUNASAND_API_KEY=${KEY}\n`);
-    expect(requests[0]).toMatchObject({ method: 'POST', path: `${API_BASE}/api-keys:create-sealed`, body: { label: '試験', expires_in_days: 30, public_key: { kty: 'EC', crv: 'P-256' } } });
+    expect(requests[0]).toMatchObject({ method: 'POST', path: `${API_BASE}/api-keys:issue-sealed`, body: { label: '試験', expires_in_days: 30, public_key: { kty: 'EC', crv: 'P-256' } } });
     expect(JSON.stringify(requests)).not.toContain(KEY);
     expect(out.join('\n')).not.toContain(KEY);
     expect(await runCredentialsCli('api-key', ['create', '--label', '試験', '--env-file', file, '--env-key', 'TUNASAND_API_KEY'], ENV, server(requests))).toBe(CREDENTIALS_EXIT_CODES.rejected);
@@ -66,7 +66,7 @@ describe('tunasand api-key と secret', () => {
     expect(requests[0]).toMatchObject({ path: `${API_BASE}/api-keys:deliver`, body: { to: { owner: 'channel', id: 'c1', key: 'channel_access_token' } } });
     const file = join(dir, '.env');
     expect(await runCredentialsCli('api-key', ['rotate', '--id', 'k1', '--env-file', file, '--env-key', 'K'], ENV, server(requests))).toBe(0);
-    expect(requests.slice(1).map((r) => `${r.method} ${r.path}`)).toEqual([`GET ${API_BASE}/api-keys`, `POST ${API_BASE}/api-keys:create-sealed`, `DELETE ${API_BASE}/api-keys/k1`]);
+    expect(requests.slice(1).map((r) => `${r.method} ${r.path}`)).toEqual([`GET ${API_BASE}/api-keys`, `POST ${API_BASE}/api-keys:issue-sealed`, `DELETE ${API_BASE}/api-keys/k1`]);
     expect(envFileValue(readFileSync(file, 'utf8'), 'K')).toBe(KEY);
   });
 

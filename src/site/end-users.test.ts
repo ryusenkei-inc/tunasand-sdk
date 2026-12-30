@@ -166,4 +166,14 @@ describe('createSelfClient（#712）', () => {
       { method: 'DELETE', path: '/end-users/me/progress/r1', endUser: 'p1', body: undefined },
     ]);
   });
+
+  it('画面のトークンの交換は、本文のインストールを installation_id で送ること', async () => {
+    const calls: { path: string; endUser: string | null; body: unknown }[] = [];
+    const delivery: Delivery = async (path, init) => {
+      calls.push({ path, endUser: new Headers(init?.headers).get('tunasand-end-user'), body: JSON.parse(String(init?.body)) });
+      return Response.json({ code: 'internal_error' }, { status: 500 });
+    };
+    await expect(createSelfClient(delivery).screenToken('i1', 'p1')).rejects.toMatchObject({ name: 'DeliveryError', status: 500 });
+    expect(calls).toEqual([{ path: '/end-users:issue-screen-token', endUser: 'p1', body: { installation_id: 'i1' } }]);
+  });
 });

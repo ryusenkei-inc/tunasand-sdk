@@ -22,7 +22,7 @@ import { runSiteCli, SITE_EXIT_CODES } from './site.ts';
 /* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/openapi）にあり、要求の本文と応答の形が文書に合うこと
    - CLI を本物のまま動かし、送り先だけを試験の応答に替える。送り先の前に文書の検査を挟み、要求と応答を文書に照らす
    - 応答の見本は文書の形で書く。文書が替われば、見本と CLI のどちらが合わなくなったかが試験の失敗で分かる
-   - 文書が書かない所（0.1.0 の OAuth の窓口の本文、プロジェクトのトークンの交換の応答）は、操作があることだけを確かめる */
+   - 文書が書かない所（OAuth の窓口の本文、プロジェクトのトークンの交換の応答）は、操作があることだけを確かめる */
 
 type Schema = Readonly<Record<string, unknown>>;
 type Media = Readonly<{ schema?: Schema }>;
@@ -271,7 +271,7 @@ describe('tunasand login、project、app と文書', () => {
     const { dir, env } = signedIn();
     const manifest = written(dir, 'tunasand-app.json', MANIFEST);
     const saved = { id: APP, version: VERSION, published_at: NOW, warnings: [], published: true, previews: [] };
-    const listed = { data: [{ id: APP, name: 'mypage', label: 'マイページ', latest_version: VERSION, latest_published_at: NOW, status: 'active', keys: 0, installed_projects: 0, installed_organizations: 0, created_at: NOW }], next_cursor: null };
+    const listed = { data: [{ id: APP, name: 'mypage', label: 'マイページ', latest_version_id: VERSION, latest_published_at: NOW, status: 'active', keys: 0, installed_projects: 0, installed_organizations: 0, created_at: NOW }], next_cursor: null };
     const src = join(dir, 'src');
     mkdirSync(join(src, 'server'), { recursive: true });
     writeFileSync(join(src, 'server', 'entry.mjs'), "export default async () => new Response('ok');");
@@ -310,7 +310,7 @@ describe('tunasand login、project、app と文書', () => {
     const apps = `/v0/organizations/${ORG}/apps`;
     const at = `${apps}/${APP}`;
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
-      [`GET ${apps}`]: () => reply({ data: [{ id: APP, name: 'checkout', label: '決済', latest_version: VERSION, latest_published_at: NOW, status: 'active', keys: 0, installed_projects: 0, installed_organizations: 0, created_at: NOW }], next_cursor: null }),
+      [`GET ${apps}`]: () => reply({ data: [{ id: APP, name: 'checkout', label: '決済', latest_version_id: VERSION, latest_published_at: NOW, status: 'active', keys: 0, installed_projects: 0, installed_organizations: 0, created_at: NOW }], next_cursor: null }),
       [`GET ${at}/publisher-secrets`]: () => reply({ data: [secret], next_cursor: null }),
       [`GET ${at}/connection-clients`]: () => reply({ data: [client], next_cursor: null }),
       [`PATCH ${at}/publisher-secrets/secret_key`]: () => reply(secret),
@@ -351,7 +351,7 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     const dir = tempDir();
     let listed: string | null = 'sealed';
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
-      'POST /v0/api-keys:create-sealed': async (_request, body) => reply({ ...apiKey('sealed'), sealed: await sealTo((body as { public_key: JsonWebKey }).public_key, KEY) }, 201),
+      'POST /v0/api-keys:issue-sealed': async (_request, body) => reply({ ...apiKey('sealed'), sealed: await sealTo((body as { public_key: JsonWebKey }).public_key, KEY) }, 201),
       'POST /v0/api-keys:deliver': () => reply(apiKey('channel:c1/channel_access_token'), 201),
       'GET /v0/api-keys': () => reply({ data: [apiKey(listed)], next_cursor: null }),
       'POST /v0/api-keys/k1:rotate-delivered': () => reply(apiKey('channel:c1/channel_access_token')),
@@ -373,8 +373,8 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     writeFileSync(file, `${readFileSync(file, 'utf8')}API_TOKEN=api-token-value\n`);
     expect(await cli('secret', 'set', '--installation', 'i1', '--key', 'api_token', '--from-env', 'API_TOKEN', '--env-file', file)).toBe(CREDENTIALS_EXIT_CODES.ok);
     expect(calls).toEqual([
-      'create_api_keys_sealed', 'deliver_api_keys',
-      'list_api_keys', 'create_api_keys_sealed', 'delete_api_key',
+      'issue_api_keys_sealed', 'deliver_api_keys',
+      'list_api_keys', 'issue_api_keys_sealed', 'delete_api_key',
       'list_api_keys', 'rotate_api_key_delivered',
       'delete_api_key', 'update_channel_secret', 'update_installation_secret',
     ]);
@@ -400,17 +400,14 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     expect(problems).toEqual([]);
   });
 
-  it('site switch が、インストールの版の一覧と、戻す操作か更新の操作を文書の経路で呼ぶこと', async () => {
-    const version = (id: string, state: string) => ({ id, published_at: NOW, code: null, state, added: [], restorable: state === 'previous' });
-    const installation = { id: 'i1', app_id: APP, label: 'サイト', description: null, category: 'content', state: 'active', version: 'v1', pending_version: null, latest_version: 'v2', auto_update: false, aggregate_projects: [], consented: [], pending: [], capability_classes: {}, parts: [], mapped: {}, unresolved: [], roles: [], permissions: [], created_at: NOW, uninstalled_at: null, restore_until: null, data_deleted_at: null, data_handling_consent: null, requires: [], required_by: [] };
+  it('site switch が、インストールの版を切り替える操作を文書の経路で呼ぶこと', async () => {
+    const installation = { id: 'i1', app_id: APP, label: 'サイト', description: null, category: 'content', state: 'active', version_id: 'v1', pending_version_id: null, latest_version_id: 'v2', auto_update: false, aggregate_projects: [], consented: [], pending: [], capability_classes: {}, parts: [], mapped: {}, unresolved: [], roles: [], permissions: [], created_at: NOW, uninstalled_at: null, restore_until: null, data_deleted_at: null, data_handling_consent: null, requires: [], required_by: [] };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
-      'GET /v0/installations/i1/versions': () => reply({ data: [version('v1', 'previous'), version('v2', 'available')], next_cursor: null }),
-      'POST /v0/installations/i1/versions/v1:restore': () => reply(installation),
-      'POST /v0/installations/i1:update-version': () => reply(installation),
+      'POST /v0/installations/i1:switch-version': () => reply(installation),
     }));
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v1'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v2'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
-    expect(calls).toEqual(['list_installation_versions', 'restore_installation_version', 'list_installation_versions', 'update_installation_version']);
+    expect(calls).toEqual(['switch_installation_version', 'switch_installation_version']);
     expect(problems).toEqual([]);
   });
 });

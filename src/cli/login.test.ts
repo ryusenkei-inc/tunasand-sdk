@@ -11,7 +11,7 @@ const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
 const APP = '01a1e1a7-4c00-7b10-8b10-0000000000c1';
 const VERSION = '01a1e1a7-4c00-7b10-8b10-0000000000b1';
 const PUBLISHED_AT = '2026-12-29T00:00:00.000Z';
-const PREVIEW = { installation: 'inst', project: 'proj', url: 'https://ws.example/settings/apps/inst/versions/v' };
+const PREVIEW = { installation_id: 'inst', project: 'proj', url: 'https://ws.example/settings/apps/inst/versions/v' };
 const APPS = `${CONSOLE}${API_BASE}/organizations/${ORG}/apps`;
 
 /** 公開の応答（previews はサイトのバージョンだけ） */

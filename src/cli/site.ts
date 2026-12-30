@@ -11,8 +11,8 @@ import { runSiteBuildCli } from './artifact/site.ts';
    - keygen: アプリの公開の鍵の組を作る
      公開鍵は keygen が出す JWK（use が tunasand-publish）を、アプリの鍵として登録簿に登録する
      秘密鍵は CI の環境変数 TUNASAND_PUBLISH_KEY に置き、サイトに持たせない
-   - switch: インストールを公開したバージョンに切り替える（--version はバージョンの ID）
-     バージョンの一覧の state が previous なら戻し（:restore）、ほかは更新（:update-version）。資格は tunasand api と同じ
+   - switch: インストールを公開したバージョンに切り替える（--version はバージョンの ID。switch_installation_version）
+     新しい版も古い版も同じ操作で、同意の要る版は切り替わらず同意待ちになる（consent_installation で同意する）。資格は tunasand api と同じ
    - サイトのコードは tunasand publish が組織の登録簿に置き、バージョンの公開で配信される
    - アプリの JWT（signPublishJwt）と組織の JWT（signOrganizationJwt）の aud は基点のオリジン */
 
@@ -28,7 +28,7 @@ const MESSAGES = {
   usage: 'usage: tunasand site build ... | keygen --out <file> | switch --installation <id> --version <id>',
   keygen: (file: string) => `keygen: 秘密鍵を ${file} に書いた（TUNASAND_PUBLISH_KEY に入れる。サイトの秘密の値に入れない）。次の公開鍵をアプリの鍵に登録する`,
   switched: (installation: string, version: string) => `switched: ${installation} ${version}`,
-  versionNotFound: (version: string) => `version_not_found: ${version}`,
+  pendingConsent: (installation: string, version: string) => `pending_consent: ${installation} ${version}`,
   status: (status: number, body: string) => `status: ${status} ${body}`,
 } as const;
 
@@ -87,29 +87,14 @@ export async function sendEach(hashes: readonly string[], send: (sha256: string)
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** バージョンの一覧の1ページ */
-type VersionPage = Readonly<{ data: readonly Readonly<{ id: string; state: string }>[]; next_cursor: string | null }>;
-
-/** インストールを version に切り替える（一覧の state が previous なら戻し、ほかは更新） */
+/** インストールを version に切り替える（同意の要る版は切り替わらず、同意待ちの版になる） */
 async function switchVersion(installation: string, version: string, env: Env, fetcher: typeof fetch): Promise<number> {
   const client = await accountClientOf(env, fetcher);
   if ('error' in client) return (terminal.error(client.error), SITE_EXIT_CODES.failed);
-  const at = `${API_BASE}/installations/${encodeURIComponent(installation)}` as const;
-  const failed = async (res: Response) => (terminal.error(MESSAGES.status(res.status, await res.text())), SITE_EXIT_CODES.rejected);
-  let state: string | null = null;
-  for (let cursor: string | null = ''; state === null && cursor !== null; ) {
-    const res = await apiSend(client, 'GET', `${at}/versions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
-    if (!res.ok) return failed(res);
-    const page = (await res.json()) as VersionPage;
-    state = page.data.find((v) => v.id === version)?.state ?? null;
-    cursor = page.next_cursor;
-  }
-  if (state === null) return (terminal.error(MESSAGES.versionNotFound(version)), SITE_EXIT_CODES.rejected);
-  const res = state === 'previous'
-    ? await apiSend(client, 'POST', `${at}/versions/${encodeURIComponent(version)}:restore`)
-    : await apiSend(client, 'POST', `${at}:update-version`, JSON.stringify({ version }));
-  if (!res.ok) return failed(res);
-  terminal.out(MESSAGES.switched(installation, version));
+  const res = await apiSend(client, 'POST', `${API_BASE}/installations/${encodeURIComponent(installation)}:switch-version`, JSON.stringify({ version }));
+  if (!res.ok) return (terminal.error(MESSAGES.status(res.status, await res.text())), SITE_EXIT_CODES.rejected);
+  const switched = (await res.json()) as Readonly<{ pending_version_id?: string | null }>;
+  terminal.out((switched.pending_version_id === version ? MESSAGES.pendingConsent : MESSAGES.switched)(installation, version));
   return SITE_EXIT_CODES.ok;
 }
 

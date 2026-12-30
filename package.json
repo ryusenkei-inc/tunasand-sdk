@@ -241,7 +241,7 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
-    "@tunasand/openapi": "^0.1.0",
+    "@tunasand/openapi": "^0.4.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

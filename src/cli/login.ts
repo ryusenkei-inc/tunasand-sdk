@@ -211,7 +211,7 @@ function savedOutput(saved: Awaited<ReturnType<typeof createOrganizationApp>> & 
   if (json) terminal.out(JSON.stringify({ id: saved.id, name, version: saved.version, published: saved.published ?? true, published_at: saved.published_at, previews: saved.previews }));
   else {
     terminal.out(MESSAGES.appSaved(saved.id, saved.version));
-    for (const p of saved.previews) terminal.out(MESSAGES.preview(p.url, p.installation, p.project));
+    for (const p of saved.previews) terminal.out(MESSAGES.preview(p.url, p.installation_id, p.project));
   }
   for (const w of saved.warnings) terminal.error(MESSAGES.appWarning(w.path, w.message));
   return LOGIN_EXIT_CODES.ok;

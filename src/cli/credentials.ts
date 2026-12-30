@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createApiClient } from '../api/client.ts';
 import type { Client } from '../gen/workspace/client/index.ts';
-import { createApiKeysSealed, deleteApiKey, deliverApiKeys, listApiKeys, rotateApiKeyDelivered, updateChannelSecret, updateInstallationSecret } from '../gen/workspace/sdk.gen.ts';
-import type { CreateApiKeysSealedData, DeliverApiKeysData } from '../gen/workspace/types.gen.ts';
+import { issueApiKeysSealed, deleteApiKey, deliverApiKeys, listApiKeys, rotateApiKeyDelivered, updateChannelSecret, updateInstallationSecret } from '../gen/workspace/sdk.gen.ts';
+import type { IssueApiKeysSealedData, DeliverApiKeysData } from '../gen/workspace/types.gen.ts';
 import { accountClientOf } from '../internal/accountClient.ts';
 import { DataApiError } from '../internal/apiClient.ts';
 import { openSealed, sealingKeyPair } from '../internal/sealedValue.ts';
@@ -84,9 +84,9 @@ const destinationOf = (options: Readonly<Record<string, string>>) => {
 };
 
 /** 手元へ発行して .env のキーに書く（値は封じた暗号文で受け、標準出力に出さない） */
-async function issueToEnvFile(client: Client, fields: Omit<CreateApiKeysSealedData['body'], 'public_key'>, file: string, name: string) {
+async function issueToEnvFile(client: Client, fields: Omit<IssueApiKeysSealedData['body'], 'public_key'>, file: string, name: string) {
   const { privateKey, publicJwk } = await sealingKeyPair();
-  const { sealed, ...issued } = await createApiKeysSealed({ client, body: { ...fields, public_key: publicJwk as CreateApiKeysSealedData['body']['public_key'] } });
+  const { sealed, ...issued } = await issueApiKeysSealed({ client, body: { ...fields, public_key: publicJwk as IssueApiKeysSealedData['body']['public_key'] } });
   writeFileSync(file, withEnvFileValue(readText(file), name, await openSealed(privateKey, sealed)), { mode: 0o600 });
   return issued;
 }
@@ -110,14 +110,14 @@ async function rotate(client: Client, options: Readonly<Record<string, string>>)
   const id = options.id!;
   const current = (await listApiKeys({ client })).data.find((k) => k.id === id);
   if (current?.delivered_to && current.delivered_to !== 'sealed') {
-    const rotated = await rotateApiKeyDelivered({ client, path: { id } });
+    const rotated = await rotateApiKeyDelivered({ client, path: { api_key: id } });
     terminal.out(MESSAGES.issued(rotated.id, rotated.tail, rotated.delivered_to ?? ''));
     return CREDENTIALS_EXIT_CODES.ok;
   }
   const [file, name] = [options['env-file'], options['env-key']];
   if (!current || !file || !name) return (terminal.error(MESSAGES.usage), CREDENTIALS_EXIT_CODES.failed);
   const issued = await issueToEnvFile(client, { label: current.label, permissions: current.permissions }, file, name);
-  await deleteApiKey({ client, path: { id } });
+  await deleteApiKey({ client, path: { api_key: id } });
   terminal.out(MESSAGES.issued(issued.id, issued.tail, `${file} ${name}`));
   terminal.out(MESSAGES.revoked(id));
   return CREDENTIALS_EXIT_CODES.ok;
@@ -129,14 +129,14 @@ async function setSecret(client: Client, options: Readonly<Record<string, string
   if (!to || !name) return (terminal.error(MESSAGES.usage), CREDENTIALS_EXIT_CODES.failed);
   const value = options['env-file'] ? envFileValue(readText(options['env-file']), name) : (env[name] ?? null);
   if (!value) return (terminal.error(MESSAGES.envValueMissing(name)), CREDENTIALS_EXIT_CODES.failed);
-  const at = { client, path: { id: to.id, key: to.key }, body: { value } };
-  await (to.owner === 'installation' ? updateInstallationSecret(at) : updateChannelSecret(at));
+  const body = { value };
+  await (to.owner === 'installation' ? updateInstallationSecret({ client, path: { installation: to.id, key: to.key }, body }) : updateChannelSecret({ client, path: { channel: to.id, key: to.key }, body }));
   terminal.out(MESSAGES.secretSet(`${to.owner}:${to.id}`, to.key));
   return CREDENTIALS_EXIT_CODES.ok;
 }
 
 async function revoke(client: Client, options: Readonly<Record<string, string>>): Promise<number> {
-  await deleteApiKey({ client, path: { id: options.id! } });
+  await deleteApiKey({ client, path: { api_key: options.id! } });
   terminal.out(MESSAGES.revoked(options.id!));
   return CREDENTIALS_EXIT_CODES.ok;
 }

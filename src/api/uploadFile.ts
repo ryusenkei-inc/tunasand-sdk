@@ -160,7 +160,7 @@ async function sendParts(run: Run, opened: ApiFile, upload: NonNullable<ApiFile[
   emit();
 
   const refresh = async (numbers: readonly number[]) => {
-    const signed = await signFile({ client: run.client, path: { id: sending.id }, body: { parts: [...numbers] }, signal });
+    const signed = await signFile({ client: run.client, path: { file: sending.id }, body: { parts: [...numbers] }, signal });
     for (const t of signed.upload?.targets ?? []) targets.set(t.number, t);
   };
   const missing = queue.filter((n) => !targets.has(n));
@@ -230,7 +230,7 @@ async function settled(run: Run, first: ApiFile): Promise<ApiFile> {
     if (Date.now() > deadline) throw new UploadError('processing_timeout');
     await sleep(wait, signal);
     wait = Math.min(wait * 1.5, POLL_CAP_MS);
-    current = await getFile({ client: run.client, path: { id: current.id }, signal }).catch((error: unknown) => {
+    current = await getFile({ client: run.client, path: { file: current.id }, signal }).catch((error: unknown) => {
       throw error instanceof DataApiError && error.status === 404 ? new UploadError('upload_failed', { status: 404, cause: error }) : error;
     });
   }
@@ -241,7 +241,7 @@ async function resumed(run: Run, key: string): Promise<ApiFile | null> {
   const { resume, signal } = run.options;
   const id = await resume?.get(key);
   if (!id) return null;
-  const found = await getFile({ client: run.client, path: { id }, signal }).catch((error: unknown) => {
+  const found = await getFile({ client: run.client, path: { file: id }, signal }).catch((error: unknown) => {
     if (error instanceof DataApiError && error.status === 404) return null;
     throw error;
   });
@@ -269,7 +269,7 @@ async function transfer(run: Run, key: string): Promise<ApiFile> {
   const { upload } = opened;
   if (upload?.state === 'uploading') {
     await sendParts(run, opened, upload);
-    return settled(run, await completeFile({ client: run.client, path: { id: opened.id }, signal }));
+    return settled(run, await completeFile({ client: run.client, path: { file: opened.id }, signal }));
   }
   return settled(run, opened);
 }
@@ -300,7 +300,7 @@ export async function uploadFile(api: ApiClient, file: File, options: UploadFile
     return done;
   } catch (error) {
     if (signal?.aborted) {
-      if (run.used.id) await abortFile({ client: run.client, path: { id: run.used.id } }).catch(() => undefined);
+      if (run.used.id) await abortFile({ client: run.client, path: { file: run.used.id } }).catch(() => undefined);
       await options.resume?.delete(key);
     } else if (error instanceof DataApiError && [404, 409, 410].includes(error.status)) {
       await options.resume?.delete(key);

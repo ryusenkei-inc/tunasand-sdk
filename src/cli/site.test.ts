@@ -70,58 +70,47 @@ describe('switch', () => {
   const V1 = '0190f5c8-0000-7000-8000-000000000001';
   const V2 = '0190f5c8-0000-7000-8000-000000000002';
   const ENV = { TUNASAND_WORKSPACE_URL: 'https://demo.example.jp', TUNASAND_ACCOUNT_TOKEN: 'tsa_x' };
-  /** 一覧の2ページ（V2 は2ページ目の前のバージョン）と、受けた要求 */
-  const workspace = () => {
-    const calls: string[] = [];
-    const keys: Record<string, string | null> = {};
+  /** 受けた要求と、切り替えの応答（同意の要る版は pending_version_id に積む） */
+  const workspace = (pending: string | null = null) => {
+    const calls: { line: string; key: string | null; body: unknown }[] = [];
     const fetcher = (async (input: Request) => {
       const url = new URL(input.url);
-      calls.push(`${input.method} ${url.pathname}${url.search}`);
-      keys[`${input.method} ${url.pathname}`] = input.headers.get('idempotency-key');
-      if (url.pathname.endsWith('/versions')) {
-        const page = url.searchParams.get('cursor') ? { data: [{ id: V2, state: 'previous' }], next_cursor: null } : { data: [{ id: V1, state: 'available' }], next_cursor: 'c2' };
-        return Response.json(page);
-      }
-      return Response.json({ id: 'i1' });
+      calls.push({ line: `${input.method} ${url.pathname}`, key: input.headers.get('idempotency-key'), body: await input.json() });
+      return Response.json({ id: 'i1', pending_version_id: pending });
     }) as typeof fetch;
-    return { calls, keys, fetcher };
+    return { calls, fetcher };
   };
 
-  it('一覧の state が previous のバージョンは戻し、ほかは更新を呼ぶこと', async () => {
+  it('新しい版も古い版も、同じ切り替えの操作に版の ID を渡すこと', async () => {
     const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      const restored = workspace();
-      expect(await runSiteCli(['switch', '--installation', 'i1', '--version', V2], ENV, restored.fetcher)).toBe(0);
-      expect(restored.calls.at(-1)).toBe(`POST /v0/installations/i1/versions/${V2}:restore`);
-      const updated = workspace();
-      expect(await runSiteCli(['switch', '--installation', 'i1', '--version', V1], ENV, updated.fetcher)).toBe(0);
-      expect(updated.calls).toEqual(['GET /v0/installations/i1/versions', 'POST /v0/installations/i1:update-version']);
+      for (const version of [V1, V2]) {
+        const { calls, fetcher } = workspace();
+        expect(await runSiteCli(['switch', '--installation', 'i1', '--version', version], ENV, fetcher)).toBe(0);
+        expect(calls).toEqual([{ line: 'POST /v0/installations/i1:switch-version', key: expect.stringMatching(/^[0-9a-f]{32}$/), body: { version } }]);
+      }
+      expect(out.mock.calls.map(([line]) => line)).toEqual([`switched: i1 ${V1}`, `switched: i1 ${V2}`]);
     } finally {
       out.mockRestore();
     }
   });
 
-  it('書き込みの要求（戻しと更新）は Idempotency-Key を持ち、GET は持たないこと', async () => {
+  it('同意の要る版は、切り替わらず同意待ちと出すこと', async () => {
     const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      const restored = workspace();
-      await runSiteCli(['switch', '--installation', 'i1', '--version', V2], ENV, restored.fetcher);
-      const updated = workspace();
-      await runSiteCli(['switch', '--installation', 'i1', '--version', V1], ENV, updated.fetcher);
-      expect(restored.keys[`POST /v0/installations/i1/versions/${V2}:restore`]).toMatch(/^[0-9a-f]{32}$/);
-      expect(updated.keys['POST /v0/installations/i1:update-version']).toMatch(/^[0-9a-f]{32}$/);
-      expect(updated.keys['GET /v0/installations/i1/versions']).toBeNull();
+      expect(await runSiteCli(['switch', '--installation', 'i1', '--version', V2], ENV, workspace(V2).fetcher)).toBe(0);
+      expect(out.mock.calls.map(([line]) => line)).toEqual([`pending_consent: i1 ${V2}`]);
     } finally {
       out.mockRestore();
     }
   });
 
-  it('一覧にないバージョンは呼ばずに拒むこと', async () => {
+  it('本体が拒んだ切り替えは、状態と本文を出して拒否の終了にすること', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      const { calls, fetcher } = workspace();
+      const fetcher = (async () => Response.json({ code: 'not_found' }, { status: 404 })) as typeof fetch;
       expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'none'], ENV, fetcher)).toBe(2);
-      expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
+      expect(errors.mock.calls.map(([line]) => line)).toEqual(['status: 404 {"code":"not_found"}']);
     } finally {
       errors.mockRestore();
     }

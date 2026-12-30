@@ -175,7 +175,7 @@ export type EndUserScreenToken = Immutable<Public.EndUserScreenToken>;
 /** エンドユーザーの画面のトークンの交換（installation は画面のインストール済みアプリ、endUserId はサイトの申告の本人でエンドユーザーのトークンの接続は null） */
 const screenTokenCall = async (delivery: Delivery, installation: string, endUserId: string | null): Promise<SelfCall<EndUserScreenToken>> => {
   const call = '/end-users:issue-screen-token';
-  const res = await delivery(call, { method: 'POST', headers: { 'content-type': 'application/json', ...(endUserId !== null && { [END_USER_HEADER]: endUserId }) }, body: JSON.stringify({ installation }) });
+  const res = await delivery(call, { method: 'POST', headers: { 'content-type': 'application/json', ...(endUserId !== null && { [END_USER_HEADER]: endUserId }) }, body: JSON.stringify({ installation_id: installation }) });
   if (res.ok) return { ok: true, value: (await res.json()) as EndUserScreenToken };
   const text = await res.text();
   const failure = failureOf(text);
