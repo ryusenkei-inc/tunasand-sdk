@@ -4,14 +4,15 @@ import { FILE_SIZE_MAX, JSON_BODY_MAX } from '../api/values.ts';
 import { formatMessage, type Locale, type ParamValue } from '../i18n/index.ts';
 import { problemMessage, problemText } from '../i18n/problems.ts';
 import type { Immutable } from '../internal/immutable.ts';
-import ja from './ja.json' with { type: 'json' };
+import ja from '@tunasand/openapi/catalog/ja.json' with { type: 'json' };
+import type { TunasandCatalog } from '../catalog.ts';
 
 /* API のエラーと検査の問題の画面の文（本体の errorLabel、errorTitle、issueLabel と同じ文。照合は本体の試験）
    - 表はカタログの errors（対象の表示名、コードの文、状態の理由の文、対象ごとの文、見出し）と problems（検査の問題の文）
    - アプリの対象の表示名と対象ごとの文の追加（マニフェストの targets と messages）は引数で足す */
 
 /** エラーの文言の表（カタログの errors の形） */
-export type ErrorCatalog = typeof ja.errors;
+export type ErrorCatalog = TunasandCatalog['errors'];
 
 /** 対象ごとの文の追加（own は自分のものだけを操作できるときの文、no_link は結び付くレコードがないアカウントの文） */
 export type TargetMessages = Immutable<Gen.TargetMessages>;

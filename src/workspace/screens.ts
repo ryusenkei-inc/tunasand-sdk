@@ -1,4 +1,4 @@
-import ja from '../catalog/ja.json' with { type: 'json' };
+import ja from '@tunasand/openapi/catalog/ja.json' with { type: 'json' };
 
 /* 画面の目録（キーは画面のキー）
    - コアの画面: キー、経路、名前（ワークスペースと設定はカタログの screens、コンソールはコンソールの辞書）、開ける権限、親（設定の区画の節のタブ）、結び付ける作業

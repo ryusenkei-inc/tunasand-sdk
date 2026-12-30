@@ -9,7 +9,7 @@
    - noticeKinds: 通知の種類。approvalKinds、approvalStates、revokeTargets: 申請と一括の取り消し。functionHooks: 外部関数の時点
    - errors: API のエラーの文（対象の表示名 targets、コードの文 codes、状態の理由の文 states、対象ごとの文 own と no_link、見出し titles）。problems: 検査の問題の文（キーは問題のコード）。audiences: 項目の公開の範囲
    エラーと問題の画面の文: errorLabel、errorTitle、issueLabel、problemLabel（本体と同じ文） */
-import ja from './catalog/ja.json' with { type: 'json' };
+import ja from '@tunasand/openapi/catalog/ja.json' with { type: 'json' };
 
 export { type ErrorCode, errorLabel, errorTitle, issueLabel, mergeMessages, problemLabel, RETRYABLE_ERRORS, type TargetMessages } from './catalog/errors.ts';
 
@@ -19,7 +19,7 @@ export const CATALOGS = { ja } as const;
 /** 名前空間 tasks のキー（スキルの ID と作業の名前。本体の契約の同じ名前の関数と同じ） */
 export const skillTaskRefOf = (skillId: string, task: string): `${string}:${string}` => `${skillId}:${task}`;
 
-export type TunasandCatalog = typeof ja;
+export type TunasandCatalog = (typeof CATALOGS)['ja'];
 
 /** ID で文を引く名前空間（errors は形のある表で、errorLabel と errorTitle が読む） */
 export type CatalogNamespace = Exclude<keyof TunasandCatalog, 'errors'>;
