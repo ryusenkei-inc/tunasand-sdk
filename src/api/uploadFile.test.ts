@@ -60,15 +60,15 @@ function fakeServer(options: ServerOptions) {
         uploads.set(id, u);
         return jsonOf(fileOf(id, notReceived(u)), 201);
       }
-      const match = new RegExp(`^${API_BASE}/files/(\\w+)(?::(sign|complete|abort)|/parts/(\\d+))?$`).exec(path);
+      const match = new RegExp(`^${API_BASE}/files/(\\w+)(?::(complete|abort)|/parts:(sign)|/parts/(\\d+))?$`).exec(path);
       const u = match && uploads.get(match[1]!);
       if (!match || !u) return jsonOf({ code: 'not_found' }, 404);
       const id = match[1]!;
-      if (match[3] && method === 'PUT') {
-        const status = await put(id, Number(match[3]), (init.body as Blob).size);
-        return status === 200 ? jsonOf({ number: Number(match[3]), etag: `e${match[3]}` }) : jsonOf({ code: 'invalid_input' }, status);
+      if (match[4] && method === 'PUT') {
+        const status = await put(id, Number(match[4]), (init.body as Blob).size);
+        return status === 200 ? jsonOf({ number: Number(match[4]), etag: `e${match[4]}` }) : jsonOf({ code: 'invalid_input' }, status);
       }
-      if (match[2] === 'sign') return jsonOf(fileOf(id, (body.parts as number[] | undefined) ?? notReceived(u)));
+      if (match[3] === 'sign') return jsonOf(fileOf(id, (body.parts as number[] | undefined) ?? notReceived(u)));
       if (match[2] === 'abort') return (uploads.delete(id), jsonOf({ id }));
       if (match[2] === 'complete') {
         if (notReceived(u).length > 0) return jsonOf({ code: 'invalid_state' }, 409);

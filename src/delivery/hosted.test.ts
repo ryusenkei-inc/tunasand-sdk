@@ -46,7 +46,7 @@ describe('ホスティングでの配信 API の接続', () => {
   it('本人のレコードのクライアントも、既定は配信の操作', async () => {
     const { opened, operations } = recording(() => Response.json({ data: [], next_cursor: null }));
     await provideOperations(operations, () => createSelfClient().list('progress', 'm1'));
-    expect(opened).toEqual([['delivery', { method: 'GET', path: '/end-users/me/progress', headers: [['tunasand-end-user', 'm1']], body: null }]]);
+    expect(opened).toEqual([['delivery', { method: 'GET', path: '/collections/progress/records', headers: [['tunasand-end-user', 'm1']], body: null }]]);
   });
 
   it('呼び出しの外と、終わった呼び出しの後は使えない', async () => {

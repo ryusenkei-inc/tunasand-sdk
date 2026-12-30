@@ -71,7 +71,6 @@ export type AppRow = Immutable<Gen.AppRow>;
 export type AppSchedule = Immutable<Gen.AppSchedule>;
 export type AppScheduleCall = Immutable<Gen.AppScheduleCall>;
 export type AppSecretDeclaration = Immutable<Gen.AppSecretDeclaration>;
-type AppSecretState = Immutable<Gen.AppSecretState>;
 export type AppSettingDef = Immutable<Gen.AppSettingDef>;
 export type AppSettingRowField = Immutable<Gen.AppSettingRowField>;
 export type AppSignatureEncoding = Immutable<Gen.AppSignatureEncoding>;

@@ -1,4 +1,4 @@
-import { abortFile, completeFile, createFile, getFile, signFile, uploadFiles } from '../gen/workspace/sdk.gen.ts';
+import { abortFile, completeFile, createFile, getFile, signFileParts, uploadFiles } from '../gen/workspace/sdk.gen.ts';
 import type { File as ApiFile, UploadFilesData } from '../gen/workspace/types.gen.ts';
 import { type ApiClient, DataApiError } from '../internal/apiClient.ts';
 import { epochMsOf, parseInstant } from '../datetime/instants.ts';
@@ -160,7 +160,7 @@ async function sendParts(run: Run, opened: ApiFile, upload: NonNullable<ApiFile[
   emit();
 
   const refresh = async (numbers: readonly number[]) => {
-    const signed = await signFile({ client: run.client, path: { file: sending.id }, body: { parts: [...numbers] }, signal });
+    const signed = await signFileParts({ client: run.client, path: { file: sending.id }, body: { parts: [...numbers] }, signal });
     for (const t of signed.upload?.targets ?? []) targets.set(t.number, t);
   };
   const missing = queue.filter((n) => !targets.has(n));

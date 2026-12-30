@@ -99,7 +99,8 @@ export type PaymentConfirmRequest = Immutable<Gen.PaymentConfirmRequest>;
 export type PaymentDisputeState = Immutable<Gen.PaymentDisputeState>;
 type PaymentMethodFee = Immutable<Gen.PaymentMethodFee>;
 type PaymentMethodType = Immutable<Gen.PaymentMethodType>;
-export type PaymentNavigation = Immutable<Gen.PaymentNavigation>;
+/** 決済の画面への移動（url はサイトが開く画面、pass はアプリの画面の移動の印） */
+export type PaymentNavigation = Immutable<Gen.PaymentNavigation & { url: string }>;
 export type PaymentPortalRequest = Immutable<Gen.PaymentPortalRequest>;
 export type PaymentRecordedData = Immutable<Gen.PaymentRecordedData>;
 export type PaymentReflection = Immutable<Gen.PaymentReflection>;

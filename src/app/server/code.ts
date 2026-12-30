@@ -1,10 +1,11 @@
-import { DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, isCalendarDate, parseInstant } from '../../datetime.ts';
+import { calendarDateOfValue, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, isCalendarDate, parseInstant } from '../../datetime.ts';
 import type { z } from 'zod';
 import type { CollectionSchema } from '../../schema.ts';
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';
+import type { AccountPayment, AccountSubscription, PlatformFeeTerms } from '../ports/types.ts';
 import type { AppChannel, AppChannelFollow, AppMailDomain, AppMailSendResult, AppSiteOrigin, ChannelMode, OutgoingMail, PaymentAccount, PaymentNavigation, SaleOffer, SubscriptionChangeTiming } from '../ports.ts';
 import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDeliveryContext, AppDeliveryRoute, AppEndUsersPort, AppEvent, AppFilesPort, AppIndicatorHandler, AppJob, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, AppRecordsPort, AppResolveNoticesPort, AppRoute, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, CollectionRule, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent, AppInputSchema, AppRouteRequest } from './declarations.ts';
-import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCodeDeliveryRoute, AppCodeRoute, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppSchedule, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, EndUserErasure } from './types.ts';
+import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCodeDeliveryRoute, AppCodeRoute, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppSchedule, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
 import { codeKeysOf, wireKeysOf } from '../../internal/wireKeys.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
 import { appCallResponse } from './appCalls.ts';
@@ -16,18 +17,18 @@ import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency
 
 /* 同梱のアプリの形のサーバー（AppServer）を、ホスティングするアプリのコードの入口にする変換の層
    - 口は操作 api（公開の API。主体は種類で決まり、request は呼んだ主体 ∩ インストール、ほかはインストール）の呼び出しに組む。scope は1回の呼び出しの操作を指す
-   - 組んだ口: records（list、get、getMany、query、find、create、createLinked、update、delete、intake、collectionId、bound、rollup、rebuild）、collections、region（GET /app/project）、organization（GET /app/organization。contactEmail は null）、readableSchema（GET /app/schema）、endUsers（/app/end-users と /app/segments。主体はインストール）、notify、resolveNotices、settingsOf、egress（操作 fetch）
+   - 組んだ口: records（list、get、getMany、query、find、create、createLinked、update、delete、intake、collectionId、bound、rollup、rebuild）、collections、region（GET /settings/general）、organization（GET /organization。contactEmail は null）、readableSchema（GET /schema）、endUsers（/end-users と /labels。主体はインストール）、notify（/action-items と /inbox-items）、resolveNotices、settingsOf、egress（操作 fetch）
+     records はマニフェストの名前を GET /app/collections/{name} で環境の ID とフィールドの key に解き、/collections/{ID}/records を最新の版で読み書きする（書き込みの条件は _when、作成の日時は _created_at）
      identify（/app/identify-tickets）、schedule（wakeAt は /app/schedule:set）
-     files（read は GET /app/collections/{name}/records/{id}/files/{field}、sign は /app/files:sign）、resolveSlugs（/app/slugs:resolve）、events（holds と times は /app/events:check）
+     files（read はレコードの項目が指すファイルの GET /files/{file}/content、sign は /files/{file}:sign）、resolveSlugs（一覧の filter[_slug][in]）、events（holds と times は /events:check）
      views（record は /app/views:record。閲覧者はコアが公開の API の経路の要求から決める）、connection（GET /app/connections で接続していれば読み込み元。analytics-engine の daily は /app/views/daily）
      state（get、getMany、set、delete は /app/state。hold と release は公開の API のレコードの :hold と :release で、経路を呼んだ人のない呼び出しは拒否）
-     payments のエンドユーザーの代理の操作（/app/payments。本人は deliveryRoutes の文脈の scope の本人で、本人のない scope は forbidden）
+     payments のエンドユーザーの代理の操作（/offers、/payment-records、/end-users/{ID}/subscriptions、/payments:*。本人は deliveryRoutes の文脈の scope の本人で、本人のない scope は forbidden）
      mail の send（/app/mail:send。添付の中身は base64）と domains（/app/mail/domains）
-     channels（/app/channels ほか。egress と connectionEgress は操作 channels.egress と channels.connection_egress）、channelFollows（GET /app/channel-follows）、siteOrigins（GET /app/sites）
+     channels（/channels。egress と connectionEgress は操作 channels.egress と channels.connection_egress）、channelFollows（/channels の follow）、siteOrigins（GET /sites）
      提供者だけの sandboxEgress（操作 publisher.sandbox_egress）、channelMode（/app/channel-mode）、publisherPublicValue（/app/publisher-secrets）
      messages、calendar、search と payments の反映の3つ（ポートの口 /app/messages、/app/calendar、/app/search、/app/payments。本体と答えはポートの値のまま）
-     get は宣言のコレクションの名前ならアプリのデータの API、コレクションの ID なら配信の API の最新の版で読む
-   - 組み立ての時点の値（site、settings、schema）: 読むアプリは呼び出しごとに組み立てる。site は GET /app/project、settings は GET /app/installation の設定値を settings.parse した値、schema は GET /app/schema
+   - 組み立ての時点の値（site、settings、schema）: 読むアプリは呼び出しごとに組み立てる。site は GET /settings/general、settings は GET /app の設定値を settings.parse した値、schema は GET /schema
      組み立てで読まないアプリは1回だけ組み立てる。組み立ての後に初めて読んだ呼び出しは code_setup_unread で失敗し、次の呼び出しから呼び出しごとに組み立てる
      ルートの形に合わない指定（query の q と range、where の null）は口の未対応と同じ例外にする
    - 組んだ部品: check（種類 check）、rules（種類 check の publish_check。段とコレクションが合う規則の問題を check の答えの前に足す。マニフェストの checks に規則のコレクションの publish_check を足す）、
@@ -72,8 +73,8 @@ const COLLECTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 /** 1回の呼び出しの一覧の1ページの件数の上限（公開の API の一覧と同じ） */
 const PAGE_MAX = 100;
 
-/** 1回の呼び出し（endUser は公開の API の経路を呼んだエンドユーザーの代理の本人の ID、idempotencyKey はコアの依頼の冪等の鍵） */
-type Call = Readonly<{ operations: CodeOperations; collections: Map<string, Promise<AppCollectionTarget | null>>; endUser: string | null; idempotencyKey: string | null }>;
+/** 1回の呼び出し（manifest はアプリのマニフェスト、endUser は公開の API の経路を呼んだエンドユーザーの代理の本人の ID、idempotencyKey はコアの依頼の冪等の鍵） */
+type Call = Readonly<{ operations: CodeOperations; manifest: AppManifest; collections: Map<string, Promise<AppCollectionTarget | null>>; endUser: string | null; idempotencyKey: string | null }>;
 
 const calls = new WeakMap<AppScope, Call>();
 
@@ -83,10 +84,10 @@ const callOf = (scope: AppScope): Call => {
   return call;
 };
 
-/** 呼び出しの scope（操作と本人とコアの依頼の冪等の鍵を結ぶ） */
-function scopeOf(operations: CodeOperations, endUser: string | null = null, idempotencyKey: string | null = null): AppScope {
+/** 呼び出しの scope（操作とマニフェストと本人とコアの依頼の冪等の鍵を結ぶ） */
+function scopeOf(manifest: AppManifest, operations: CodeOperations, endUser: string | null = null, idempotencyKey: string | null = null): AppScope {
   const scope = {} as AppScope;
-  calls.set(scope, { operations, collections: new Map(), endUser, idempotencyKey });
+  calls.set(scope, { operations, manifest, collections: new Map(), endUser, idempotencyKey });
   return scope;
 }
 
@@ -141,41 +142,59 @@ function collectionTargetOf(scope: AppScope, name: string): Promise<AppCollectio
   return found;
 }
 
-/** マニフェストのコレクションの名前（または ID）のこの環境の ID */
-async function collectionIdOf(scope: AppScope, collection: string): Promise<string> {
-  if (COLLECTION_ID.test(collection)) return collection;
+/** 読み書きするコレクション（fields はマニフェストのフィールドの名前 → 環境の key。ID で指したコレクションは null で、key のまま） */
+type RecordsTarget = Readonly<{ collection: string; fields: AppCollectionTarget['fields'] | null }>;
+
+/** マニフェストのコレクションの名前（または ID）の読み書きの先（宣言の外か結び付いていなければ app_collection_undeclared） */
+async function recordsTargetOf(scope: AppScope, collection: string): Promise<RecordsTarget> {
+  if (COLLECTION_ID.test(collection)) return { collection, fields: null };
   const target = await collectionTargetOf(scope, collection);
   if (target === null) throw new Error('app_collection_undeclared');
-  return target.collection;
+  return target;
 }
 
-/** アプリのデータの API のコレクションの経路（/v0/app/collections/<名前>/records） */
-const recordsPath = (collection: string, rest = '') => `/app/collections/${encodeURIComponent(collection)}/records${rest}`;
+/** マニフェストのコレクションの名前（または ID）のこの環境の ID */
+const collectionIdOf = async (scope: AppScope, collection: string): Promise<string> => (await recordsTargetOf(scope, collection)).collection;
+
+/** フィールドの名前の環境の key（_ で始まるシステムの値と結び付けにない名前はそのまま） */
+const keyOf = (target: RecordsTarget, name: string): string => (name.startsWith('_') ? name : (target.fields?.[name] ?? name));
+
+/** 名前ごとの値を key ごとの値に */
+const wireValuesOf = <V>(target: RecordsTarget, values: Readonly<Record<string, V>>): Record<string, V> => Object.fromEntries(Object.entries(values).map(([name, v]) => [keyOf(target, name), v]));
+
+/** key ごとの値を名前ごとの値に（結び付けにない key は、keepOthers でなければ除く） */
+function namedValuesOf<T extends Readonly<Record<string, unknown>>>(target: RecordsTarget, values: T, keepOthers = false): T {
+  const { fields } = target;
+  if (fields === null) return values;
+  const names = new Map(Object.entries(fields).map(([name, key]) => [key, name]));
+  return Object.fromEntries(Object.entries(values).flatMap(([key, v]) => (key.startsWith('_') ? [[key, v]] : names.has(key) ? [[names.get(key)!, v]] : keepOthers ? [[key, v]] : []))) as T;
+}
+
+/** コレクションのレコードの経路（/v0/collections/<ID>/records） */
+const recordsPath = (target: RecordsTarget, rest = '') => `/collections/${encodeURIComponent(target.collection)}/records${rest}`;
 
 /** 受け付けで読むレコードの値（records.intake の値） */
 type RecordIntake = NonNullable<Extract<Awaited<ReturnType<AppRecordsPort['intake']>>, Readonly<{ ok: true }>>['value']>;
 
-/** 宣言のないコレクションの404は呼ぶ側の誤り（宣言の外の名前） */
-const declaredOr = (res: Response): Response => {
-  if (res.status === 404) throw new Error('app_collection_undeclared');
-  return res;
-};
+/** 1回の一覧の ids の件数の上限 */
+const IDS_MAX = 100;
 
-/** 一覧のクエリ（where は filter[key] と filter[key][in]、範囲の条件は filter[key][gte|lte|lt]、真偽は 'true' と 'false'。ルートに書けない値は口の未対応） */
-function listQueryOf(query: AppRecordQuery & Readonly<{ limit?: number; cursor?: string }>): string {
+/** 一覧のクエリ（最新の版。where の _id の一覧は ids、ほかは filter[key] と filter[key][in]、範囲の条件は filter[key][gte|lte|lt]、真偽は 'true' と 'false'。ルートに書けない値は口の未対応） */
+function listQueryOf(target: RecordsTarget, query: AppRecordQuery & Readonly<{ limit?: number; cursor?: string }>): string {
   if (query.q !== undefined) unsupported('records.query.q');
   if (query.range !== undefined) unsupported('records.query.range');
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query.where ?? {})) {
-    if (Array.isArray(value)) for (const v of value) params.append(`filter[${key}][in]`, v);
+  const params = new URLSearchParams({ perspective: 'latest' });
+  for (const [name, value] of Object.entries(query.where ?? {})) {
+    const key = keyOf(target, name);
+    if (key === '_id' && Array.isArray(value)) for (const v of value) params.append('ids', v);
+    else if (Array.isArray(value)) for (const v of value) params.append(`filter[${key}][in]`, v);
     else if (typeof value === 'object' && value !== null) for (const [op, v] of Object.entries(value)) v === undefined || params.append(`filter[${key}][${op}]`, String(v));
     else if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') params.append(`filter[${key}]`, String(value));
     else unsupported('records.query.where');
   }
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.cursor !== undefined) params.set('cursor', query.cursor);
-  const text = params.toString();
-  return text ? `?${text}` : '';
+  return `?${params}`;
 }
 
 type ListBody = Readonly<{ data: readonly AppRecord[]; next_cursor: string | null }>;
@@ -183,10 +202,12 @@ type ListBody = Readonly<{ data: readonly AppRecord[]; next_cursor: string | nul
 /** 一覧の1ページ（where の値の一覧が空なら0件） */
 async function pageOf(scope: AppScope, collection: string, query: AppRecordQuery & Readonly<{ limit?: number; cursor?: string }>): Promise<AppPortResult<AppRecordPage>> {
   if (Object.values(query.where ?? {}).some((v) => Array.isArray(v) && v.length === 0)) return { ok: true, value: { records: [], next: null } };
-  const res = declaredOr(await api(callOf(scope), 'GET', recordsPath(collection, listQueryOf(query))));
+  const target = await recordsTargetOf(scope, collection);
+  const res = await api(callOf(scope), 'GET', recordsPath(target, listQueryOf(target, query)));
+  if (target.fields === null && (res.status === 403 || res.status === 404)) throw new Error('app_collection_undeclared');
   return resultOf(res, async (r) => {
     const { data, next_cursor } = await jsonOf<ListBody>(r);
-    return { records: data, next: next_cursor };
+    return { records: data.map((record) => namedValuesOf(target, record)), next: next_cursor };
   });
 }
 
@@ -203,8 +224,21 @@ async function collected(scope: AppScope, collection: string, where: NonNullable
   return { ok: true, value: records };
 }
 
-/** 書き込みの本文 */
-const writeOf = (values: Readonly<Record<string, unknown>>, when: AppWriteCondition | undefined, options: AppWriteOptions | undefined) => ({ values, ...(when !== undefined && { when }), ...(options?.createdAt !== undefined && { created_at: options.createdAt }) });
+/** 書き込みの条件の線の上の形（コレクションは環境の ID、重なりの不在の項目はそのコレクションの key） */
+async function wireConditionOf(scope: AppScope, when: AppWriteCondition): Promise<unknown> {
+  if (Array.isArray(when)) return Promise.all(when.map((c: AppRecordAbsence | AppRecordCondition) => wireConditionOf(scope, c)));
+  if (!('absent' in when)) return { ...when, collection: await collectionIdOf(scope, (when as AppRecordCondition).collection) };
+  const { absent, where, overlaps, except } = when as AppRecordAbsence;
+  const target = await recordsTargetOf(scope, absent);
+  return { absent: target.collection, where: wireValuesOf(target, where), ...(overlaps && { overlaps: { ...overlaps, start: keyOf(target, overlaps.start), end: keyOf(target, overlaps.end) } }), ...(except !== undefined && { except }) };
+}
+
+/** 書き込みの本文（key ごとの値と、条件 _when と作成の日時 _created_at） */
+const writeOf = async (scope: AppScope, target: RecordsTarget, values: Readonly<Record<string, unknown>>, when: AppWriteCondition | undefined, options: AppWriteOptions | undefined) => ({
+  ...wireValuesOf(target, values),
+  ...(when !== undefined && { _when: await wireConditionOf(scope, when) }),
+  ...(options?.createdAt !== undefined && { _created_at: options.createdAt }),
+});
 
 const done = async (res: Response): Promise<AppPortResult<void>> => (res.ok ? { ok: true, value: undefined } : failureOf(res));
 
@@ -212,22 +246,22 @@ const records = partialPort<AppRecordsPort>('records', {
   collectionId: collectionIdOf,
   bound: async (scope, collection) => (await collectionTargetOf(scope, collection)) !== null,
   get: async (scope, collection, id) => {
-    const declared = !COLLECTION_ID.test(collection);
-    const res = await api(callOf(scope), 'GET', declared ? recordsPath(collection, `/${encodeURIComponent(id)}`) : `/collections/${collection}/records/${encodeURIComponent(id)}?perspective=latest`);
-    if (res.status === 404) {
-      if (declared) await collectionIdOf(scope, collection);
-      return { ok: true, value: null };
-    }
-    return resultOf(res, jsonOf<AppRecord>);
+    const target = await recordsTargetOf(scope, collection);
+    const res = await api(callOf(scope), 'GET', recordsPath(target, `/${encodeURIComponent(id)}?perspective=latest`));
+    if (res.status === 404) return { ok: true, value: null };
+    return resultOf(res, async (r) => namedValuesOf(target, await jsonOf<AppRecord>(r)));
   },
   list: (scope, collection, page = {}) => pageOf(scope, collection, page),
   query: (scope, collection, query) => pageOf(scope, collection, query),
   getMany: async (scope, collection, ids) => {
     const unique = [...new Set(ids)];
-    if (!unique.length) return { ok: true, value: [] };
-    const found = await collected(scope, collection, { _id: unique }, unique.length);
-    if (!found.ok) return found;
-    const byId = new Map(found.value.map((r) => [r._id, r]));
+    const byId = new Map<string, AppRecord>();
+    for (let i = 0; i < unique.length; i += IDS_MAX) {
+      const chunk = unique.slice(i, i + IDS_MAX);
+      const found = await collected(scope, collection, { _id: chunk }, chunk.length);
+      if (!found.ok) return found;
+      for (const r of found.value) byId.set(r._id, r);
+    }
     return { ok: true, value: unique.flatMap((id) => byId.get(id) ?? []) };
   },
   find: async (scope, collection, values) => {
@@ -235,31 +269,47 @@ const records = partialPort<AppRecordsPort>('records', {
     return found.ok ? { ok: true, value: found.value[0] ?? null } : found;
   },
   create: async (scope, collection, values, when, options) => {
-    const res = declaredOr(await api(callOf(scope), 'POST', recordsPath(collection), writeOf(values, when, options)));
+    const target = await recordsTargetOf(scope, collection);
+    const res = await api(callOf(scope), 'POST', recordsPath(target), await writeOf(scope, target, values, when, options));
     if (res.status === 204) return apiFailed(res);
     return resultOf(res, async (r) => ({ id: (await jsonOf<AppRecord>(r))._id }));
   },
-  createLinked: async (scope, collection, values, linked) => resultOf(declaredOr(await api(callOf(scope), 'POST', recordsPath(collection, ':create-linked'), { values, linked })), jsonOf<Readonly<{ id: string; linked: readonly string[] }>>),
-  intake: async (scope, collection, id) => {
-    const res = declaredOr(await api(callOf(scope), 'GET', `/app/records/${encodeURIComponent(collection)}/${encodeURIComponent(id)}/intake`));
-    return resultOf(res, async (r) => (r.status === 204 ? null : jsonOf<RecordIntake>(r)));
+  createLinked: async (scope, collection, values, linked) => {
+    const target = await recordsTargetOf(scope, collection);
+    const wireLinked = await Promise.all(
+      linked.map(async (l) => {
+        const of = await recordsTargetOf(scope, l.collection);
+        return { collection: of.collection, field: keyOf(of, l.field), values: wireValuesOf(of, l.values) };
+      }),
+    );
+    return resultOf(await api(callOf(scope), 'POST', recordsPath(target, ':create-linked'), { values: wireValuesOf(target, values), linked: wireLinked }), jsonOf<Readonly<{ id: string; linked: readonly string[] }>>);
   },
-  update: async (scope, collection, id, values, when, options) =>
-    done(await api(callOf(scope), 'PATCH', recordsPath(collection, `/${encodeURIComponent(id)}`), writeOf(values, when, options))),
-  delete: async (scope, collection, id) => done(await api(callOf(scope), 'DELETE', recordsPath(collection, `/${encodeURIComponent(id)}`))),
-  rollup: async (scope, collection, rollup) => {
-    if (rollup.q !== undefined) unsupported('records.rollup.q');
-    const res = declaredOr(await api(callOf(scope), 'POST', recordsPath(collection, ':rollup'), rollup));
-    return resultOf(res, async (r) => (await jsonOf<{ rows: readonly AggregateValues[] }>(r)).rows);
+  intake: async (scope, collection, id) => {
+    const target = await recordsTargetOf(scope, collection);
+    const res = await api(callOf(scope), 'GET', recordsPath(target, `/${encodeURIComponent(id)}?${new URLSearchParams({ perspective: 'latest', fields: '_intake' })}`));
+    if (res.status === 404) return { ok: true, value: null };
+    return resultOf(res, async (r) => (await jsonOf<{ _intake?: RecordIntake | null }>(r))._intake ?? null);
+  },
+  update: async (scope, collection, id, values, when, options) => {
+    const target = await recordsTargetOf(scope, collection);
+    return done(await api(callOf(scope), 'PATCH', recordsPath(target, `/${encodeURIComponent(id)}`), await writeOf(scope, target, values, when, options)));
+  },
+  delete: async (scope, collection, id) => done(await api(callOf(scope), 'DELETE', recordsPath(await recordsTargetOf(scope, collection), `/${encodeURIComponent(id)}`))),
+  rollup: async (scope, collection, { q, by, order, where, ...rest }) => {
+    if (q !== undefined) unsupported('records.rollup.q');
+    const target = await recordsTargetOf(scope, collection);
+    const orderKey = order === undefined ? undefined : order.startsWith('-') ? `-${keyOf(target, order.slice(1))}` : keyOf(target, order);
+    const body = { ...rest, by: by.map((name) => keyOf(target, name)), ...(orderKey !== undefined && { order: orderKey }), ...(where && { where: wireValuesOf(target, where) }) };
+    return resultOf(await api(callOf(scope), 'POST', recordsPath(target, ':rollup'), body), async (r) => (await jsonOf<{ rows: readonly AggregateValues[] }>(r)).rows.map((row) => namedValuesOf(target, row, true)));
   },
   rebuild: async (scope, collection, range, rows) => {
-    const res = declaredOr(await api(callOf(scope), 'POST', recordsPath(collection, ':rebuild'), { range, rows }));
-    return resultOf(res, async (r) => (await jsonOf<{ count: number }>(r)).count);
+    const target = await recordsTargetOf(scope, collection);
+    return resultOf(await api(callOf(scope), 'POST', recordsPath(target, ':rebuild'), { range, rows: rows.map((row) => wireValuesOf(target, row)) }), async (r) => (await jsonOf<{ count: number }>(r)).count);
   },
 });
 
-/** エンドユーザーのアプリの経路（/v0/app/end-users/<ID>。主体はインストール自身） */
-const endUserPath = (endUserId: string, rest: string) => `/app/end-users/${encodeURIComponent(endUserId)}${rest}`;
+/** エンドユーザーの経路（/v0/end-users/<ID>。主体はインストール自身） */
+const endUserPath = (endUserId: string, rest: string) => `/end-users/${encodeURIComponent(endUserId)}${rest}`;
 
 /** 権利の期間の本文 */
 const periodOf = ({ startsOn, endsOn }: Readonly<{ startsOn?: string; endsOn?: string | null }>) => ({ ...(startsOn !== undefined && { starts_on: startsOn }), ...(endsOn !== undefined && { ends_on: endsOn }) });
@@ -270,43 +320,99 @@ const entitlementPath = (endUserId: string, entitlementId: string, verb = '') =>
 const issuerOf = ({ issuer, audience }: AppEndUserIssuer) => ({ issuer, audience });
 const identityOf = ({ subject, ...issuer }: AppEndUserIdentity) => ({ ...issuerOf(issuer), subject });
 
-type EndUserLink = Readonly<{ subject: string | null; linked_at: string | null }>;
+/** 一覧の全ページ */
+async function allPagesOf<T>(scope: AppScope, path: string, query: Readonly<Record<string, string>> = {}): Promise<AppPortResult<readonly T[]>> {
+  const rows: T[] = [];
+  let cursor: string | null = null;
+  do {
+    const params = new URLSearchParams({ ...query, ...(cursor !== null && { cursor }) });
+    const res = await api(callOf(scope), 'GET', params.size ? `${path}?${params}` : path);
+    if (!res.ok) return failureOf(res);
+    const page = await jsonOf<Readonly<{ data: readonly T[]; next_cursor: string | null }>>(res);
+    rows.push(...page.data);
+    cursor = page.next_cursor ?? null;
+  } while (cursor !== null);
+  return { ok: true, value: rows };
+}
 
-/** 人の発行者の組の確認済みの連携（GET /app/end-users/<ID>/link） */
-const endUserLinkOf = async (scope: AppScope, endUserId: string, issuer: AppEndUserIssuer): Promise<AppPortResult<EndUserLink>> =>
-  resultOf(await api(callOf(scope), 'GET', endUserPath(endUserId, `/link?${new URLSearchParams(issuerOf(issuer))}`)), jsonOf<EndUserLink>);
+type EndUserIdentityRow = Readonly<{ id: string; subject: string; created_at: string; end_user_id: string }>;
 
-const segmentPath = (segmentId: string, rest: string) => `/app/segments/${encodeURIComponent(segmentId)}${rest}`;
+/** 発行者の組の確認済みの紐付けの絞り込み */
+const activeIdentitiesOf = (issuer: AppEndUserIssuer) => ({ 'filter[issuer][eq]': issuer.issuer, 'filter[audience][eq]': issuer.audience, 'filter[state][eq]': 'active' });
 
-const labelPath = (endUserId: string, labelId: string, verb: string) => endUserPath(endUserId, `/labels/${encodeURIComponent(labelId)}${verb}`);
+/** 人の発行者の組の確認済みの紐付け（古い順） */
+const endUserIdentitiesOf = (scope: AppScope, endUserId: string, issuer: AppEndUserIssuer) => allPagesOf<EndUserIdentityRow>(scope, endUserPath(endUserId, '/identities'), activeIdentitiesOf(issuer));
+
+/** マニフェストのチャネルの種類が登録した発行者か（ほかの発行者の組は not_found で、target は発行者） */
+const unregisteredOf = (scope: AppScope, { issuer }: AppEndUserIssuer): AppPortFailure | null =>
+  (callOf(scope).manifest.channel_kinds ?? []).some((k) => k.identities?.some((d) => d.issuer === issuer)) ? null : { ok: false, error: 'not_found', params: { target: issuer } };
+
+/** 登録した発行者の組だけで呼ぶ */
+const registered = <T>(scope: AppScope, issuer: AppEndUserIssuer, run: () => Promise<AppPortResult<T>>): Promise<AppPortResult<T>> => {
+  const refused = unregisteredOf(scope, issuer);
+  return refused ? Promise.resolve(refused) : run();
+};
+
+/** 外部の ID の確認済みの紐付け（なければ null） */
+const identityRowOf = async (scope: AppScope, identity: AppEndUserIdentity): Promise<AppPortResult<EndUserIdentityRow | null>> =>
+  mapped(await allPagesOf<EndUserIdentityRow>(scope, endUserPath('-', '/identities'), activeIdentitiesOf(identity)), (rows) => rows.find((r) => r.subject === identity.subject) ?? null);
+
+/** 本文を返さない応答（読めない人の 204）を not_found の結果にする */
+const readableOf = async <T>(res: Response, read: (res: Response) => Promise<T>): Promise<AppPortResult<T>> => (res.status === 204 ? { ok: false, error: 'not_found', params: { target: 'end_user' } } : resultOf(res, read));
+
+/** 状態ごとの操作 */
+const STATUS_VERBS: Readonly<Record<EndUserStatus, string>> = { active: ':activate', suspended: ':suspend', withdrawn: ':withdraw' };
+
+/** 人の ID の一覧の1件が条件に当たるか（POST /v0/end-users:query の ids） */
+const matchesOf = async (scope: AppScope, endUserId: string, body: object): Promise<AppPortResult<boolean>> =>
+  resultOf(await api(callOf(scope), 'POST', '/end-users:query', { ...body, ids: [endUserId] }), async (r) => (await jsonOf<Readonly<{ data: readonly unknown[] }>>(r)).data.length > 0);
+
+/** ラベルの付け外し（対象は1人。changed は付け外しをしたか） */
+const labelCall = async (scope: AppScope, endUserId: string, labelId: string, verb: 'attach' | 'detach'): Promise<AppPortResult<boolean>> =>
+  resultOf(await api(callOf(scope), 'POST', `/labels/${encodeURIComponent(labelId)}:${verb}`, { targets: [{ kind: 'end_user', id: endUserId }] }), async (r) => (await jsonOf<Readonly<{ targets: readonly Readonly<{ changed: boolean }>[] }>>(r)).targets[0]?.changed ?? false);
 
 /** エンドユーザーの口（セグメントの条件は項目の名前を変えずに送る。絞り込みのキーは項目の ID かキー） */
 const endUsers: AppEndUsersPort = {
-  setStatus: async (scope, endUserId, status) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, ':set-status'), { status })),
-  erase: async (scope, endUserId) => resultOf(await api(callOf(scope), 'POST', endUserPath(endUserId, ':erase')), jsonOf<EndUserErasure>),
-  ensure: async (scope, identity, entry) => resultOf(await api(callOf(scope), 'POST', '/app/end-users:ensure', { ...identityOf(identity), ...(entry && { entry: wireKeysOf(entry) }) }), async (r) => codeKeysOf(await r.json()) as Readonly<{ endUserId: string; created: boolean }>),
-  setLinkProfile: async (scope, identity, profile) => done(await api(callOf(scope), 'POST', '/app/end-users:set-link-profile', { ...identityOf(identity), name: profile.name, picture: profile.picture })),
-  noteLink: async (scope, endUserId, entry) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, ':record-link'), { entry: wireKeysOf(entry) })),
-  findBySubject: async (scope, identity) => resultOf(await api(callOf(scope), 'POST', '/app/end-users:lookup', identityOf(identity)), fieldOf<string | null>('end_user_id')),
-  subjectOf: async (scope, endUserId, issuer) => mapped(await endUserLinkOf(scope, endUserId, issuer), (link) => link.subject),
-  holdersOf: async (scope, issuer) => resultOf(await api(callOf(scope), 'POST', '/app/end-users:lookup-holders', issuerOf(issuer)), fieldOf<readonly string[]>('data')),
-  linkedAt: async (scope, endUserId, issuer) => mapped(await endUserLinkOf(scope, endUserId, issuer), (link) => link.linked_at),
-  issueEmailConfirmation: async (scope, source) => resultOf(await api(callOf(scope), 'POST', '/app/end-users:issue-email-confirmation', wireKeysOf(source)), async (r) => codeKeysOf(await fieldOf('confirmation')(r)) as AppEmailConfirmation | null),
-  confirmEmail: async (scope, reply) => resultOf(await api(callOf(scope), 'POST', '/app/end-users:confirm-email', { code: reply.code, address: reply.address }), jsonOf<Readonly<{ confirmed: boolean }>>),
-  recordConsent: async (scope, endUserId, consent) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, ':record-consent'), wireKeysOf(consent))),
-  setChannelBlock: async (scope, endUserId, channelId, blocked) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, ':set-channel-block'), { channel_id: channelId, blocked })),
-  attachLabel: async (scope, endUserId, labelId) => resultOf(await api(callOf(scope), 'POST', labelPath(endUserId, labelId, ':attach')), jsonOf<Readonly<{ attached: boolean }>>),
-  detachLabel: async (scope, endUserId, labelId) => resultOf(await api(callOf(scope), 'POST', labelPath(endUserId, labelId, ':detach')), jsonOf<Readonly<{ detached: boolean }>>),
+  setStatus: async (scope, endUserId, status) => {
+    const looked = await resultOf(await api(callOf(scope), 'GET', endUserPath(endUserId, '')), jsonOf<Readonly<{ end_user: Readonly<{ status: EndUserStatus; version: number }> }>>);
+    if (!looked.ok) return looked;
+    const { end_user: current } = looked.value;
+    if (current.status === status) return { ok: true, value: undefined };
+    return done(await api(callOf(scope), 'POST', endUserPath(endUserId, STATUS_VERBS[status]), { version: current.version }));
+  },
+  erase: async (scope, endUserId) => resultOf(await api(callOf(scope), 'POST', endUserPath(endUserId, ':erase'), { confirm: endUserId }), jsonOf<EndUserErasure>),
+  ensure: (scope, identity, entry) => registered(scope, identity, async () =>
+    resultOf(await api(callOf(scope), 'POST', '/end-users:ensure', { ...identityOf(identity), ...(entry && { entry: wireKeysOf(entry) }) }), async (r) => ({ endUserId: (await jsonOf<Readonly<{ id: string }>>(r)).id, created: r.status === 201 }))),
+  setLinkProfile: (scope, identity, profile) => registered(scope, identity, async () => {
+    const found = await identityRowOf(scope, identity);
+    if (!found.ok) return found;
+    if (found.value === null) return { ok: false, error: 'not_found', params: { target: 'end_user' } };
+    return done(await api(callOf(scope), 'PATCH', endUserPath(found.value.end_user_id, `/identities/${encodeURIComponent(found.value.id)}`), { profile: { name: profile.name, picture: profile.picture } }));
+  }),
+  noteLink: async (scope, endUserId, entry) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, '/entry-changes'), wireKeysOf(entry))),
+  findBySubject: (scope, identity) => registered(scope, identity, async () => mapped(await identityRowOf(scope, identity), (row) => row?.end_user_id ?? null)),
+  subjectOf: (scope, endUserId, issuer) => registered(scope, issuer, async () => mapped(await endUserIdentitiesOf(scope, endUserId, issuer), (rows) => rows[0]?.subject ?? null)),
+  holdersOf: (scope, issuer) => registered(scope, issuer, async () => mapped(await allPagesOf<EndUserIdentityRow>(scope, endUserPath('-', '/identities'), activeIdentitiesOf(issuer)), (rows) => [...new Set(rows.map((r) => r.end_user_id))])),
+  linkedAt: (scope, endUserId, issuer) => registered(scope, issuer, async () => mapped(await endUserIdentitiesOf(scope, endUserId, issuer), (rows) => rows[0]?.created_at ?? null)),
+  issueEmailConfirmation: async (scope, source) => resultOf(await api(callOf(scope), 'POST', '/email-confirmations:issue', wireKeysOf(source)), async (r) => codeKeysOf(await fieldOf('confirmation')(r)) as AppEmailConfirmation | null),
+  confirmEmail: async (scope, reply) => resultOf(await api(callOf(scope), 'POST', `/email-confirmations/${encodeURIComponent(reply.code)}:confirm`, { address: reply.address }), jsonOf<Readonly<{ confirmed: boolean }>>),
+  recordConsent: async (scope, endUserId, { channelId, ...consent }) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, '/consents'), { channel: channelId, ...consent, method: 'opt_in' })),
+  setChannelBlock: async (scope, endUserId, channelId, blocked) => done(await api(callOf(scope), 'PATCH', endUserPath(endUserId, `/channels/${encodeURIComponent(channelId)}`), { blocked })),
+  attachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'attach'), (attached) => ({ attached })),
+  detachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'detach'), (detached) => ({ detached })),
   segmentPeople: async (scope, segmentId, { after, limit }) =>
-    resultOf(await api(callOf(scope), 'GET', segmentPath(segmentId, `/people?${new URLSearchParams({ ...(after !== null && { after }), limit: String(limit) })}`)), jsonOf<Readonly<{ ids: readonly string[]; next: string | null }>>),
-  segmentCount: async (scope, segmentId) => resultOf(await api(callOf(scope), 'GET', segmentPath(segmentId, '/count')), fieldOf<number>('count')),
-  segmentMatch: async (scope, segmentId, endUserId) => resultOf(await api(callOf(scope), 'GET', segmentPath(segmentId, `/matches/${encodeURIComponent(endUserId)}`)), fieldOf<boolean>('match')),
-  conditionMatch: async (scope, condition, endUserId) => resultOf(await api(callOf(scope), 'POST', endUserPath(endUserId, ':check-condition'), { condition }), fieldOf<boolean>('match')),
-  entitlements: async (scope, endUserId) => resultOf(await api(callOf(scope), 'GET', endUserPath(endUserId, '/entitlements')), async (r) => (await jsonOf<{ data: readonly EndUserEntitlementView[] }>(r)).data),
+    resultOf(await api(callOf(scope), 'POST', '/end-users:query', { segment_id: segmentId, limit, ...(after !== null && { cursor: after }) }), async (r) => {
+      const { data, next_cursor } = await jsonOf<Readonly<{ data: readonly Readonly<{ id: string }>[]; next_cursor: string | null }>>(r);
+      return { ids: data.map((p) => p.id), next: next_cursor };
+    }),
+  segmentCount: async (scope, segmentId) => resultOf(await api(callOf(scope), 'POST', '/end-users:count', { segment_id: segmentId }), fieldOf<number>('count')),
+  segmentMatch: (scope, segmentId, endUserId) => matchesOf(scope, endUserId, { segment_id: segmentId }),
+  conditionMatch: (scope, condition, endUserId) => matchesOf(scope, endUserId, { condition }),
+  entitlements: (scope, endUserId) => allPagesOf<EndUserEntitlementView>(scope, endUserPath(endUserId, '/entitlements')),
   grantEntitlement: async (scope, endUserId, { targetCollection, targetId, key, ...period }) =>
-    resultOf(await api(callOf(scope), 'POST', endUserPath(endUserId, '/entitlements'), { target_id: targetId, ...(targetCollection !== undefined && { target_collection: targetCollection }), ...periodOf(period), ...(key !== undefined && { key }) }), jsonOf<EndUserEntitlementView>),
-  changeEntitlement: async (scope, endUserId, entitlementId, { version, ...period }) => resultOf(await api(callOf(scope), 'PATCH', entitlementPath(endUserId, entitlementId), { ...periodOf(period), version }), jsonOf<EndUserEntitlementView>),
-  endEntitlement: async (scope, endUserId, entitlementId) => resultOf(await api(callOf(scope), 'POST', entitlementPath(endUserId, entitlementId, ':end')), jsonOf<EndUserEntitlementView>),
+    readableOf(await api(callOf(scope), 'POST', endUserPath(endUserId, '/entitlements'), { target_id: targetId, ...(targetCollection !== undefined && { target_collection: targetCollection }), ...periodOf(period), ...(key !== undefined && { key }) }), jsonOf<EndUserEntitlementView>),
+  changeEntitlement: async (scope, endUserId, entitlementId, { version, ...period }) => readableOf(await api(callOf(scope), 'PATCH', entitlementPath(endUserId, entitlementId), { ...periodOf(period), version }), jsonOf<EndUserEntitlementView>),
+  endEntitlement: async (scope, endUserId, entitlementId) => readableOf(await api(callOf(scope), 'POST', entitlementPath(endUserId, entitlementId, ':end')), jsonOf<EndUserEntitlementView>),
 };
 
 /** 本人確認の往復の口（切符は本文で送る） */
@@ -326,26 +432,61 @@ const schedule: AppSchedulePort = { wakeAt: async (scope, at) => done(await api(
 const purchaseOf = async <T>(scope: AppScope, method: string, path: string, body?: unknown, key?: string): Promise<AppPortResult<T>> =>
   resultOf(await api(callOf(scope), method, path, body === undefined ? undefined : wireKeysOf(body), key), async (r) => codeKeysOf(await r.json()) as T);
 
+type PaymentPage = Readonly<{ url: string; pass: string; expires_at: string }>;
+
+/** 決済の画面の応答の移動 */
+const navigationOf = async (res: Response): Promise<PaymentNavigation> => {
+  const { url, pass, expires_at } = await jsonOf<PaymentPage>(res);
+  return { url, pass, expiresAt: expires_at };
+};
+
 /** 本人の決済の代理の操作（本人のない scope は同梱と同じく forbidden） */
 const asEndUser = <T>(scope: AppScope, run: (endUserId: string) => Promise<AppPortResult<T>>): Promise<AppPortResult<T>> => {
   const { endUser } = callOf(scope);
   return endUser === null ? Promise.resolve({ ok: false, error: 'forbidden', params: { target: 'end_user' } }) : run(endUser);
 };
 
+type PaymentRecordRow = Readonly<{ id: string; offer_id: string; offer_name: string; kind: AccountPayment['kind']; amount: number; currency: AccountPayment['currency']; tax_category: AccountPayment['taxCategory']; refunded: number; paid_at: string; entitlement_id: string | null }>;
+
+/** 本人の購入の状態（購読、支払い、買い切りの権利の期間。active は導入先のタイムゾーンの今日に効いているか） */
+async function paymentAccountOf(scope: AppScope, endUserId: string): Promise<AppPortResult<PaymentAccount>> {
+  const [subscriptions, payments, entitlements, project] = await Promise.all([
+    allPagesOf<unknown>(scope, endUserPath(endUserId, '/subscriptions')),
+    allPagesOf<PaymentRecordRow>(scope, '/payment-records', { 'filter[end_user_id][eq]': endUserId }),
+    allPagesOf<EndUserEntitlementView>(scope, endUserPath(endUserId, '/entitlements')),
+    projectOf(callOf(scope)),
+  ]);
+  if (!subscriptions.ok) return subscriptions;
+  if (!payments.ok) return payments;
+  if (!entitlements.ok) return entitlements;
+  const today = calendarDateOfValue(new Date().toISOString(), project.time_zone);
+  const byId = new Map(entitlements.value.map((e) => [e.id, e]));
+  const entitlementOf = (id: string | null): AccountPayment['entitlement'] => {
+    const e = id === null ? undefined : byId.get(id);
+    return e ? { startsOn: e.starts_on, endsOn: e.ends_on, active: e.starts_on <= today && (e.ends_on === null || today <= e.ends_on) } : null;
+  };
+  return {
+    ok: true,
+    value: {
+      subscriptions: (subscriptions.value as readonly Readonly<Record<string, unknown>>[]).map(({ created_at: _, ...s }) => codeKeysOf(s) as AccountSubscription),
+      payments: payments.value.map((p) => ({ id: p.id, offerId: p.offer_id, offerName: p.offer_name, kind: p.kind, amount: p.amount, currency: p.currency, taxCategory: p.tax_category, refunded: p.refunded, paidAt: p.paid_at, entitlement: entitlementOf(p.entitlement_id) })),
+    },
+  };
+}
+
 const payments = partialPort<AppPaymentsPort>('payments', {
   reflectSubscription: (scope, reflection) => portCall(scope, PAYMENT_PORT, 'POST', '/app/payments/subscriptions:record', reflection),
   reflectPayment: (scope, reflection) => portCall(scope, PAYMENT_PORT, 'POST', '/app/payments/charges:record', reflection),
-  platformFee: (scope) => portCall(scope, PAYMENT_PORT, 'GET', '/app/payments/platform-fee'),
+  platformFee: async (scope) => mapped(await portCall(scope, PAYMENT_PORT, 'GET', '/platform-fee'), (terms) => codeKeysOf(terms) as PlatformFeeTerms),
   offers: async (scope, { price, target } = {}) => {
-    const query = new URLSearchParams({ ...(price !== undefined && { price }), ...(target && { target_collection: target.collection, target_record: target.record }) });
-    const listed = await purchaseOf<Readonly<{ data: readonly SaleOffer[] }>>(scope, 'GET', `/app/payments/offers?${query}`);
-    return listed.ok ? { ok: true, value: listed.value.data } : listed;
+    const filter = { ...(price !== undefined && { 'filter[price_id][eq]': price }), ...(target && { 'filter[target_collection][eq]': target.collection, 'filter[target_id][eq]': target.record }) };
+    return mapped(await allPagesOf<unknown>(scope, '/offers', filter), (rows) => codeKeysOf(rows) as readonly SaleOffer[]);
   },
-  account: (scope) => asEndUser(scope, (id) => purchaseOf<PaymentAccount>(scope, 'GET', `/app/payments/account?${new URLSearchParams({ end_user_id: id })}`)),
-  checkout: (scope, request, options) => asEndUser(scope, (id) => purchaseOf<PaymentNavigation>(scope, 'POST', '/app/payments:checkout', { endUserId: id, ...request }, options?.idempotencyKey)),
-  confirm: (scope, checkoutRef) => asEndUser(scope, (id) => purchaseOf<Readonly<{ state: PaymentConfirmState }>>(scope, 'POST', '/app/payments:confirm', { endUserId: id, checkoutRef })),
-  portal: (scope, returnUrl) => asEndUser(scope, (id) => purchaseOf<PaymentNavigation>(scope, 'POST', '/app/payments:open-portal', { endUserId: id, returnUrl })),
-  changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf<Readonly<{ timing: SubscriptionChangeTiming }>>(scope, 'POST', '/app/payments:update-subscription', { endUserId: id, ...change }, options?.idempotencyKey)),
+  account: (scope) => asEndUser(scope, (id) => paymentAccountOf(scope, id)),
+  checkout: (scope, request, options) => asEndUser(scope, async (id) => resultOf(await api(callOf(scope), 'POST', '/payments:checkout', wireKeysOf({ endUserId: id, ...request }), options?.idempotencyKey), navigationOf)),
+  confirm: (scope, checkoutRef) => asEndUser(scope, (id) => purchaseOf<Readonly<{ state: PaymentConfirmState }>>(scope, 'POST', '/payments:confirm', { endUserId: id, checkoutRef })),
+  portal: (scope, returnUrl) => asEndUser(scope, async (id) => resultOf(await api(callOf(scope), 'POST', '/payments:open-portal', wireKeysOf({ endUserId: id, returnUrl })), navigationOf)),
+  changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf<Readonly<{ timing: SubscriptionChangeTiming }>>(scope, 'POST', '/payments:switch-plan', { endUserId: id, ...change }, options?.idempotencyKey)),
 });
 
 /** 添付の中身の base64 */
@@ -366,7 +507,7 @@ const domainPath = (domain: string) => `/app/mail/domains/${encodeURIComponent(d
 
 const domains: AppMailDomainsPort = {
   list: async (scope) => resultOf(await mailDeclaredOr(await api(callOf(scope), 'GET', '/app/mail/domains')), async (r) => (await jsonOf<{ data: readonly AppMailDomain[] }>(r)).data),
-  claim: async (scope, domain) => resultOf(await mailDeclaredOr(await api(callOf(scope), 'PUT', domainPath(domain))), jsonOf<AppMailDomain>),
+  claim: async (scope, domain) => resultOf(await mailDeclaredOr(await api(callOf(scope), 'POST', '/app/mail/domains', { domain })), jsonOf<AppMailDomain>),
   report: async (scope, domain, status) => resultOf(await mailDeclaredOr(await api(callOf(scope), 'PATCH', domainPath(domain), { status })), jsonOf<AppMailDomain>),
   release: async (scope, domain) => done(await mailDeclaredOr(await api(callOf(scope), 'DELETE', domainPath(domain)))),
 };
@@ -405,6 +546,55 @@ const channelCall = async <T>(scope: AppScope, key: string, method: string, path
 
 const channelPath = (channelId: string, rest = '') => `/app/channels/${encodeURIComponent(channelId)}${rest}`;
 
+/** 公開の API のチャネル（結んだチャネルは全部の項目、結んでいないつながりの入口のあるチャネルは公開の項目だけ） */
+type ChannelRow = Readonly<{ id: string; kind: string; kind_label: string; name: string; follow: Readonly<{ label: string; url: string; identifiable: boolean }> | null }> &
+  Partial<Readonly<{ capabilities: AppChannel['capabilities']; address: AppChannel['address']; is_default: boolean; settings: AppChannel['settings']; external_keys: AppChannel['externalKeys']; external_states: Readonly<Record<string, Readonly<{ attention: string | null; deadline: string | null; observed_at: string; usable: boolean }>>>; secrets: readonly Readonly<{ key: string; configured: boolean }>[]; inbound_urls: Readonly<Record<string, string>>; last_received_at: string | null }>>;
+
+/** 結んだチャネルの行（公開の項目だけの行は結んでいない） */
+type BoundChannelRow = ChannelRow & Required<Pick<ChannelRow, 'capabilities' | 'secrets' | 'inbound_urls'>>;
+const isBound = (row: ChannelRow): row is BoundChannelRow => row.capabilities !== undefined;
+
+/** プロジェクトのチャネル（拒否は例外） */
+async function channelRowsOf(scope: AppScope): Promise<readonly ChannelRow[]> {
+  const rows = await allPagesOf<ChannelRow>(scope, '/channels');
+  if (!rows.ok) throw Object.assign(new Error('app_port_refused'), { code: rows.error });
+  return rows.value;
+}
+
+const boundChannelsOf = async (scope: AppScope): Promise<readonly BoundChannelRow[]> => (await channelRowsOf(scope)).filter(isBound);
+
+/** 結んだチャネル（なければ null） */
+async function boundChannelOf(scope: AppScope, channelId: string): Promise<BoundChannelRow | null> {
+  const res = await api(callOf(scope), 'GET', `/channels/${encodeURIComponent(channelId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) return apiFailed(res);
+  const row = await jsonOf<ChannelRow>(res);
+  return isBound(row) ? row : null;
+}
+
+/** アプリが読むチャネルの形 */
+const appChannelOf = (row: BoundChannelRow): AppChannel => ({
+  id: row.id,
+  kind: row.kind,
+  name: row.name,
+  capabilities: row.capabilities,
+  address: row.address ?? null,
+  isDefault: row.is_default ?? false,
+  settings: row.settings ?? {},
+  externalKeys: row.external_keys ?? {},
+  externalStates: Object.fromEntries(Object.entries(row.external_states ?? {}).map(([mode, { observed_at, ...state }]) => [mode, { ...state, observedAt: observed_at }])),
+});
+
+/** マニフェストのチャネルの種類が宣言した値の名前（秘密値のキーか受信の name。宣言のない名前は app_channel_undeclared） */
+function channelDeclaredName(scope: AppScope, part: 'secrets' | 'inbound', name: string): void {
+  const kinds = callOf(scope).manifest.channel_kinds ?? [];
+  const declared = kinds.some((k) => (part === 'secrets' ? k.secrets?.some((d) => d.key === name) : k.inbound?.some((d) => d.name === name)));
+  if (!declared) throw Object.assign(new Error('app_channel_undeclared'), { target: name });
+}
+
+/** 結んだチャネルの不在（target は channel） */
+const NO_CHANNEL = { ok: false, error: 'not_found', params: { target: 'channel' } } as const;
+
 /** 外への要求の操作の名前（コアの契約の appEgressCall.ts と同じ） */
 const EGRESS_OPERATIONS = { channel: 'channels.egress', connection: 'channels.connection_egress', sandbox: 'publisher.sandbox_egress' } as const;
 
@@ -431,26 +621,43 @@ async function egressCall(scope: AppScope, kind: keyof typeof EGRESS_OPERATIONS,
 }
 
 const channels: AppChannelsPort = {
-  list: async (scope) => {
-    const res = await api(callOf(scope), 'GET', '/app/channels');
-    return res.ok ? (await jsonOf<{ data: readonly AppChannel[] }>(res)).data : apiFailed(res);
-  },
+  list: async (scope) => (await boundChannelsOf(scope)).map(appChannelOf),
   get: async (scope, channelId) => {
-    const res = await api(callOf(scope), 'GET', channelPath(channelId));
-    if (res.status === 404) return null;
-    return res.ok ? jsonOf<AppChannel>(res) : apiFailed(res);
+    const row = await boundChannelOf(scope, channelId);
+    return row && appChannelOf(row);
   },
   verifyHmac: async (scope, channelId, key, { body, ...check }) => {
     const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
     return channelCall(scope, 'verified', 'POST', channelPath(channelId, ':verify'), { key, check: { ...check, body: await base64Of(new Blob([bytes as Uint8Array<ArrayBuffer>])) } });
   },
-  configured: (scope, channelId, key) => channelCall(scope, 'configured', 'GET', channelPath(channelId, `/secrets/${encodeURIComponent(key)}`)),
-  configuredOf: (scope, key) => channelCall(scope, 'data', 'GET', `/app/secret-states/${encodeURIComponent(key)}`),
+  configured: async (scope, channelId, key) => {
+    channelDeclaredName(scope, 'secrets', key);
+    const row = await boundChannelOf(scope, channelId);
+    if (!row) return NO_CHANNEL;
+    const secret = row.secrets.find((d) => d.key === key);
+    if (!secret) throw Object.assign(new Error('app_channel_undeclared'), { target: key });
+    return { ok: true, value: secret.configured };
+  },
+  configuredOf: async (scope, key) => {
+    channelDeclaredName(scope, 'secrets', key);
+    const rows = await boundChannelsOf(scope);
+    return { ok: true, value: Object.fromEntries(rows.flatMap((r) => r.secrets.filter((d) => d.key === key).map((d) => [r.id, d.configured]))) };
+  },
   egress: (scope, channelId, input, init) => egressCall(scope, 'channel', input, init, { channelId }),
   connectionEgress: (scope, { connectionId, channelKind }, input, init) => egressCall(scope, 'connection', input, init, { connectionId, channelKind }),
-  inboundUrl: (scope, channelId, name) => channelCall(scope, 'url', 'GET', channelPath(channelId, `/inbound/${encodeURIComponent(name)}`)),
-  inboundUrlsOf: (scope, name) => channelCall(scope, 'data', 'GET', `/app/inbound-urls/${encodeURIComponent(name)}`),
-  lastReceivedOf: (scope) => channelCall(scope, 'data', 'GET', '/app/channel-receipts'),
+  inboundUrl: async (scope, channelId, name) => {
+    channelDeclaredName(scope, 'inbound', name);
+    const row = await boundChannelOf(scope, channelId);
+    return row ? { ok: true, value: row.inbound_urls[name] ?? null } : NO_CHANNEL;
+  },
+  inboundUrlsOf: async (scope, name) => {
+    channelDeclaredName(scope, 'inbound', name);
+    const rows = await boundChannelsOf(scope);
+    const urls = Object.fromEntries(rows.flatMap((r) => (r.inbound_urls[name] === undefined ? [] : [[r.id, r.inbound_urls[name]]])));
+    const based = rows.some((r) => Object.keys(r.inbound_urls).length > 0);
+    return { ok: true, value: Object.keys(urls).length || based || !rows.length ? urls : null };
+  },
+  lastReceivedOf: async (scope) => ({ ok: true, value: Object.fromEntries((await boundChannelsOf(scope)).flatMap((r) => (r.last_received_at ? [[r.id, r.last_received_at]] : []))) }),
   fillSettings: (scope, channelId, settings) => channelCall(scope, 'filled', 'POST', channelPath(channelId, '/settings:ensure'), { settings }),
   registerExternalKey: (scope, channelId, mode, externalKey) => channelCall(scope, 'result', 'POST', channelPath(channelId, '/external-keys:register'), { mode, externalKey }),
   reportExternalState: (scope, channelId, mode, state) => channelCall(scope, 'saved', 'POST', channelPath(channelId, '/external-states:record'), { mode, state }),
@@ -464,11 +671,19 @@ async function sandboxEgressOf(scope: AppScope, input: string | URL, init?: Requ
   throw Object.assign(new Error('app_port_refused'), { code: result.error });
 }
 
-/** 本文の data の一覧を読む GET（拒否は例外） */
-const dataOf = async <T>(scope: AppScope, path: string): Promise<readonly T[]> => {
-  const res = await api(callOf(scope), 'GET', path);
-  return res.ok ? (await jsonOf<{ data: readonly T[] }>(res)).data : apiFailed(res);
-};
+/** つながりの URL を持つプロジェクトのチャネル */
+const channelFollowsOf = async (scope: AppScope): Promise<readonly AppChannelFollow[]> =>
+  (await channelRowsOf(scope)).flatMap(({ id, kind, kind_label, name, follow }) => (follow ? [{ id, kind, kindLabel: kind_label, name, followLabel: follow.label, url: follow.url, identifiable: follow.identifiable }] : []));
+
+type SiteRow = Readonly<{ id: string; name: string; default?: boolean; provider: string | null; origin: string | null }>;
+
+/** 公開のオリジンを持つプロジェクトのサイト（既定のサイトが先） */
+async function siteOriginsOf(scope: AppScope): Promise<readonly AppSiteOrigin[]> {
+  const rows = await allPagesOf<SiteRow>(scope, '/sites');
+  if (!rows.ok) throw Object.assign(new Error('app_port_refused'), { code: rows.error });
+  const sites = rows.value.flatMap((s) => (s.origin === null ? [] : [{ site: s, origin: s.origin }]));
+  return sites.toSorted((a, b) => Number(b.site.default === true) - Number(a.site.default === true)).map(({ site, origin }) => ({ id: site.id, name: site.name, origin, hosted: site.provider === 'tunasand' }));
+}
 
 async function channelModeOf(scope: AppScope): Promise<ChannelMode> {
   const res = await api(callOf(scope), 'GET', '/app/channel-mode');
@@ -509,7 +724,7 @@ const messages: AppMessagesPort = {
 const calendar: AppCalendarPort = {
   readBusy: (scope, channels, range, options) => portResult(scope, CALENDAR_PORT, 'POST', '/app/calendar/busy:query', { channels, range, ...(options?.fresh !== undefined && { fresh: options.fresh }) }),
   upsertEvent: (scope, channel, key, event) => portResult(scope, CALENDAR_PORT, 'POST', '/app/calendar/events:write', { channel, key, event }),
-  deleteEvent: (scope, channel, key) => portResult(scope, CALENDAR_PORT, 'POST', '/app/calendar/events:remove', { channel, key }),
+  deleteEvent: async (scope, channel, key) => (await portResult<Readonly<{ data: readonly Awaited<ReturnType<AppCalendarPort['deleteEvent']>>[] }>>(scope, CALENDAR_PORT, 'POST', '/app/calendar/events:batch-delete', { channel, keys: [key] })).data[0]!,
   listEvents: (scope, channel, range) => portResult(scope, CALENDAR_PORT, 'POST', '/app/calendar/events:query', { channel, range }),
   eventChanged: (scope, input) => portCall(scope, CALENDAR_PORT, 'POST', '/app/calendar:record', input),
   channelStateChanged: (scope, input) => portCall(scope, CALENDAR_PORT, 'POST', '/app/calendar/channels:record', input),
@@ -544,9 +759,10 @@ const state: AppStatePort = {
   release: async (scope, { collection, record, client }) => done(await api(callOf(scope), 'POST', holdPath(await collectionIdOf(scope, collection), record, 'release'), { client })),
 };
 
-/** 出来事の照合（/app/events:check。照らすのは種類、対象、相手の人、data） */
+/** 出来事の照合（/events:check。照らすのは種類、対象、相手の人、data） */
 const checkEvent = async <T>(scope: AppScope, { type, subject, end_user, data }: AppHeldEvent, query: Readonly<{ where?: Parameters<AppEventsPort['holds']>[2]; times?: true }>): Promise<T> => {
-  const res = await api(callOf(scope), 'POST', '/app/events:check', { event: { type, subject, end_user, data }, ...query });
+  const res = await api(callOf(scope), 'POST', '/events:check', { event: { type, subject, end_user, data }, ...query });
+  if (res.status === 404) return { holds: false, times: null } as T;
   return res.ok ? jsonOf<T>(res) : apiFailed(res);
 };
 
@@ -555,13 +771,30 @@ const events: AppEventsPort = {
   times: async (scope, event) => (await checkEvent<{ times: Readonly<Record<string, string | null>> | null }>(scope, event, { times: true })).times,
 };
 
+/** ファイルを指すレコードの項目（コレクションは環境の ID、項目は key） */
+async function fileHolderOf(scope: AppScope, { collection, record, field }: Readonly<{ collection: string; record: string; field: string }>): Promise<Readonly<{ target: RecordsTarget; query: Readonly<{ collection: string; record: string; field: string }> }>> {
+  const target = await recordsTargetOf(scope, collection);
+  if (target.fields !== null && !Object.hasOwn(target.fields, field)) throw new Error('app_collection_undeclared');
+  return { target, query: { collection: target.collection, record, field: keyOf(target, field) } };
+}
+
+/** 項目の値の指すファイルの ID（ファイルの参照か ID の文字列。空は null） */
+const fileIdOf = (value: unknown): string | null => (typeof value === 'string' ? value : typeof value === 'object' && value !== null && typeof (value as { id?: unknown }).id === 'string' ? (value as { id: string }).id : null);
+
 const files = partialPort<AppFilesPort>('files', {
-  read: async (scope, { collection, record, field }) => {
-    const res = await api(callOf(scope), 'GET', recordsPath(collection, `/${encodeURIComponent(record)}/files/${encodeURIComponent(field)}`));
+  read: async (scope, holder) => {
+    const { target, query } = await fileHolderOf(scope, holder);
+    const found = await api(callOf(scope), 'GET', recordsPath(target, `/${encodeURIComponent(query.record)}?${new URLSearchParams({ perspective: 'latest', fields: query.field })}`));
+    if (found.status === 404) return { ok: true, value: null };
+    if (!found.ok) return failureOf(found);
+    const file = fileIdOf((await jsonOf<AppRecord>(found))[query.field]);
+    if (file === null) return { ok: true, value: null };
+    const res = await api(callOf(scope), 'GET', `/files/${encodeURIComponent(file)}/content?${new URLSearchParams(query)}`);
     return resultOf(res, async (r) => (r.status === 204 ? null : r.blob()));
   },
-  sign: async (scope, { collection, record, field, file }, options) => {
-    const res = await api(callOf(scope), 'POST', '/app/files:sign', { collection, record, field, file, ...(options?.expiresInSec !== undefined && { expires_in_sec: options.expiresInSec }) });
+  sign: async (scope, { file, ...holder }, options) => {
+    const { query } = await fileHolderOf(scope, holder);
+    const res = await api(callOf(scope), 'POST', `/files/${encodeURIComponent(file)}:sign`, { ...query, ...(options?.expiresInSec !== undefined && { expires_in_sec: options.expiresInSec }) });
     return resultOf(res, async (r) => (await jsonOf<{ url: string }>(r)).url);
   },
 });
@@ -593,20 +826,35 @@ async function visibleOf(scope: AppScope, collection: string, ids: readonly stri
   return res.ok ? (await jsonOf<{ visible: VisibleRecords | null }>(res)).visible : apiFailed(res);
 }
 
-/** 配信するコレクションのスラッグとレコードのスラッグの id（POST /app/slugs:resolve） */
+/** 配信するコレクション（スラッグか ID）のレコードのスラッグの id（配信の一覧の filter[_slug][in]。配信しないコレクションは null） */
 async function resolveSlugsOf(scope: AppScope, collection: string, slugs: readonly string[]): Promise<ResolvedSlugs | null> {
-  const res = await api(callOf(scope), 'POST', '/app/slugs:resolve', { collection, slugs });
-  return res.ok ? (await jsonOf<{ resolved: ResolvedSlugs | null }>(res)).resolved : apiFailed(res);
+  const id = COLLECTION_ID.test(collection) ? collection : (await schemaOf(callOf(scope))).collections.find((c) => c.slug === collection)?.id;
+  if (id === undefined) return null;
+  const ids: Record<string, string> = {};
+  const unique = [...new Set(slugs)];
+  const chunks = unique.length ? Array.from({ length: Math.ceil(unique.length / IDS_MAX) }, (_, i) => unique.slice(i * IDS_MAX, (i + 1) * IDS_MAX)) : [[]];
+  for (const chunk of chunks) {
+    const query = new URLSearchParams([...chunk.map((slug) => ['filter[_slug][in]', slug]), ['perspective', 'latest'], ['fields', '_id,_slug'], ['limit', String(PAGE_MAX)]]);
+    const res = await api(callOf(scope), 'GET', `/collections/${encodeURIComponent(id)}/records?${query}`);
+    if (res.status === 403 || res.status === 404) return null;
+    if (!res.ok) return apiFailed(res);
+    for (const r of (await jsonOf<ListBody>(res)).data) if (typeof r._slug === 'string' && chunk.includes(r._slug)) ids[r._slug] = r._id;
+  }
+  return { collection: id, ids };
 }
 
-const notify: AppNotifyPort = async (scope, request) => resultOf(await api(callOf(scope), 'POST', '/app/notices:send', request), async (r) => (await jsonOf<{ data: readonly AppNotifyResult[] }>(r)).data);
+/** 通知（対応するまで残る通知は要対応の項目、ほかは受信箱。対象のコレクションは環境の ID） */
+const notify: AppNotifyPort = async (scope, { standing, target, ...notice }) => {
+  const body = { ...notice, target: { ...target, collection: await collectionIdOf(scope, target.collection) } };
+  return resultOf(await api(callOf(scope), 'POST', standing ? '/action-items' : '/inbox-items', body), async (r) => (await jsonOf<{ data: readonly AppNotifyResult[] }>(r)).data);
+};
 
-const resolveNotices: AppResolveNoticesPort = async (scope, request) => resultOf(await api(callOf(scope), 'POST', '/app/notices:resolve', request), async (r) => (await jsonOf<{ resolved: number }>(r)).resolved);
+const resolveNotices: AppResolveNoticesPort = async (scope, request) => resultOf(await api(callOf(scope), 'POST', '/action-items:batch-resolve', request), async (r) => (await jsonOf<{ resolved: number }>(r)).resolved);
 
 type ProjectBody = Readonly<{ id: string; name: string; time_zone: string; week_start: AppSetupContext<unknown>['site']['weekStart']; country: AppRegion['country']; currency: AppRegion['currency'] }>;
 
 async function projectOf(call: Call): Promise<ProjectBody> {
-  const res = await api(call, 'GET', '/app/project');
+  const res = await api(call, 'GET', '/settings/general');
   if (!res.ok) return apiFailed(res);
   return jsonOf<ProjectBody>(res);
 }
@@ -618,9 +866,9 @@ async function siteOf(call: Call): Promise<AppSetupContext<unknown>['site']> {
 
 type OrganizationBody = Readonly<{ id: string; name: string; business: Readonly<{ business_name: string; representative: string; address: string | null; phone: string | null; email: string; extra_fees: string | null; contact_on_request: boolean; disclosure_url: string | null; tax_status: PublicBusinessProfile['taxStatus']; tax_registration_number: string | null }> | null }>;
 
-/** 組織（GET /app/organization。持ち主のメールアドレスはホスティングのコードに渡さないので contactEmail は null） */
+/** 組織（GET /organization。持ち主のメールアドレスはホスティングのコードに渡さないので contactEmail は null） */
 async function organizationOf(scope: AppScope): Promise<AppOrganization> {
-  const res = await api(callOf(scope), 'GET', '/app/organization');
+  const res = await api(callOf(scope), 'GET', '/organization');
   if (!res.ok) return apiFailed(res);
   const { id, name, business: b } = await jsonOf<OrganizationBody>(res);
   const business = b && { businessName: b.business_name, representative: b.representative, address: b.address, phone: b.phone, email: b.email, extraFees: b.extra_fees, contactOnRequest: b.contact_on_request, disclosureUrl: b.disclosure_url, taxStatus: b.tax_status, taxRegistrationNumber: b.tax_registration_number };
@@ -629,8 +877,8 @@ async function organizationOf(scope: AppScope): Promise<AppOrganization> {
 
 /** 今のコンテンツスキーマのうち、インストールが読めるコレクション */
 async function schemaOf(call: Call): Promise<CollectionSchema> {
-  const res = await api(call, 'GET', '/app/schema');
-  return res.ok ? jsonOf<CollectionSchema>(res) : apiFailed(res);
+  const res = await api(call, 'GET', '/schema');
+  return res.ok ? (await jsonOf<{ schema: CollectionSchema }>(res)).schema : apiFailed(res);
 }
 
 const readableSchemaOf = (scope: AppScope): Promise<CollectionSchema> => schemaOf(callOf(scope));
@@ -641,7 +889,7 @@ async function regionOf(scope: AppScope): Promise<AppRegion> {
 }
 
 async function settingsOf<S>(server: AppServer<S>, call: Call): Promise<S> {
-  const res = await api(call, 'GET', '/app/installation');
+  const res = await api(call, 'GET', '/app');
   if (!res.ok) return apiFailed(res);
   return server.app.settings.parse((await jsonOf<{ settings: Readonly<Record<string, unknown>> }>(res)).settings);
 }
@@ -687,8 +935,8 @@ function partsOf<S>(server: AppServer<S>, setup: Setup<S>, reads: SetupReads): A
     payments,
     mail,
     channels,
-    channelFollows: (scope) => dataOf<AppChannelFollow>(scope, '/app/channel-follows'),
-    siteOrigins: (scope) => dataOf<AppSiteOrigin>(scope, '/app/sites'),
+    channelFollows: channelFollowsOf,
+    siteOrigins: siteOriginsOf,
     sandboxEgress: sandboxEgressOf,
     channelMode: channelModeOf,
     publisherPublicValue: publisherPublicValueOf,
@@ -907,9 +1155,9 @@ function routeOf<R extends Pick<AppRoute, 'method' | 'path'>>(routes: readonly R
 }
 
 /** 経路の処理の文脈（workspace は操作 api、egress は操作 fetch） */
-function routeContextOf(operations: CodeOperations, params: Readonly<Record<string, string>>, caller: AppCaller | null): AppContext {
+function routeContextOf(manifest: AppManifest, operations: CodeOperations, params: Readonly<Record<string, string>>, caller: AppCaller | null): AppContext {
   return {
-    scope: scopeOf(operations),
+    scope: scopeOf(manifest, operations),
     caller,
     params,
     egress: operations.fetch,
@@ -927,8 +1175,8 @@ function routeContextOf(operations: CodeOperations, params: Readonly<Record<stri
 }
 
 /** 公開の API の経路の処理の文脈（scope と appScope はインストール） */
-function deliveryContextOf(operations: CodeOperations, params: Readonly<Record<string, string>>, endUser: AppDeliveryEndUser | null): AppDeliveryContext {
-  const scope = scopeOf(operations, endUser?.id ?? null);
+function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, params: Readonly<Record<string, string>>, endUser: AppDeliveryEndUser | null): AppDeliveryContext {
+  const scope = scopeOf(manifest, operations, endUser?.id ?? null);
   return { scope, appScope: scope, endUser, params, visible: (collection, ids) => visibleOf(scope, collection, ids) };
 }
 
@@ -951,6 +1199,7 @@ export function appServerManifest<S>(server: AppServer<S>): AppManifest {
 
 /** 同梱のアプリの形のサーバーを、ホスティングするアプリのコードの入口にする（モジュールの既定の export にする） */
 export function appServerCode<S>(server: AppServer<S>): CodeHandler {
+  const { manifest } = server.app;
   const reads: SetupReads = { site: false, settings: false, schema: false };
   let shared: AppServerParts | null = null;
   /** 呼び出しの組み立て（組み立ての時点の値を読むアプリは、読んだ値を引いて組み立てる。読む値が増えれば引き足す） */
@@ -962,7 +1211,7 @@ export function appServerCode<S>(server: AppServer<S>): CodeHandler {
         if (error !== SETUP_UNREAD) throw error;
       }
     }
-    const call: Call = { operations, collections: new Map(), endUser: null, idempotencyKey: null };
+    const call: Call = { operations, manifest, collections: new Map(), endUser: null, idempotencyKey: null };
     let setup: Setup<S> = {};
     const fetched: Readonly<{ [K in keyof SetupReads]: () => Promise<SetupValues<S>[K]> }> = { site: () => siteOf(call), settings: () => settingsOf(server, call), schema: () => schemaOf(call) };
     for (;;) {
@@ -982,9 +1231,9 @@ export function appServerCode<S>(server: AppServer<S>): CodeHandler {
       if (preview) {
         const answer = (await parts(operations)).preview;
         if (!answer) throw new Error('code_route_unknown');
-        return Response.json(await answer(scopeOf(operations), (await request.json()) as AppEventPreview));
+        return Response.json(await answer(scopeOf(manifest, operations), (await request.json()) as AppEventPreview));
       }
-      if (inbound) return inboundCallResponse(await parts(operations), inbound, request, scopeOf(operations));
+      if (inbound) return inboundCallResponse(await parts(operations), inbound, request, scopeOf(manifest, operations));
       if (screen) {
         if (!server.endUserScreen) throw new Error('code_route_unknown');
         return server.endUserScreen(request, { apiOrigin: screen.apiOrigin, apiBase: `${screen.apiOrigin}${API_BASE}` });
@@ -997,14 +1246,14 @@ export function appServerCode<S>(server: AppServer<S>): CodeHandler {
         const fn: unknown = provide.port === MAIL_TRANSPORT_PORT ? transport && ((scope: AppScope, sent: OutgoingMail) => transport(scope, sent, operations.fetch)) : args && methods?.[provide.port]?.[provide.method];
         if (!args || typeof fn !== 'function') throw new Error('code_route_unknown');
         const input = await portInputOf(request);
-        return portResultResponse(await fn(scopeOf(operations, null, request.headers.get(IDEMPOTENCY_KEY_HEADER)), ...args.map((key) => input[key])));
+        return portResultResponse(await fn(scopeOf(manifest, operations, null, request.headers.get(IDEMPOTENCY_KEY_HEADER)), ...args.map((key) => input[key])));
       }
       if (page) {
         const pages = ((await parts(operations)).sitePages ?? []).filter((p) => p.path === page.path);
         if (!pages.length) throw new Error('code_route_unknown');
         const hit = pages.find((p) => p.method === request.method);
         if (!hit) return new Response('method_not_allowed', { status: 405, headers: { allow: [...new Set(pages.map((p) => p.method))].join(', '), 'content-type': 'text/plain; charset=utf-8' } });
-        return hit.handle(request, { appScope: scopeOf(operations), site: page.site, params: page.params });
+        return hit.handle(request, { appScope: scopeOf(manifest, operations), site: page.site, params: page.params });
       }
       const path = new URL(request.url).pathname;
       if (!path.startsWith(`${prefix}/`)) throw new Error('code_route_unknown');
@@ -1013,15 +1262,15 @@ export function appServerCode<S>(server: AppServer<S>): CodeHandler {
       if (delivery) {
         const found = routeOf(built.deliveryRoutes ?? [], request.method, relative);
         if (!found) throw new Error('code_route_unknown');
-        return found.route.handle(request, deliveryContextOf(operations, found.params, delivery.endUser));
+        return found.route.handle(request, deliveryContextOf(manifest, operations, found.params, delivery.endUser));
       }
       const found = routeOf(codeRoutesOf(server.app.manifest, built), request.method, relative);
       if (!found) throw new Error('code_route_unknown');
-      return found.route.handle(request, routeContextOf(operations, found.params, caller ?? null));
+      return found.route.handle(request, routeContextOf(manifest, operations, found.params, caller ?? null));
     },
     event: async (call, operations) => {
       const on = EVENTS.includes(call.name) ? (await parts(operations)).on : undefined;
-      const scope = scopeOf(operations);
+      const scope = scopeOf(manifest, operations);
       if (call.name === 'record.saved' && on?.['record.saved']) {
         for (const event of recordSavedEventsOf(call)) await on['record.saved'](scope, event);
       } else if (call.name === 'entitlement.saved' && on?.['entitlement.saved']) await on['entitlement.saved'](scope, entitlementSavedEventOf(call));
@@ -1034,15 +1283,15 @@ export function appServerCode<S>(server: AppServer<S>): CodeHandler {
     },
     schedule: async ({ name, scheduledAt }, operations) => {
       if (name === APP_WAKE_SCHEDULE) {
-        await (await parts(operations)).onSchedule?.(scopeOf(operations), { at: scheduledAt });
+        await (await parts(operations)).onSchedule?.(scopeOf(manifest, operations), { at: scheduledAt });
         return { ok: true };
       }
       const run = scheduledRunsOf(await parts(operations)).find((r) => r.name === name);
       if (!run) throw new Error('code_trigger_unregistered');
-      await run.run(scopeOf(operations));
+      await run.run(scopeOf(manifest, operations));
       return { ok: true };
     },
-    check: async ({ name, input }: CodeCheck, operations) => checkAnswerOf(await parts(operations), scopeOf(operations), { name: name as CheckHook, input: input as SaveCheckRequest | PublishCheckRequest }),
+    check: async ({ name, input }: CodeCheck, operations) => checkAnswerOf(await parts(operations), scopeOf(manifest, operations), { name: name as CheckHook, input: input as SaveCheckRequest | PublishCheckRequest }),
   });
 }
 
