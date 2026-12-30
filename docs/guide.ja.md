@@ -393,7 +393,7 @@ npx tunasand site switch --installation <インストールの ID> --version <�
 - Astroのサイトは、別のパッケージ`@tunasand/astro`のアダプターでビルドする（設定の項目はそのREADME）
 - `tunasand publish --artifact .tunasand tunasand-app.json`は、索引を送り、Tunasandにない中身だけを送る。出力はバージョンのIDと、インストールごとのプレビューのページのURLとする。`--json`は[アプリの道具](#アプリの道具)と同じ1行のJSONを出す
 - 索引の知らないキー、上限を超える索引、同意したマニフェストのバージョンと違う索引、ハッシュと長さの一致しないファイルは拒まれる
-- 公開はサイトを替えない。切り替えと前のバージョンへの戻しは、`site switch`か、ワークスペースのインストールのバージョンの一覧で行う。`site switch`は新しいバージョンにも前のバージョンにも同じ操作（`switch_installation_version`）で切り替え、同意の要るバージョンは切り替えず同意待ち（`pending_consent`と出す）にする。資格は`tunasand api`と同じ
+- 公開はサイトを替えない。切り替えと前のバージョンへの戻しは、`site switch`か、ワークスペースのインストールのバージョンの一覧で行う。`site switch`は新しいバージョンにも前のバージョンにも同じ道（計画の`preview_installations`、そのダイジェストでの適用`apply_installations`）で切り替える。増える能力かデータの扱いの同意が要るバージョンと、ほかのアプリも替える計画は適用せず、`consent_required`か`plan_changes_other_apps`と出す（同意はワークスペースで行う）。資格は`tunasand api`と同じ
 - 秘密の値と変数は送らない。サイトのコードに秘密の値を渡さず、宣言した宛先への送信でTunasandが付ける
 - 公開の鍵は交換の鍵（`TUNASAND_APP_KEY`）と別にし、サイトの秘密の値に入れない。交換の鍵では公開できず、公開の鍵ではトークンを取れず切り替えもできない
 - 終了の状態（`SITE_EXIT_CODES`）: 成功は`0`、引数や環境変数の不足と送れないときは`1`、Tunasandの拒否は`2`
