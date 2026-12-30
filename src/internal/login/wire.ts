@@ -1,5 +1,5 @@
 /* CLI のログインの線の上の名前と値（コンソールの認可の経路、戻り先のパス、交換の応答）
-   本体と同じ値であることは本体の結合テストが確かめる */
+   経路が文書（@tunasand/openapi）の操作と同じであることは cli/openapi-contract.test.ts が確かめる */
 
 /** コンソールの CLI の経路（token は RFC 6749 の交換、revoke は RFC 7009 の取り消し、handoff はプロジェクトのトークンの引き継ぎ） */
 export const CLI_AUTH_PATHS = { token: '/api/cli/token', revoke: '/api/cli/revoke', handoff: '/api/cli/handoff' } as const;

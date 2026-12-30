@@ -3,7 +3,7 @@ import { SITE_MIGRATION, isSiteBindingName } from './siteResources.ts';
 import { checkSiteRules, isEmptySiteRules, siteRulesValue } from './siteRules.ts';
 
 /* サイトの成果物の索引: 作る側（SDK）と受ける側（本体）が同じ形、上限、正規形、ハッシュを使う
-   型は文書 app.json の生成。本体と同じ結果であることは本体の結合テストが確かめる */
+   型は文書 app.json の生成。正規形が文書の SiteIndex に合うことは cli/openapi-contract.test.ts が確かめる */
 
 /** 索引の形のバージョン */
 export const SITE_INDEX_VERSION = 1;
