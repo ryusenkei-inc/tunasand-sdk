@@ -20,10 +20,10 @@ The `tunasand` command is installed with the package (`npx tunasand --help`).
 
 | | |
 | --- | --- |
-| API contract | `@tunasand/spec` `0.8.2` |
+| API contract | `@tunasand/spec` `0.9.0` |
 | Routes | `/v0` |
 
-The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version, and so are the enumerations and limits the SDK exports (`LABEL_COLORS`, `EMBED_SLOTS`, `REPORT_BUCKETS` and others, in the order of the document). A new contract version is adopted in a new SDK version.
+The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version, and so are the enumerations and limits the SDK exports (`LABEL_COLORS`, `EMBED_SLOTS`, `REPORT_BUCKETS` and others, in the order of the document). The screen catalog (`CORE_SCREENS`) and the error statuses (`errorStatusOf`, `RETRYABLE_ERRORS`) are read from its `definitions/screens.json` and `definitions/errors.json`. A new contract version is adopted in a new SDK version.
 
 ## Entry points
 

@@ -8,7 +8,7 @@
 
 ## エントリポイント
 
-SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLORS`、`EMBED_SLOTS`、`REPORT_BUCKETS`ほか）は、`@tunasand/spec`の文書から生成した値で、並びは文書の順。
+SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLORS`、`EMBED_SLOTS`、`REPORT_BUCKETS`ほか）は、`@tunasand/spec`の文書から生成した値で、並びは文書の順。画面の目録（`CORE_SCREENS`）とエラーの状態（`errorStatusOf`、`RETRYABLE_ERRORS`）は、文書の`definitions/screens.json`と`definitions/errors.json`を読む。
 
 入口は拡張の種類で分ける。`app/*`はアプリ（サイトを含む）のコードが使うコアの約束、`skill`はスキル、接頭辞なしはだれでも使うAPIのクライアントと値の部品と手元の道具。
 
