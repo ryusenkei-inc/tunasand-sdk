@@ -132,8 +132,8 @@ type HostWindow = Readonly<{
   openScreen: (screen: string, slot: string, dialog: boolean, id: string | null, section: boolean) => Promise<void>;
   buttons: () => string[];
   steps: () => string[];
-  press: (label: string) => void;
-  select: (id: string) => void;
+  press: (label: string) => boolean;
+  select: (id: string) => boolean;
 }>;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -143,6 +143,10 @@ async function until(check: () => Promise<boolean>): Promise<boolean> {
   for (const started = Date.now(); Date.now() - started < WAIT_MS; await sleep(POLL_MS)) if (await check()) return true;
   return false;
 }
+
+/** 今の木の一覧（ボタンのラベル、流れの段）から、まだ操作していない先頭 */
+const nextOf = async (page: ScreenPage, list: 'buttons' | 'steps', done: ReadonlySet<string>): Promise<string | undefined> =>
+  (await page.evaluate((name) => (window as unknown as HostWindow)[name](), list)).find((x) => !done.has(x));
 
 /** API の依頼の経路の問題（/ で始まる相対の経路で、/v0/ なし） */
 const pathProblems = (at: string, paths: readonly unknown[]) => paths.filter((path) => !/^\/(?!v0\/)/.test(String(path))).map((path) => `${at}: request_path ${String(path)}`);
@@ -167,14 +171,19 @@ async function codeScreenProblems(page: ScreenPage, screens: readonly CodeScreen
         renders = now;
         return settled;
       });
-      for (const label of await page.evaluate(() => (window as unknown as HostWindow).buttons(), undefined)) {
+      // 一覧は押すたびに取り直す（押した結果の描き直しで、ボタンは増減する）
+      const pressed = new Set<string>();
+      for (let label = await nextOf(page, 'buttons', pressed); label !== undefined; label = await nextOf(page, 'buttons', pressed)) {
+        pressed.add(label);
         const { requests, previews } = await log();
-        await page.evaluate((l) => (window as unknown as HostWindow).press(l), label);
+        if (!(await page.evaluate((l) => (window as unknown as HostWindow).press(l), label))) continue;
         if (!(await until(async () => { const now = await log(); return now.requests.length > requests.length || now.previews > previews; }))) problems.push(`${at} ${label}: no_request`);
       }
-      for (const step of await page.evaluate(() => (window as unknown as HostWindow).steps(), undefined)) {
+      const selected = new Set<string>();
+      for (let step = await nextOf(page, 'steps', selected); step !== undefined; step = await nextOf(page, 'steps', selected)) {
+        selected.add(step);
         const before = (await log()).renders;
-        await page.evaluate((i) => (window as unknown as HostWindow).select(i), step);
+        if (!(await page.evaluate((i) => (window as unknown as HostWindow).select(i), step))) continue;
         if (!(await until(async () => (await log()).renders > before))) problems.push(`${at} ${step}: not_rerendered`);
       }
       const done = await log();
