@@ -10,7 +10,7 @@ import { checkSiteRules, isEmptySiteRules, siteRulesValue } from './siteRules.ts
 export const SITE_INDEX_VERSION = 1;
 
 /** 中立の実行環境の版（固有の互換の設定は、アダプターが版から決める） */
-export const SITE_RUNTIMES = [SiteRuntimeSchema.const] as const;
+export const SITE_RUNTIMES = SiteRuntimeSchema.enum;
 
 export const SITE_MODULE_TYPES = SiteCodeRangeSchema.properties.type.enum;
 

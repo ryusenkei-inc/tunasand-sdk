@@ -82,7 +82,6 @@ export type CalendarField = Immutable<Gen.CalendarField>;
 export type CalendarItem = Immutable<Gen.CalendarItem>;
 export type CheckHook = Immutable<Gen.CheckHook>;
 export type CountedActivity = Immutable<Gen.CountedActivity>;
-export type CreateTaskInput = Immutable<Gen.CreateTaskInput>;
 export type DailyViews = Immutable<Gen.DailyViews>;
 export type DeletionImpact = Immutable<Gen.DeletionImpact>;
 export type EmailConfirmationRequestedData = Immutable<Gen.EmailConfirmationRequestedData>;

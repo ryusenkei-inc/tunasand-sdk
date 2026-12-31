@@ -1,6 +1,6 @@
 import type { SegmentCondition } from '../app/server/declarations.ts';
 import { collectionByRef, type CollectionSchema, fieldByRef } from '../internal/schemaDocument.ts';
-import { SegmentSchema } from '../gen/workspace/schemas.gen.ts';
+import { SegmentPredicateSchema, SegmentSchema } from '../gen/workspace/schemas.gen.ts';
 
 /* セグメントの条件の値の部品（形の検査はサーバーが行う） */
 
@@ -16,7 +16,7 @@ export type SegmentPredicate = Exclude<SegmentItem, { op: unknown }>;
 export type SegmentPredicateGroup = Extract<SegmentItem, { op: unknown }>;
 
 const SEGMENT_ITEMS = SegmentSchema.properties.condition.properties.items;
-const ACTIVITY_PREDICATE = SEGMENT_ITEMS.items.anyOf[0].oneOf[2].properties;
+const ACTIVITY_PREDICATE = SegmentPredicateSchema.oneOf[2].properties;
 
 /** セグメントの上限（述語の数とアクティビティの日数と回数は文書の Segment） */
 export const SEGMENT_LIMITS = { predicatesMax: SEGMENT_ITEMS.maxItems, segmentsMax: 200, nameMaxChars: 50, descriptionMaxChars: 200, activityDaysMax: ACTIVITY_PREDICATE.days.maximum, activityTimesMax: ACTIVITY_PREDICATE.times.maximum, pageMax: 500, matchMax: 50 } as const satisfies Readonly<Record<string, number>>;
