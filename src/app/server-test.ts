@@ -1,6 +1,6 @@
 /* 公開の SDK のエントリポイント app/server-test: アプリのサーバーの処理の試験の部品（アプリの試験が使う。Node とブラウザーのどちらでも読める）
    サーバーの部品の create の引数の口を、本物の口と同じ型のままメモリで作る（型の自前の写しを持たない。AppCollections の型のまま as なしで渡せる）
-   - memoryRecords<C>(seed?, options?): AppRecordsPort<C>（保存、取得、一覧、where と q の絞り込み、作成、更新、削除、書き込みの条件、intake ほか）
+   - memoryRecords<C>(seed?, options?): AppRecordsPort<C>（本物の口と同じ既定の並びと上限で、保存、取得、一覧、where と q の絞り込み、作成、更新、削除、書き込みの条件、intake ほか）
    - memoryState、memoryNotify、memoryEvents、memoryFiles: state、notify、events、files の口
    - testScope(): 口の呼び出しの scope
    - serverTestContext(app, ports?): AppServerContext<typeof app>（渡さない口はメモリの口、渡さないほかの口を読むと例外）

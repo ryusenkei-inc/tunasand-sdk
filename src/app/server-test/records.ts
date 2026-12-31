@@ -1,11 +1,14 @@
+import { APP_RECORD_QUERY_LIMITS } from '../server.ts';
 import type { AggregateRange, AggregateValues, AppPortFailure, AppPortResult, AppRecordAbsence, AppRecordCondition, AppRecordIntake, AppRecordOf, AppRecordPage, AppRecordQuery, AppRecordsPort, AppScope, AppWriteCondition } from '../server.ts';
-import type { AppPageRequest } from '../server/types.ts';
+import type { AppPageRequest, AppWriteOptions } from '../server/types.ts';
 
 type Row = Record<string, unknown>;
 type WhereValue = NonNullable<AppRecordQuery['where']>[string];
 type Bound = Exclude<Extract<WhereValue, object>, readonly unknown[]>;
 
-const PAGE_LIMIT = 50;
+/** 1ページの件数の既定と上限（公開の API の一覧と同じ。範囲外は invalid_input） */
+const PAGE_DEFAULT = 50;
+const PAGE_MAX = 100;
 
 /** 保存の初期値（コレクションの名前ごとのレコード。C は tunasand types --app の AppCollections） */
 export type MemoryRecordsSeed<C> = { readonly [K in keyof C & string]?: readonly C[K][] };
@@ -15,11 +18,15 @@ export type MemoryRecordsSeed<C> = { readonly [K in keyof C & string]?: readonly
  * - collectionIds: コレクションの名前から collectionId の値（なければ名前と同じ）。口の呼び出しは名前と id のどちらでも同じコレクションを指す
  * - unbound: bound が false のコレクションの名前
  * - intake: intake の答え（なければ null）
+ * - search: q が当たる項目の key（コレクションの名前ごと。宣言の題の項目と search を定義した項目）。ないコレクションで q を使うと server_test_search_unset の例外
+ * - unique: find が使える一意の組の項目の key（コレクションの名前ごとに組の一覧）。ないコレクションで find を使うと server_test_unique_unset の例外
  */
 export type MemoryRecordsOptions = Readonly<{
   collectionIds?: Readonly<Record<string, string>>;
   unbound?: readonly string[];
   intake?: (collection: string, id: string) => AppRecordIntake | null;
+  search?: Readonly<Record<string, readonly string[]>>;
+  unique?: Readonly<Record<string, readonly (readonly string[])[]>>;
 }>;
 
 /** rebuild の呼び出し（集計の行は保存せず、呼び出しだけを残す） */
@@ -31,6 +38,14 @@ export type MemoryRecords<C> = AppRecordsPort<C> & Readonly<{ rebuilds: readonly
 const ok = <T>(value: T): AppPortResult<T> => ({ ok: true, value });
 const failure = (error: AppPortFailure['error'], params?: AppPortFailure['params']): AppPortFailure => ({ ok: false, error, ...(params && { params }) });
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const unsupported = (port: string) => Object.assign(new Error('server_test_unsupported'), { port });
+
+const unset = (code: string, collection: string): never => {
+  throw Object.assign(new Error(code), { collection });
+};
+
+const createdAtOf = (options: AppWriteOptions | undefined) => (options?.createdAt === undefined ? {} : { _created_at: options.createdAt });
 
 /** 保存した行をコレクションの型の値に見る（口の型 AppRecordOf は呼ぶ名前で決まるので、保存した行はここで型を付ける） */
 const recordOf = <C, K extends string>(row: Row): AppRecordOf<C, K> => ({ ...row }) as AppRecordOf<C, K>;
@@ -50,6 +65,7 @@ const inBound = (actual: unknown, { gte, lt, lte }: Bound): boolean => {
 const equal = (actual: unknown, wanted: unknown): boolean => (Array.isArray(actual) ? actual.includes(wanted) : actual === wanted);
 
 const matchesValue = (actual: unknown, condition: WhereValue): boolean => {
+  if (condition === null) return actual === null || actual === undefined;
   if (Array.isArray(condition)) return condition.some((one) => equal(actual, one));
   if (condition !== null && typeof condition === 'object') return inBound(actual, condition as Bound);
   return equal(actual, condition);
@@ -57,27 +73,45 @@ const matchesValue = (actual: unknown, condition: WhereValue): boolean => {
 
 const matchesWhere = (row: Row, where: NonNullable<AppRecordQuery['where']> = {}): boolean => Object.entries(where).every(([field, condition]) => matchesValue(row[field], condition));
 
-const matchesText = (row: Row, q: string | undefined): boolean => q === undefined || Object.values(row).some((value) => typeof value === 'string' && value.toLowerCase().includes(q.toLowerCase()));
+/** 検索の正規化（大文字小文字、全角と半角、カタカナとひらがなを同じにする） */
+const normalized = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
 
-/** 絞り込みと続きのカーソルで1ページに（カーソルは読み始めの位置、順は保存した順） */
+const matchesText = (row: Row, q: string | undefined, fields: readonly string[]): boolean => {
+  if (q === undefined) return true;
+  const word = normalized(q);
+  return fields.some((field) => [row[field]].flat().some((value) => typeof value === 'string' && normalized(value).includes(word)));
+};
+
+/** 作成の新しい順（作成の日時 _created_at があればそれ、なければ保存した順の後ろが新しい） */
+const newestFirst = (rows: readonly Row[]): Row[] => {
+  const createdAt = (row: Row) => (typeof row._created_at === 'string' ? row._created_at : '');
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => compare(createdAt(b.row), createdAt(a.row)) || b.index - a.index)
+    .map(({ row }) => row);
+};
+
+/** 絞り込みと続きのカーソルで1ページに（カーソルは読み始めの位置。limit は 1 から PAGE_MAX の整数、既定は PAGE_DEFAULT） */
 function pageOf<R>(rows: readonly R[], { cursor, limit }: AppPageRequest): AppPortResult<AppRecordPage<R>> {
+  if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= PAGE_MAX)) return failure('invalid_input', { target: 'limit' });
   const start = cursor === undefined ? 0 : Number(cursor);
   if (!Number.isInteger(start) || start < 0) return failure('invalid_input', { target: 'cursor' });
-  const end = start + (limit ?? PAGE_LIMIT);
+  const end = start + (limit ?? PAGE_DEFAULT);
   return ok({ records: rows.slice(start, end), next: end < rows.length ? String(end) : null });
 }
 
 /**
  * メモリの records の口（C は tunasand types --app の AppCollections。試験の偽の口）
  * - 型は本物の口と同じ AppRecordsPort<C>。読み取りは C にある名前のレコードを C[K] で、ほかの名前とコレクションの id は AppRecord で返す
- * - 保存の順で並べる（本物の一覧は作成の新しい順なので、順に頼る試験は where と id で決める）
- * - create は id（<名前>-<連番>）、_version（1）、_transition_id（null）を付け、update は送った項目だけを置き換えて _version を進める。conditionOf で書き込みの条件にできる
+ * - 本物の口と同じ既定で動く: 一覧と query と find は作成の新しい順（_created_at があればそれ、なければ保存の後ろが新しい。seed は古い順に書く）、limit は既定50で1から100の整数（外れは invalid_input）、値の一覧は APP_RECORD_QUERY_LIMITS.valuesMax 件まで（超えは invalid_input）、null は空の項目に当たる
+ * - create は id（<名前>-<連番>）、_version（1）、_transition_id（null）を付け（options.createdAt は _created_at に入る）、update は送った項目だけを置き換えて _version を進める。conditionOf で書き込みの条件にできる
  * - 書き込みの条件 when は、レコードの版の一致と、重なりの不在（absent、where、except、overlaps）を判定する。外れは invalid_state の condition_unmet
- * - query は where（一致、値の一覧、範囲）と q（文字列の項目に大文字小文字を問わず当てる）。range は使えない
- * - rollup は組んでいない（code_port_unsupported と同じく例外）。rebuild は呼び出しを rebuilds に残して行の数を返す
+ * - query は where（一致、値の一覧、範囲）と q（options.search の項目に、大文字小文字と全角半角とかなの違いを問わず当てる）。find は options.unique の組の項目で1件（組に合わない key は invalid_input）
+ * - 宣言を知らないと本物に揃えられない操作は、server_test_ で始まる例外にする: q（server_test_search_unset）、find（server_test_unique_unset）、range と rollup（server_test_unsupported）
+ * - rebuild は呼び出しを rebuilds に残して行の数を返す（集計の行は保存しない）
  */
 export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<C> = {}, options: MemoryRecordsOptions = {}): MemoryRecords<C> {
-  const { collectionIds = {}, unbound = [], intake = () => null } = options;
+  const { collectionIds = {}, unbound = [], intake = () => null, search = {}, unique = {} } = options;
   const names = new Map(Object.entries(collectionIds).map(([name, id]) => [id, name]));
   const nameOf = (collection: string) => names.get(collection) ?? collection;
   const store = new Map<string, Row[]>();
@@ -115,30 +149,35 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
     rebuilds,
     collectionId: async (_scope: AppScope, collection) => collectionIds[nameOf(collection)] ?? nameOf(collection),
     bound: async (_scope, collection) => !unbound.includes(nameOf(collection)),
-    list: async <K extends string>(_scope: AppScope, collection: K, page: AppPageRequest = {}) => recordsPage<K>(pageOf(rowsOf(collection), page)),
+    list: async <K extends string>(_scope: AppScope, collection: K, page: AppPageRequest = {}) => recordsPage<K>(pageOf(newestFirst(rowsOf(collection)), page)),
     get: async <K extends string>(_scope: AppScope, collection: K, id: string) => {
       const row = rowOf(collection, id);
       return ok(row ? recordOf<C, K>(row) : null);
     },
     getMany: async <K extends string>(_scope: AppScope, collection: K, ids: readonly string[]) => ok([...new Set(ids)].map((id) => rowOf(collection, id)).filter(isRow).map((row) => recordOf<C, K>(row))),
     query: async <K extends string>(_scope: AppScope, collection: K, { where, q, range, cursor, limit }: AppRecordQuery & AppPageRequest) => {
-      if (range !== undefined) return failure('invalid_input', { target: 'range' });
-      return recordsPage<K>(pageOf(rowsOf(collection).filter((row) => matchesWhere(row, where) && matchesText(row, q)), { cursor, limit }));
+      if (range !== undefined) throw unsupported('records.query.range');
+      if (Object.values(where ?? {}).some((value) => Array.isArray(value) && value.length > APP_RECORD_QUERY_LIMITS.valuesMax)) return failure('invalid_input', { target: 'where' });
+      const fields = q === undefined ? [] : (search[nameOf(collection)] ?? unset('server_test_search_unset', collection));
+      return recordsPage<K>(pageOf(newestFirst(rowsOf(collection)).filter((row) => matchesWhere(row, where) && matchesText(row, q, fields)), { cursor, limit }));
     },
     find: async <K extends string>(_scope: AppScope, collection: K, values: Readonly<Record<string, string | number>>) => {
-      const row = rowsOf(collection).find((one) => Object.entries(values).every(([field, value]) => one[field] === value));
+      const sets = unique[nameOf(collection)] ?? unset('server_test_unique_unset', collection);
+      const keys = Object.keys(values);
+      if (!sets.some((set) => set.length === keys.length && set.every((key) => keys.includes(key)))) return failure('invalid_input', { target: 'values' });
+      const row = newestFirst(rowsOf(collection)).find((one) => keys.every((field) => one[field] === values[field]));
       return ok(row ? recordOf<C, K>(row) : null);
     },
-    create: async (_scope, collection, values, when) => (unmet(when) ? conditionUnmet() : ok({ id: created(collection, values) })),
+    create: async (_scope, collection, values, when, writeOptions) => (unmet(when) ? conditionUnmet() : ok({ id: created(collection, { ...values, ...createdAtOf(writeOptions) }) })),
     createLinked: async (_scope, collection, values, linked) => {
       const id = created(collection, values);
       return ok({ id, linked: linked.map((link) => created(link.collection, { ...link.values, [link.field]: id })) });
     },
-    update: async (_scope, collection, id, values, when) => {
+    update: async (_scope, collection, id, values, when, writeOptions) => {
       const row = rowOf(collection, id);
       if (!row) return failure('not_found');
       if (unmet(when)) return conditionUnmet();
-      Object.assign(row, values, { _version: (typeof row._version === 'number' ? row._version : 0) + 1 });
+      Object.assign(row, values, createdAtOf(writeOptions), { _version: (typeof row._version === 'number' ? row._version : 0) + 1 });
       return ok(undefined);
     },
     delete: async (_scope, collection, id) => {
@@ -154,7 +193,7 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
       return ok(rows.length);
     },
     rollup: () => {
-      throw Object.assign(new Error('code_port_unsupported'), { port: 'records.rollup' });
+      throw unsupported('records.rollup');
     },
   };
 }

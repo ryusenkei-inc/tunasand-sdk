@@ -1,20 +1,20 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { type AppHeldEvent, type AppPortResult, type AppRecord, type AppRecordPage, type AppRecordsPort, type AppScope, type AppServerContext, conditionOf, defineApp, NO_SETTINGS, portValue } from './server.ts';
-import { memoryEvents, memoryFiles, memoryNotify, memoryRecords, memoryState, serverTestContext, testScope } from './server-test.ts';
+import { APP_RECORD_QUERY_LIMITS, type AppHeldEvent, type AppPortResult, type AppRecord, type AppRecordPage, type AppRecordsPort, type AppScope, type AppServerContext, conditionOf, defineApp, NO_SETTINGS, portValue } from './server.ts';
+import { memoryEvents, memoryFiles, memoryNotify, memoryRecords, type MemoryRecordsOptions, memoryState, serverTestContext, testScope } from './server-test.ts';
 
 /* tunasand types --app の AppCollections と同じ形（_id などのシステムの値を持つ interface） */
-interface Staff { _id: string; _version?: number; _transition_id?: string | null; title?: string | null; rank?: number; tags?: string[] }
+interface Staff { _id: string; _created_at?: string; _version?: number; _transition_id?: string | null; title?: string | null; rank?: number; tags?: string[] }
 interface Shift { _id: string; _version?: number; staff: string; start: string; end: string }
 interface Collections { staff: Staff; shift: Shift }
 
 const scope = testScope();
 const app = defineApp<Collections>()({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' } });
-const staff = (rows: readonly Staff[] = []) => memoryRecords<Collections>({ staff: rows });
+const staff = (rows: readonly Staff[] = [], options: MemoryRecordsOptions = {}) => memoryRecords<Collections>({ staff: rows }, options);
 const titles = (page: AppPortResult<AppRecordPage<Staff>>) => portValue(page).records.map((r) => r.title);
 
 describe('メモリの records の口', () => {
   it('生成の型の表から、as なしで本物の口の型の値を作り、C にある名前は C[K]、ほかの名前は AppRecord で返すこと', async () => {
-    const records: AppRecordsPort<Collections> = memoryRecords<Collections>({ staff: [{ _id: 's1', title: 'a' }], shift: [{ _id: 'h1', staff: 's1', start: 'a', end: 'b' }] });
+    const records: AppRecordsPort<Collections> = memoryRecords<Collections>({ staff: [{ _id: 's1', title: 'a' }], shift: [{ _id: 'h1', staff: 's1', start: 'a', end: 'b' }] }, { unique: { staff: [['title']] } });
     const named = portValue(await records.get(scope, 'staff', 's1'));
     const other = portValue(await records.get(scope, 'unknown', 'x'));
     expectTypeOf(named).toEqualTypeOf<Staff | null>();
@@ -71,38 +71,71 @@ describe('メモリの records の口', () => {
     expect(await create('2026-01-01T10:00', '2026-01-01T11:00')).toMatchObject({ ok: true });
   });
 
-  it('一覧は保存の順で limit と cursor で分け、続きがなければ next が null であること', async () => {
+  it('一覧と query は作成の新しい順で、作成の日時があればそれで、ないものは保存の後ろを新しいとすること', async () => {
+    const records = staff([{ _id: 's1', title: 'a' }, { _id: 's2', title: 'b' }, { _id: 's3', title: 'c', _created_at: '2026-01-01' }, { _id: 's4', title: 'd', _created_at: '2026-02-01' }]);
+    expect(titles(await records.list(scope, 'staff'))).toEqual(['d', 'c', 'b', 'a']);
+    const { id } = portValue(await records.create(scope, 'staff', { title: 'e' }));
+    expect(titles(await records.query(scope, 'staff', {}))).toEqual(['d', 'c', 'e', 'b', 'a']);
+    expect(id).toBe('staff-1');
+    await records.create(scope, 'staff', { title: 'f' }, undefined, { createdAt: '2026-03-01' });
+    expect(titles(await records.list(scope, 'staff'))[0]).toBe('f');
+  });
+
+  it('一覧は limit と cursor で分け、limit の既定は50で1から100の整数だけ、続きがなければ next が null であること', async () => {
     const records = staff(['a', 'b', 'c'].map((title, i) => ({ _id: `s${i}`, title })));
     const first = portValue(await records.list(scope, 'staff', { limit: 2 }));
-    expect(first.records.map((r) => r.title)).toEqual(['a', 'b']);
+    expect(first.records.map((r) => r.title)).toEqual(['c', 'b']);
     expect(first.next).toBe('2');
     const last = portValue(await records.list(scope, 'staff', { limit: 2, cursor: first.next! }));
-    expect(last).toEqual({ records: [{ _id: 's2', title: 'c' }], next: null });
+    expect(last).toEqual({ records: [{ _id: 's0', title: 'a' }], next: null });
     expect(await records.list(scope, 'staff', { cursor: 'x' })).toEqual({ ok: false, error: 'invalid_input', params: { target: 'cursor' } });
+    for (const limit of [0, 101, 1.5]) expect(await records.list(scope, 'staff', { limit })).toEqual({ ok: false, error: 'invalid_input', params: { target: 'limit' } });
+    const many = staff(Array.from({ length: 120 }, (_, i) => ({ _id: `s${i}`, title: String(i) })));
+    const page = portValue(await many.list(scope, 'staff'));
+    expect([page.records.length, page.next]).toEqual([50, '50']);
+    expect(portValue(await many.query(scope, 'staff', { limit: 100 })).records).toHaveLength(100);
   });
 
-  it('query は where の一致、値の一覧、範囲と、q の文字列の検索で絞り、range は invalid_input にすること', async () => {
-    const records = staff([
-      { _id: 's1', title: 'Alpha', rank: 1, tags: ['x'] },
-      { _id: 's2', title: 'beta', rank: 2, tags: ['y', 'z'] },
-      { _id: 's3', title: 'Gamma', rank: 3 },
-    ]);
+  it('query は where の一致、値の一覧、範囲、null と、q の検索で絞り、値の一覧の件数の上限を invalid_input にし、range は server_test_unsupported の例外にすること', async () => {
+    const records = staff(
+      [
+        { _id: 's1', title: 'Alpha', rank: 1, tags: ['x'] },
+        { _id: 's2', title: 'beta', rank: 2, tags: ['y', 'z'] },
+        { _id: 's3', title: 'ｶﾞﾝﾏ', rank: 3 },
+      ],
+      { search: { staff: ['title'] } },
+    );
     const query = async (q: Parameters<typeof records.query<'staff'>>[2]) => titles(await records.query(scope, 'staff', q));
     expect(await query({ where: { title: 'beta' } })).toEqual(['beta']);
-    expect(await query({ where: { _id: ['s1', 's3'] } })).toEqual(['Alpha', 'Gamma']);
-    expect(await query({ where: { rank: { gte: 2 } } })).toEqual(['beta', 'Gamma']);
-    expect(await query({ where: { rank: { gte: 1, lt: 3 } } })).toEqual(['Alpha', 'beta']);
+    expect(await query({ where: { _id: ['s1', 's3'] } })).toEqual(['ｶﾞﾝﾏ', 'Alpha']);
+    expect(await query({ where: { rank: { gte: 2 } } })).toEqual(['ｶﾞﾝﾏ', 'beta']);
+    expect(await query({ where: { rank: { gte: 1, lt: 3 } } })).toEqual(['beta', 'Alpha']);
     expect(await query({ where: { tags: 'z' } })).toEqual(['beta']);
+    expect(await query({ where: { tags: null } })).toEqual(['ｶﾞﾝﾏ']);
+    expect(await query({ where: { _id: [] } })).toEqual([]);
     expect(await query({ q: 'ALP' })).toEqual(['Alpha']);
-    expect(await query({ where: { rank: { gte: 2 } }, limit: 1 })).toEqual(['beta']);
-    expect(await records.query(scope, 'staff', { range: { from: 'a' } })).toMatchObject({ ok: false, error: 'invalid_input' });
+    expect(await query({ q: 'がんま' })).toEqual(['ｶﾞﾝﾏ']);
+    expect(await query({ q: 'x' })).toEqual([]);
+    expect(await query({ where: { rank: { gte: 2 } }, limit: 1 })).toEqual(['ｶﾞﾝﾏ']);
+    expect(await records.query(scope, 'staff', { where: { _id: Array.from({ length: APP_RECORD_QUERY_LIMITS.valuesMax + 1 }, (_, i) => String(i)) } })).toEqual({ ok: false, error: 'invalid_input', params: { target: 'where' } });
+    await expect(records.query(scope, 'staff', { range: { from: 'a' } })).rejects.toThrow('server_test_unsupported');
   });
 
-  it('getMany は ids の順でないものと重なりを除き、find は値が全部合う1件か null であること', async () => {
-    const records = staff([{ _id: 's1', title: 'a', rank: 1 }, { _id: 's2', title: 'a', rank: 2 }]);
+  it('q は search を渡したコレクションだけで使え、ないと server_test_search_unset の例外にすること', async () => {
+    await expect(staff([{ _id: 's1', title: 'a' }]).query(scope, 'staff', { q: 'a' })).rejects.toThrow('server_test_search_unset');
+  });
+
+  it('getMany は ids の順でないものと重なりを除き、find は unique の組の値が全部合う新しい方の1件か null で、組に合わない key は invalid_input にすること', async () => {
+    const records = staff([{ _id: 's1', title: 'a', rank: 1 }, { _id: 's2', title: 'a', rank: 2 }], { unique: { staff: [['title', 'rank'], ['rank']] } });
     expect(portValue(await records.getMany(scope, 'staff', ['s2', 'gone', 's1', 's2'])).map((r) => r._id)).toEqual(['s2', 's1']);
     expect(portValue(await records.find(scope, 'staff', { title: 'a', rank: 2 }))?._id).toBe('s2');
-    expect(portValue(await records.find(scope, 'staff', { title: 'z' }))).toBeNull();
+    expect(portValue(await records.find(scope, 'staff', { rank: 1 }))?._id).toBe('s1');
+    expect(portValue(await records.find(scope, 'staff', { title: 'z', rank: 9 }))).toBeNull();
+    expect(await records.find(scope, 'staff', { title: 'a' })).toEqual({ ok: false, error: 'invalid_input', params: { target: 'values' } });
+  });
+
+  it('find は unique を渡したコレクションだけで使え、ないと server_test_unique_unset の例外にすること', async () => {
+    await expect(staff().find(scope, 'staff', { title: 'a' })).rejects.toThrow('server_test_unique_unset');
   });
 
   it('createLinked はレコードと参照するレコードを作り、参照の項目に作ったレコードの id を入れること', async () => {
@@ -125,7 +158,7 @@ describe('メモリの records の口', () => {
     expect(portValue(await records.intake(scope, 'staff', 'gone'))).toBeNull();
     expect(await records.rebuild(scope, 'daily', { from: 'a', to: 'b' }, [{ n: 1 }, { n: 2 }])).toEqual({ ok: true, value: 2 });
     expect(records.rebuilds).toEqual([{ collection: 'daily', range: { from: 'a', to: 'b' }, rows: [{ n: 1 }, { n: 2 }] }]);
-    expect(() => records.rollup(scope, 'daily', { by: ['day'] })).toThrow('code_port_unsupported');
+    expect(() => records.rollup(scope, 'daily', { by: ['day'] })).toThrow('server_test_unsupported');
   });
 });
 

@@ -441,10 +441,11 @@ it('レコードを読んで一覧にすること', async () => {
 ```
 
 - `memoryRecords<C>(seed?, options?)`: `AppRecordsPort<C>`。`seed`はコレクションの名前ごとのレコード（渡した値と別のコピーで持つ）。読み取り（`get`、`getMany`、`list`、`query`、`find`）は`C`にある名前を`C[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す
-  - 並びは保存の順（本物の一覧は作成の新しい順なので、順に頼る試験は`where`と`_id`で決める）。`list`は`limit`と`cursor`で分ける
-  - `query`の`where`は値の一致、値の一覧（どれか）、`gte`、`lt`、`lte`の範囲（複数の値の項目は値を含めば当たる）、`q`は文字列の項目への大文字小文字を問わない検索。`range`は`invalid_input`
+  - 本物の口と同じ既定で動く。`list`、`query`、`find`は作成の新しい順（`_created_at`があればそれ、なければ保存の後ろが新しい。`seed`は古い順に書く）。`limit`は既定50で1から100の整数（外れは`invalid_input`）、`cursor`で続きを読む。`create`と`update`の`options.createdAt`は`_created_at`に入る
+  - `query`の`where`は値の一致、値の一覧（どれか。`APP_RECORD_QUERY_LIMITS.valuesMax`件まで、超えは`invalid_input`）、`gte`、`lt`、`lte`の範囲、`null`（空の項目）で、複数の値の項目は値を含めば当たる。`q`は`options.search`の項目への、大文字小文字と全角半角とかなを問わない検索。`find`は`options.unique`の組の項目（組に合わない`key`は`invalid_input`）
   - `create`は`_id`（`<名前>-<連番>`）、`_version`（1）、`_transition_id`（null）を付ける。`update`は送った項目だけを置き換えて`_version`を進める。ないレコードの更新と削除は`not_found`。`createLinked`は参照の項目に作ったレコードのIDを入れる。読んだレコードは`conditionOf`で書き込みの条件にでき、版の不一致と重なりの不在（`absent`、`where`、`except`、`overlaps`）の外れは`invalid_state`の`condition_unmet`
-  - `options`の`collectionIds`（`collectionId`の値。そのIDでも同じコレクションを引ける）、`unbound`（`bound`が`false`の名前）、`intake`（`intake`の答え。なければ`null`）。`rebuild`は呼び出しを`rebuilds`に残して行の数を返し、`rollup`は組んでいないので`code_port_unsupported`の例外
+  - `options`の`collectionIds`（`collectionId`の値。そのIDでも同じコレクションを引ける）、`unbound`（`bound`が`false`の名前）、`intake`（`intake`の答え。なければ`null`）、`search`（`q`が当たる項目。コレクションの名前ごと）、`unique`（`find`の一意の組の一覧。コレクションの名前ごと）。`rebuild`は呼び出しを`rebuilds`に残して行の数を返す（集計の行は保存しない）
+  - 宣言を知らないと本物に揃えられない操作は`server_test_`で始まる例外にする。`search`のないコレクションの`q`は`server_test_search_unset`、`unique`のないコレクションの`find`は`server_test_unique_unset`（`collection`が名前）、`range`と`rollup`は`server_test_unsupported`（`port`が名前）
 - `memoryState(seed?)`、`memoryNotify(requests?)`、`memoryEvents(holds?)`、`memoryFiles(files?)`: `state`、`notify`、`events`、`files`の口。`state`は値をJSONのコピーで持ち、`hold`はほかの`client`が持つレコードを`held: false`で返す。`notify`は渡した配列に要求を足し、アカウントの宛先を`queued`、`@members`を空で返す。`files`のキーは`<コレクション>/<レコード>/<項目>`
 - `serverTestContext(app, ports?)`: `AppServerContext<typeof app>`。`ports`で渡した口と値が先で、渡さない`records`、`state`、`events`、`notify`、`files`はメモリの口、`site`は`Asia/Tokyo`の既定、`settings`は定義の設定の解釈に空の入力を通した値。ほかの口を渡さずに読むと`server_test_port_unset`の例外（`port`が名前）になる。使う口だけを`ports`に渡す
 - `testScope()`: 口と処理の`scope`に渡す値（メモリの口は読まない）
