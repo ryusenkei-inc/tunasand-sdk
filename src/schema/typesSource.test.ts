@@ -28,11 +28,11 @@ describe('typesSourceOf', () => {
     expect(source).toContain('export type Tag');
   });
 
-  it('日付の型は文字、お金の型は spec の tax の入口から読むこと', () => {
+  it('日付の型は文字、お金の型は SDK の tax の入口から読むこと', () => {
     const source = typesSourceOf({ collections: [{ id: '01900000-0000-7000-8000-000000000075', slug: 'price', label: '価格', fields: [{ key: 'day', label: '日付', type: 'date' }, { key: 'amount', label: '金額', type: 'money' }] }] });
     expect(source).not.toContain('datetime');
     expect(source).toContain('readonly day: string | null;');
-    expect(source).toContain('import type { Money } from "@tunasand/spec/tax";');
+    expect(source).toContain('import type { Money } from "@tunasand/sdk/tax";');
     expect(source).not.toContain('@tunasand/sdk/schema');
   });
 

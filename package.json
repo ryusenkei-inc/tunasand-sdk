@@ -38,6 +38,7 @@
     "./schema": "./src/schema.ts",
     "./rich-text": "./src/rich-text.ts",
     "./decimal": "./src/decimal.ts",
+    "./tax": "./src/tax.ts",
     "./brand": "./src/brand.ts",
     "./brand/palette.css": "./src/brand/palette.css",
     "./catalog": "./src/catalog.ts",
@@ -158,6 +159,10 @@
       "./decimal": {
         "types": "./dist/decimal.d.ts",
         "default": "./dist/decimal.js"
+      },
+      "./tax": {
+        "types": "./dist/tax.d.ts",
+        "default": "./dist/tax.js"
       },
       "./brand": {
         "types": "./dist/brand.d.ts",

@@ -56,6 +56,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/schema` | Content schema types, page paths, image crops, value display, screen settings |
 | `@tunasand/sdk/rich-text` | Body blocks, body profiles and component types, rendering helpers, Markdown conversion |
 | `@tunasand/sdk/decimal` | Decimal values and arithmetic |
+| `@tunasand/sdk/tax` | Money values and tax calculations (`Money`, currencies and countries, `documentTax`, `withholdingTax`, `consumerPriceOf`), the `./tax` entry of `@tunasand/spec` as is |
 | `@tunasand/sdk/reports` | Shapes of report tables and chart values |
 | `@tunasand/sdk/catalog` | The catalog of names and messages shown to people (`CATALOGS`, error and problem labels) |
 | `@tunasand/sdk/workspace` | Workspace screen paths and the record pages of apps |
@@ -67,7 +68,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/seo` | Effective page head values (`pageHeadOf`: title, description, canonical, robots, OG, JSON-LD) |
 | `@tunasand/sdk/analytics` | Page view judgment and recording (`viewOf`, `recordView`) |
 
-Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations (`Money`, `/tax`) are in `@tunasand/spec` (`/tax`), a dependency of this package.
+Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations are `@tunasand/sdk/tax`.
 
 The detailed guide (Japanese) is [docs/guide.ja.md](docs/guide.ja.md).
 

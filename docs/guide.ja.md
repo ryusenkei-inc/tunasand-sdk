@@ -38,6 +38,7 @@
 | `@tunasand/sdk/schema` | コンテンツスキーマの型・ページのパス・画像の切り抜き・値の表示・画面の設定の項目と配置 |
 | `@tunasand/sdk/rich-text` | 本文のブロックと本文の設定とコンポーネントの型、描画の補助 |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
+| `@tunasand/sdk/tax` | 金額の値と税の計算（`Money`、通貨と国、`documentTax`、`withholdingTax`、`consumerPriceOf`）。`@tunasand/spec`の`./tax`をそのまま出す |
 | `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME`、ロゴの形`BRAND_MARK`と`BRAND_WORDMARK` |
 | `@tunasand/sdk/brand/palette.css` | 製品の原色のCSS変数（`--brand-*`） |
 | `@tunasand/sdk/catalog` | Tunasandの人に見せる名前と文言のカタログ`CATALOGS`（操作、操作の履歴、スキルと作業、運営者の経路、設定の領域と管理の権限、イベントとWebhookの購読、画面、通知、申請、外部関数の時点、APIのエラーの文、検査の問題の文）と`catalogText`、エラーと問題の画面の文`errorLabel`、`errorTitle`、`issueLabel`、`problemLabel`、`mergeMessages`、エラーのコードの型`ErrorCode`と再試行できるコード`RETRYABLE_ERRORS`、本文の上限`FILE_SIZE_MAX`と`JSON_BODY_MAX` |
@@ -48,7 +49,7 @@
 | `@tunasand/sdk/seo` | ページのheadの実効の値`pageHeadOf`（題、説明、canonical、robots、OG、種類ごとのJSON-LD、改稿日）。設定とコレクションごとの検索の設定（読む項目の`key`）はSEOのアプリの配信のルート`GET /v0/apps/seo/settings`、コレクションの定義とSEOのアプリの設定からは`seoCollectionOf`。サイトマップの全ページ（noindexを除く絶対URLとlastmod）は`seoSitemapOf`。長さの目安`SEO_LENGTHS`と字数`displayLengthOf` |
 | `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
 
-日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算（`Money`、税）は`@tunasand/spec`（`/tax`）が持つ。SDKの依存。
+日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
 
 アップロードした実体の型は`File`（`@tunasand/sdk/schema`）。ブラウザのコードでブラウザの`File`と両方を使うときは、`import type { File as TunasandFile } from '@tunasand/sdk/schema'`と別名で読む。
 
