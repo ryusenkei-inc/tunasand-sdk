@@ -24,9 +24,6 @@ export const ENTITLEMENT_SAVED = 'entitlement.saved';
 /** メールアドレスの確認のトークンの形と有効の期間 */
 export const EMAIL_CONFIRMATION = { pattern: /^[0-9a-f]{32}$/, ttlMs: 7 * 24 * 60 * 60 * 1000 } as const satisfies Readonly<{ pattern: RegExp; ttlMs: number }>;
 
-/** エンドユーザーとして見る操作の置き場 */
-export const END_USER_VIEW_AS_PANEL = 'sites:view-as';
-
 /** プロジェクトのアクティビティの登録（名前空間、設定のキー、登録の ID） */
 export const PROJECT_ACTIVITIES = { namespace: 'project', settingsKey: 'activities', registered: '16d22184-1e4e-530e-b443-60cadafa4680' } as const;
 

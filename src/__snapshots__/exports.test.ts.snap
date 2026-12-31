@@ -2,17 +2,6 @@
 
 exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一致する 1`] = `
 {
-  "./analytics": [
-    "Classify",
-    "RecordViewOptions",
-    "VIEW_INPUT_LIMITS",
-    "ViewEvent",
-    "ViewInput",
-    "ViewOptions",
-    "isBotRequest",
-    "recordView",
-    "viewOf",
-  ],
   "./api": [
     "ACTION_LEVELS",
     "ACTIVITY_EVENTS",
@@ -811,7 +800,6 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "END_USERS_KEY_TARGET",
     "END_USER_CREATED",
     "END_USER_EMAIL_CONFIRMATION_REQUESTED",
-    "END_USER_VIEW_AS_PANEL",
     "ENTITLEMENT_SAVED",
     "EVENT_EFFECT_LIMITS",
     "EVENT_UNDO",
@@ -3805,7 +3793,6 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "BodyFile",
     "CALENDAR_CARD_MAX",
     "CALENDAR_PORT",
-    "CREATE_TASK_DIALOG",
     "CalendarField",
     "CalendarItem",
     "Collection",
@@ -3870,6 +3857,7 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "SitePrerenderRule",
     "StoredSettingsContext",
     "TEXT_TO_SPEECH_PORT",
+    "VIEW_INPUT_LIMITS",
     "WorkspaceRecordPage",
     "allRecordPages",
     "appCollectionCan",
@@ -3889,6 +3877,7 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "excerptOf",
     "getAppPermissions",
     "idempotencyKeyOf",
+    "isBotRequest",
     "isPrerenderPath",
     "linksOf",
     "newUuidV7",

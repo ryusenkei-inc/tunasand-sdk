@@ -47,28 +47,12 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/templates` | プロジェクトのテンプレート（パッケージ）の文書の読み。足りないアプリの引き当て`templateAppOf`（発行者の今の短い名前で引く）、当てる計画に使う`resolvedSuites`と`resolvedTemplateCollection`、確認の画面のパス`packageConfirmPath`。文書は`GET /v0/templates`が返す |
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形 |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
-| `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
 
 日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
 
 配信のファイルの型は`DeliveredFile`、表示の素材は`Media`（`@tunasand/sdk/site/delivery`）。
 
 署名と検証、トレースの仕組みはtoolkit（`@ryusenkei/web`、`@ryusenkei/core`）を直接importする。SDKはヘッダーの名前だけを持つ。
-
-## 閲覧の記録
-
-```ts
-import { recordView } from '@tunasand/sdk/analytics';
-
-// 応答を返した後に記録する（ホスティングのサイトは delivery を省く）
-ctx.waitUntil(recordView(request, response, { classify, timeZone: 'Asia/Tokyo', delivery }));
-```
-
-- 記録はcontent-viewsのアプリの公開の操作（`POST /v0/apps/content-views/views:record`）で行う。content-viewsのアプリをインストールしたプロジェクトだけが記録できる
-- 自前のWorkerの`delivery`は、すべてのコレクションの`read`を持つAPIの鍵の接続（`Delivery`のバインディングか公開のURL）。プロジェクトは鍵から決まる
-- 分類（`classify`）の種類とIDはコレクションとレコードのスラッグでよい。Tunasandの集計がコレクションとレコードのidに寄せる（今のスラッグだけ。前のスラッグは寄せない）
-- ボットのUser-Agent、GET以外、200以外、HTML以外の応答は記録しない。同じ閲覧者の同じページは1日1回だけ数える
-- プライバシー: 自前のWorkerの`recordView`は、閲覧者のIP（既定は要求の`cf-connecting-ip`、`viewerIp`で指定、`null`で送らない）を`tunasand-viewer-ip`のヘッダーでTunasandに送る。Tunasandは日ごとに替わる鍵のHMACに替えて重複除外と回数の上限にだけ使い、IPを保存せず、ログに出さない。サイトのプライバシーポリシーには、閲覧の計測のためにIPを処理の委託先へ送ることを記載する。ホスティングのサイトは、Tunasandが本番のリクエストの接続元を使う
 
 ## サイトのトークン（0.13.0から）
 

@@ -64,7 +64,6 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/brand/palette.css` | The brand colors as CSS variables (`--brand-*`) |
 | `@tunasand/sdk/login` | `loginProjectTokens`: obtains project API access tokens from the `tunasand login` credentials (Node) |
 | `@tunasand/sdk/skill` | The `SkillContent` shape and validation |
-| `@tunasand/sdk/analytics` | Page view judgment and recording (`viewOf`, `recordView`) |
 
 Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations are `@tunasand/sdk/tax`.
 

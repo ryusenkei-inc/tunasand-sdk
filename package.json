@@ -44,8 +44,7 @@
     "./workspace": "./src/workspace.ts",
     "./templates": "./src/templates.ts",
     "./reports": "./src/reports.ts",
-    "./login": "./src/login.ts",
-    "./analytics": "./src/analytics.ts"
+    "./login": "./src/login.ts"
   },
   "bin": {
     "tunasand": "./dist/cli/main.js"
@@ -182,10 +181,6 @@
       "./login": {
         "types": "./dist/login.d.ts",
         "default": "./dist/login.js"
-      },
-      "./analytics": {
-        "types": "./dist/analytics.d.ts",
-        "default": "./dist/analytics.js"
       }
     }
   },

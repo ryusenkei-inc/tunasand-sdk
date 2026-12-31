@@ -8,6 +8,7 @@ import { API_BASE } from '../../internal/apiBase.ts';
 import type { ListPage } from '../../api/pages.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import { ViewCalendarSchema } from '../../gen/workspace/schemas.gen.ts';
+import { isBotUserAgent } from '@ryusenkei/web/analytics';
 
 /** 口の ID（マニフェストの requires と provides に書く名前） */
 export const DISPLAY_NAMES_PORT = 'tunasand:display-names@1';
@@ -141,6 +142,12 @@ export const PAGE_METRICS_SETTING = 'page_metrics';
 
 /** ページの計測の点数の値の倍率（CLS は1000倍の整数で送る） */
 export const PAGE_METRIC_SCORE_SCALE = 1000;
+
+/** 閲覧の記録の入力の上限（kind と id の長さ、path の長さ） */
+export const VIEW_INPUT_LIMITS = { textLength: 256, pathLength: 2048 } as const;
+
+/** 要求の User-Agent がボットか */
+export const isBotRequest = (request: Request): boolean => isBotUserAgent(request.headers.get('user-agent'));
 
 /** 公開の後の描き直しの提供者の設定のキー */
 export const SITE_PRERENDER_SETTING = 'prerender';
