@@ -525,7 +525,7 @@ URLは`https://<プロジェクトのID>.tunasandusercontent.com/<ファイル�
 
 - 配信APIの`url`があればそれを使う。実体のID（UUID）だけを持っているときは`mediaUrlOf`で作る（自分で組み立てない）。`project`にUUIDの形を渡すと`null`を返す
 - 寸法は配信APIのレスポンスの`width`と`height`から読む。`parseMediaPath`はファイルのIDだけを返す
-- 変換はクエリ（`w`、`h`、`fit`、`rect`、`q`、`fm`、`auto`）。`w`と`h`は段階（160〜3840）に切り上げる。返す画像の大きさは指定と異なることがある。`fm`がなければ、ブラウザーの`Accept`でAVIF、WebP、元の形式の順に返す（`auto`の有無によらない）。変換の量が多いと429を返すことがある。知らないクエリは無視する
+- 変換はクエリ（`w`、`h`、`fit`、`rect`、`q`、`fm`、`auto`）。型`ImageParams`は配信の操作`get_delivered_file`の文書の`parameters`で、値はクエリの文字（`rect`は`rectParam`で作る）。`w`と`h`は段階（160〜3840）に切り上げる。返す画像の大きさは指定と異なることがある。`fm`がなければ、ブラウザーの`Accept`でAVIF、WebP、元の形式の順に返す（`auto`の有無によらない）。変換の量が多いと429を返すことがある。知らないクエリは無視する
 - `?download`で、ダウンロードとして返す
 - 画像は、埋め込まれたメタ情報のうち、向き、色のプロファイル、著作権、作成者だけを残して返す（位置、撮影日時、カメラ、C2PAは返さない）。動画と文書はそのまま返す
 
@@ -535,7 +535,7 @@ import { mediaUrlOf, signMediaUrl, withImageParams } from '@tunasand/sdk/site/de
 const src = mediaUrlOf('https://{project}.tunasandusercontent.com', { project: PROJECT_ID, id: file.id });
 
 // 変換を足してから署名する
-const sized = withImageParams(image.url, { w: 480 });
+const sized = withImageParams(image.url, { w: '480' });
 const thumb = image.visibility === 'private' ? await signMediaUrl(sized, env.MEDIA_SIGNING_KEY, { expiresInSec: 1800 }) : sized;
 ```
 

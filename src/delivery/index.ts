@@ -5,7 +5,8 @@ export { createDeliveryClient, DeliveryError, graphqlPath, recordsPath, subPath,
 export { hostedDelivery } from './hosted.ts';
 export { type GraphqlDocument, type GraphqlResponse, type GraphqlResultOf, type GraphqlVariablesOf } from './graphql.ts';
 export { mediaOf, type MediaOf } from './media.ts';
-export { parseMediaPath, withImageParams, type ImageParams } from '../schema/mediaUrl.ts';
+export { parseMediaPath } from '../schema/mediaUrl.ts';
+export { type CropRect, rectParam, withImageParams, type ImageParams } from './imageUrl.ts';
 export { SIGNATURE_MAX_TTL_SEC } from '../schema/fileSignature.ts';
 export { signMediaUrl } from '../schema/fileSignature.ts';
 export type { DeliveredFile } from '../schema/index.ts';

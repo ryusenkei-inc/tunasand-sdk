@@ -1,8 +1,9 @@
 import { isUuid, parseInfraId } from '../internal/wire.ts';
 
 import { cropRect, croppedHotspot } from '../schema/image.ts';
-import { mediaUrlIn, withImageParams } from '../schema/mediaUrl.ts';
-import type { CropRect, DeliveredFile, Media } from '../schema/index.ts';
+import { mediaUrlIn } from '../schema/mediaUrl.ts';
+import type { DeliveredFile, Media } from '../schema/index.ts';
+import { type CropRect, rectParam, withImageParams } from './imageUrl.ts';
 
 /* 配信 API の実体から表示の素材
    URL: 実体の url（配信 URL、変換はクエリ）、url のないサーバーは実体の URL の前半と ID から作成 */
@@ -24,7 +25,7 @@ export function mediaUrlOf(origin: string, { project, id }: MediaUrlInput): stri
 export type ImageUrl = (src: string, rect?: CropRect) => string;
 
 /** 配信 URL の画像の切り抜き（クエリ rect、範囲なしは元の URL） */
-export const deliveredImageUrl: ImageUrl = (src, rect) => (rect ? withImageParams(src, { rect }) : src);
+export const deliveredImageUrl: ImageUrl = (src, rect) => (rect ? withImageParams(src, { rect: rectParam(rect) }) : src);
 
 /** 実体から表示の素材（見つからない実体はなし） */
 export type MediaOf = (file: unknown) => Media | undefined;

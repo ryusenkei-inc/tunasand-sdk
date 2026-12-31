@@ -78,6 +78,8 @@ export default defineConfig([
     parser: { filters: { orphans: false }, patch: { input: (spec: object) => [publicOperations, optionalIdempotencyKey].forEach((patch) => patch(spec as Spec)) } },
     plugins: [{ name: '@hey-api/client-fetch' as const, baseUrl: false, throwOnError: true }, { name: '@hey-api/sdk' as const, auth: false, responseStyle: 'data' as const }],
   })),
+  // ファイルの配信の URL の問い合わせの型（配信のホストの操作 get_delivered_file。画像の変換の parameters）
+  { input: documentOf('workspace'), output: { path: 'src/gen/delivery', importFileExtension: '.ts' }, parser: { filters: { operations: { include: ['GET /{file}'] }, orphans: false } }, plugins: [{ name: '@hey-api/typescript' as const }] },
   // コアとアプリのコードが受け渡す値の型（部品だけの文書）
   { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }] },
 ]);
