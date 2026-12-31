@@ -2,12 +2,12 @@ import { createRequire } from 'node:module';
 import { defineConfig, type Plugins } from '@hey-api/openapi-ts';
 
 /* 公開の SDK の型とクライアント（src/gen/<文書>、追跡しない。インストールと型検査とビルドで作り直す）
-   - 元は本体が書き出す文書（@tunasand/openapi）。SDK は本体のコードを読まず、文書から生成する
+   - 元は本体が書き出す文書（@tunasand/spec）。SDK は本体のコードを読まず、文書から生成する
    - 呼び先は接続の設定の基点（文書の servers を使わない）
    - 冪等の鍵はクライアントが付ける（生成の引数では任意） */
 
-/** 文書のファイル（開発の依存 @tunasand/openapi の openapi/<名前>.json） */
-const documentOf = (name: string): string => createRequire(import.meta.url).resolve(`@tunasand/openapi/openapi/${name}.json`);
+/** 文書のファイル（依存 @tunasand/spec の openapi/<名前>.json） */
+const documentOf = (name: string): string => createRequire(import.meta.url).resolve(`@tunasand/spec/openapi/${name}.json`);
 
 /** 経路を持つ文書（型、関数、fetch のクライアント） */
 const HTTP_DOCUMENTS = ['workspace', 'console'] as const;

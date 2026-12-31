@@ -20,10 +20,10 @@ The `tunasand` command is installed with the package (`npx tunasand --help`).
 
 | | |
 | --- | --- |
-| API contract | `@tunasand/openapi` `0.6.0` |
+| API contract | `@tunasand/spec` `0.6.3` |
 | Routes | `/v0` |
 
-The generated client in `@tunasand/sdk/api` is built from the `@tunasand/openapi` documents of that contract version. A new contract version is adopted in a new SDK version.
+The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version. A new contract version is adopted in a new SDK version.
 
 ## Entry points
 
@@ -67,7 +67,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/seo` | Effective page head values (`pageHeadOf`: title, description, canonical, robots, OG, JSON-LD) |
 | `@tunasand/sdk/analytics` | Page view judgment and recording (`viewOf`, `recordView`) |
 
-Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations (`Money`, `/tax`) are in `@tunasand/foundation` (`/money`, `/tax`), a dependency of this package. Types of the SDK refer to `Money`, so a project that reads money values adds it to its own dependencies.
+Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations (`Money`, `/tax`) are in `@tunasand/spec` (`/tax`), a dependency of this package.
 
 The detailed guide (Japanese) is [docs/guide.ja.md](docs/guide.ja.md).
 
@@ -77,7 +77,7 @@ Tools are declared in `mise.toml`; the package manager is pinned by `packageMana
 
 ```sh
 mise install
-pnpm install        # also generates src/gen from @tunasand/openapi (not tracked)
+pnpm install        # also generates src/gen from @tunasand/spec (not tracked)
 pnpm typecheck
 pnpm test
 pnpm build          # tsdown, then scripts/check-dist.ts

@@ -48,7 +48,7 @@
 | `@tunasand/sdk/seo` | ページのheadの実効の値`pageHeadOf`（題、説明、canonical、robots、OG、種類ごとのJSON-LD、改稿日）。設定とコレクションごとの検索の設定（読む項目の`key`）はSEOのアプリの配信のルート`GET /v0/apps/seo/settings`、コレクションの定義とSEOのアプリの設定からは`seoCollectionOf`。サイトマップの全ページ（noindexを除く絶対URLとlastmod）は`seoSitemapOf`。長さの目安`SEO_LENGTHS`と字数`displayLengthOf` |
 | `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
 
-日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算（`Money`、税）は`@tunasand/foundation`（`/money`、`/tax`）が持つ。SDKの依存で、SDKの型が`Money`を参照するので、金額を読むプロジェクトは自分の依存に足す。
+日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算（`Money`、税）は`@tunasand/spec`（`/tax`）が持つ。SDKの依存。
 
 アップロードした実体の型は`File`（`@tunasand/sdk/schema`）。ブラウザのコードでブラウザの`File`と両方を使うときは、`import type { File as TunasandFile } from '@tunasand/sdk/schema'`と別名で読む。
 
@@ -318,7 +318,7 @@ npx tunasand logout
 ```
 
 - 資格はOSの資格の保存に置く。WindowsはDPAPIで暗号化したファイル、macOSはキーチェーン、LinuxはSecret Service（`secret-tool`）とし、ない環境だけホームのファイル（権限600）に置く。値は標準出力に出さない
-- マニフェスト（`tunasand-app.json`）の先頭に`"$schema": "./node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json"`を書くと、エディターが項目の補完と検査をする。スキーマは契約のマニフェストの型から生成する。`app register`と`publish`は、読んだマニフェストから`$schema`を外してから使う
+- マニフェスト（`tunasand-app.json`）の先頭に`"$schema": "./node_modules/@tunasand/spec/schemas/tunasand-app.schema.json"`を書くと、エディターが項目の補完と検査をする。スキーマは契約のマニフェストの型から生成する。`app register`と`publish`は、読んだマニフェストから`$schema`を外してから使う
 - 取り消しは`tunasand logout`か、ワークスペースのつないだAIの一覧（Tunasand CLI）で行う。取り消すと、すべてのプロジェクトで次の要求から拒否される
 - `api-key`、`secret`、`site`、`graphql`、`import`、`api`は、環境変数の資格（`TUNASAND_ACCOUNT_TOKEN`、アプリのアカウント）がなければ`tunasand login`の資格を使う。CIなど人のいない環境は環境変数の資格を使う
 - `app secret`の`set`と`delete`は、`tunasand login`の本人の確認から10分の間だけ通る。過ぎたら`reauth_required`を出すので、`tunasand login`をし直す。`list`は名前、モード、状態、クライアントのID、末尾の4字、更新の日時を出し、`--env-file`を渡すと末尾が同じ`.env`のキーを`local:`に並べる。登録の反映は最大1分かかる

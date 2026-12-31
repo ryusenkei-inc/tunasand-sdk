@@ -5,7 +5,7 @@ import type { Step } from '@ryusenkei/core/jobs';
 import type { z } from 'zod';
 import type { ParamValue } from '../../internal/messages.ts';
 import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
-import type { Country, Currency } from '@tunasand/foundation/money';
+import type { Country, Currency } from '@tunasand/spec/tax';
 import type { Collection, CollectionSchema } from '../../schema.ts';
 import type {
   AppChannel,

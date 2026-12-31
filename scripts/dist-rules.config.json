@@ -2,5 +2,5 @@
   "ownDomains": ["tunasand.jp", "tunasand.app", "tunasand.site", "tunasandbox.app", "tunasandusercontent.com"],
   "publicEntryUrls": ["https://console.tunasand.jp", "https://tunasand.jp"],
   "workspaceScope": "@tunasand/",
-  "published": ["sdk", "astro", "openapi", "foundation"]
+  "published": ["sdk", "astro", "spec"]
 }

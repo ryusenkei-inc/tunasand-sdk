@@ -7,7 +7,7 @@ import { PLAIN_DATE_PATTERN, plainDateOf, utcTextOf } from '../internal/temporal
 import { fileValueOf } from './file.ts';
 import { isEmailText, isUrlText, phoneE164Of } from './contact.ts';
 import { DECIMAL_PATTERN, decimalOf, scaledOf } from './decimal.ts';
-import { CURRENCY_CODES, isMoney } from '@tunasand/foundation/money';
+import { CURRENCY_CODES, isMoney } from '@tunasand/spec/tax';
 
 /* 項目の定義から入力の検査を作成: API の zod と MCP のツールの JSON Schema
    値の形の検査: すべてのコレクションの項目で fieldZod だけ

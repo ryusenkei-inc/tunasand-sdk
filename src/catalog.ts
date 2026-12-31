@@ -9,7 +9,7 @@
    - noticeKinds: 通知の種類。approvalKinds、approvalStates、revokeTargets: 申請と一括の取り消し。functionHooks: 外部関数の時点
    - errors: API のエラーの文（対象の表示名 targets、コードの文 codes、状態の理由の文 states、対象ごとの文 own と no_link、見出し titles）。problems: 検査の問題の文（キーは問題のコード）。audiences: 項目の公開の範囲
    エラーと問題の画面の文: errorLabel、errorTitle、issueLabel、problemLabel（本体と同じ文） */
-import ja from '@tunasand/openapi/catalog/ja.json' with { type: 'json' };
+import ja from '@tunasand/spec/catalog/ja.json' with { type: 'json' };
 
 export { type ErrorCode, errorLabel, errorTitle, issueLabel, mergeMessages, problemLabel, RETRYABLE_ERRORS, type TargetMessages } from './catalog/errors.ts';
 

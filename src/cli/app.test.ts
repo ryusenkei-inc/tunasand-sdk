@@ -98,7 +98,7 @@ describe('tunasand check', () => {
   });
 
   it('--manifestのファイルだけを検査すること', async () => {
-    put({ 'site/tunasand-app.json': JSON.stringify({ $schema: './node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト' } }) });
+    put({ 'site/tunasand-app.json': JSON.stringify({ $schema: './node_modules/@tunasand/spec/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト' } }) });
     expect(await check('--manifest', join(dir, 'site', 'tunasand-app.json'))).toBe(0);
   });
 
@@ -112,9 +112,9 @@ describe('マニフェストの検査', () => {
   const document = { manifest_version: 1, runtime: 'hosted', capabilities: { document_request: ['submit'] }, hosting: { database: ['SESSIONS'] }, ja: { label: 'サイト', description: '公式サイト' } };
   const pathsOf = (value: unknown) => manifestProblems(value).map((p) => p.path);
 
-  it('`@tunasand/openapi`のスキーマに通る文書は問題がないこと', () => {
+  it('`@tunasand/spec`のスキーマに通る文書は問題がないこと', () => {
     expect(pathsOf(document)).toEqual([]);
-    expect(pathsOf({ $schema: './node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json', ...document })).toEqual([]);
+    expect(pathsOf({ $schema: './node_modules/@tunasand/spec/schemas/tunasand-app.schema.json', ...document })).toEqual([]);
   });
 
   it.each([

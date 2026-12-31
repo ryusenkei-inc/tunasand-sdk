@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { build as esbuild } from 'esbuild';
-import schema from '@tunasand/openapi/schemas/tunasand-app.schema.json' with { type: 'json' };
+import schema from '@tunasand/spec/schemas/tunasand-app.schema.json' with { type: 'json' };
 import { type AppManifest, manifestDocumentOf } from '../app/manifest.ts';
 import { BUILD_FILE } from '../app/build.ts';
 import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
@@ -18,7 +18,7 @@ import { manifestWithoutSchema } from './artifact/manifest.ts';
      dist/build/: コードの束（server/index.js）と tunasand-build.json
      dist/artifact/: サイトの成果物（tunasand site build と同じ buildSite）
      dist/ui/: 画面のコード（src/screens.tsx の束 index.js。マニフェストに画面のコードで描く画面があるアプリだけ。束に zod を入れない）
-   - check: dist/ を読み、tunasand-app.json をマニフェストの JSON Schema（@tunasand/openapi、SDK の束に含める）に当て、画面の束の読み込みを検査する
+   - check: dist/ を読み、tunasand-app.json をマニフェストの JSON Schema（@tunasand/spec、SDK の束に含める）に当て、画面の束の読み込みを検査する
      --manifest <tunasand-app.json> はそのマニフェストだけを検査する（サイト）
    - 公開は tunasand publish（dist/ を読む、login.ts） */
 

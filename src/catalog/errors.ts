@@ -4,7 +4,7 @@ import { FILE_SIZE_MAX, JSON_BODY_MAX } from '../api/values.ts';
 import type { Locale } from 'use-intl/core';
 import { formatMessage, type ParamValue, problemMessage, problemText } from '../internal/messages.ts';
 import type { Immutable } from '../internal/immutable.ts';
-import ja from '@tunasand/openapi/catalog/ja.json' with { type: 'json' };
+import ja from '@tunasand/spec/catalog/ja.json' with { type: 'json' };
 import type { TunasandCatalog } from '../catalog.ts';
 
 /* API のエラーと検査の問題の画面の文（本体の errorLabel、errorTitle、issueLabel と同じ文。照合は本体の試験）

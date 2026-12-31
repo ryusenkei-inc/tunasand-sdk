@@ -1,6 +1,6 @@
 import type { Body } from '../rich-text/types.ts';
 import type { Collection, DeliveredFile, FieldDef } from '../schema/index.ts';
-import type { Money } from '@tunasand/foundation/money';
+import type { Money } from '@tunasand/spec/tax';
 
 /* 配信 API の値の型: 項目の種類ごとの値と、コレクションの宣言から導く1件の値
    値の形: サーバーが保存の時にスキーマで検査済み、値のない項目は null

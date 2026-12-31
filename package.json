@@ -206,7 +206,7 @@
     "@remote-dom/core": "^1.12.1",
     "@ryusenkei/core": "^0.9.0",
     "@ryusenkei/web": "^0.17.0",
-    "@tunasand/foundation": "^0.1.0",
+    "@tunasand/spec": "^0.6.3",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "mdast-util-directive": "^3.2.0",
@@ -222,7 +222,6 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
-    "@tunasand/openapi": "^0.6.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

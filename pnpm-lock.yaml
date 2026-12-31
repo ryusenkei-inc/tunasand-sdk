@@ -22,9 +22,9 @@ importers:
       '@ryusenkei/web':
         specifier: ^0.17.0
         version: 0.17.0
-      '@tunasand/foundation':
-        specifier: ^0.1.0
-        version: 0.1.0(@types/react@19.3.4)(react@19.3.1)
+      '@tunasand/spec':
+        specifier: ^0.6.3
+        version: 0.6.3
       ajv:
         specifier: ^8.20.0
         version: 8.21.0
@@ -65,9 +65,6 @@ importers:
       '@hey-api/openapi-ts':
         specifier: ^0.99.0
         version: 0.99.0(typescript@6.0.3)
-      '@tunasand/openapi':
-        specifier: ^0.6.0
-        version: 0.6.0
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -449,11 +446,8 @@ packages:
   '@schummar/icu-type-parser@1.21.5':
     resolution: {integrity: sha512-bXHSaW5jRTmke9Vd0h5P7BtWZG9Znqb8gSDxZnxaGSJnGwPLDPfS+3g0BKzeWqzgZPsIVZkM7m2tbo18cm5HBw==}
 
-  '@tunasand/foundation@0.1.0':
-    resolution: {integrity: sha512-gihMxaj6TZqm+4h3to3oQVHsj87EKcz4OykDSFwo6GYokxWJn9+NDEcZYt4xXDBNU8+xjaqZ+n6vN9pCklA/eg==}
-
-  '@tunasand/openapi@0.6.0':
-    resolution: {integrity: sha512-ykVF4Y2pHXw4gk7vXCi3GJ/AHT4SQcRhFJXOw4DnuFqCP/9kvoQEbK0ALFZNXHv5fZ5k5sIfXk60IsTaowsAZA==}
+  '@tunasand/spec@0.6.3':
+    resolution: {integrity: sha512-cjzYKmkcwWYem2sQnp4UN9lmIXRuJL1Le+ZPc4m9P2kCm9CRw8cTw7b/Os4+qlUyySCT88SJ9rs5Tw84a87yqg==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1586,16 +1580,7 @@ snapshots:
 
   '@schummar/icu-type-parser@1.21.5': {}
 
-  '@tunasand/foundation@0.1.0(@types/react@19.3.4)(react@19.3.1)':
-    dependencies:
-      '@formatjs/icu-messageformat-parser': 3.5.23
-      temporal-polyfill: 1.0.9
-      use-intl: 4.16.2(@types/react@19.3.4)(react@19.3.1)
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-
-  '@tunasand/openapi@0.6.0': {}
+  '@tunasand/spec@0.6.3': {}
 
   '@types/chai@5.2.3':
     dependencies:

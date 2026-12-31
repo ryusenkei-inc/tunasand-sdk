@@ -1,4 +1,4 @@
-import { isMoney, type Money } from '@tunasand/foundation/money';
+import { isMoney, type Money } from '@tunasand/spec/tax';
 import { instantOf, plainDateOf } from '../internal/temporal.ts';
 import { isRecord } from './guards.ts';
 import type { Collection, FieldDef } from './collection.ts';

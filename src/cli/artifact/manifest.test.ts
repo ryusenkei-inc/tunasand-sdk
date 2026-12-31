@@ -3,7 +3,7 @@ import { manifestWithoutSchema } from './manifest.ts';
 
 describe('マニフェストのファイルの $schema', () => {
   it('最上位の$schemaだけを外し、ほかの項目と順を変えないこと', () => {
-    expect(manifestWithoutSchema({ $schema: './node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト', $schema: 'x' } })).toEqual({ manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト', $schema: 'x' } });
+    expect(manifestWithoutSchema({ $schema: './node_modules/@tunasand/spec/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト', $schema: 'x' } })).toEqual({ manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト', $schema: 'x' } });
   });
 
   it('オブジェクトでない値はそのまま返すこと', () => {

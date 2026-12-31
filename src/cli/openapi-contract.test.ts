@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import appDocument from '@tunasand/openapi/openapi/app.json' with { type: 'json' };
-import consoleDocument from '@tunasand/openapi/openapi/console.json' with { type: 'json' };
-import workspaceDocument from '@tunasand/openapi/openapi/workspace.json' with { type: 'json' };
+import appDocument from '@tunasand/spec/openapi/app.json' with { type: 'json' };
+import consoleDocument from '@tunasand/spec/openapi/console.json' with { type: 'json' };
+import workspaceDocument from '@tunasand/spec/openapi/workspace.json' with { type: 'json' };
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildArtifact } from '../app/artifact.ts';
@@ -19,7 +19,7 @@ import { IMPORT_EXIT_CODES, runImportCli } from './import.ts';
 import { LOGIN_EXIT_CODES, runLoginCli } from './login.ts';
 import { runSiteCli, SITE_EXIT_CODES } from './site.ts';
 
-/* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/openapi）にあり、要求の本文と応答の形が文書に合うこと
+/* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/spec）にあり、要求の本文と応答の形が文書に合うこと
    - CLI を本物のまま動かし、送り先だけを試験の応答に替える。送り先の前に文書の検査を挟み、要求と応答を文書に照らす
    - 応答の見本は文書の形で書く。文書が替われば、見本と CLI のどちらが合わなくなったかが試験の失敗で分かる
    - 文書が書かない所（OAuth の窓口の本文、プロジェクトのトークンの交換の応答）は、操作があることだけを確かめる */

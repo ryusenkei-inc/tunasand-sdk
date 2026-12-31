@@ -117,7 +117,7 @@ export function typesSourceOf(collectionSchema: Pick<CollectionSchema, 'collecti
     `// Generated from the workspace schema (GET ${API_BASE}/collections). Do not edit; regenerate with tunasand types.`,
     importLine(delivery, `${SDK}/site/delivery`),
     ...(uses('rich_text') ? [importLine(['Body'], `${SDK}/rich-text`)] : []),
-    ...(uses('money') ? [importLine(['Money'], '@tunasand/foundation/money')] : []),
+    ...(uses('money') ? [importLine(['Money'], '@tunasand/spec/tax')] : []),
     '',
     ...collections.flatMap((t) => [typeOf(t), '']),
     `export type ContentTypes = {\n${collections.map((t) => `  ${JSON.stringify(t.slug)}: ${pascal(t.slug)};`).join('\n')}\n};`,

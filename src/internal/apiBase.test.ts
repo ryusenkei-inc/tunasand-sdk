@@ -1,5 +1,5 @@
-import consoleDocument from '@tunasand/openapi/openapi/console.json' with { type: 'json' };
-import workspaceDocument from '@tunasand/openapi/openapi/workspace.json' with { type: 'json' };
+import consoleDocument from '@tunasand/spec/openapi/console.json' with { type: 'json' };
+import workspaceDocument from '@tunasand/spec/openapi/workspace.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { API_BASE } from './apiBase.ts';
 
