@@ -29,7 +29,7 @@
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
 | `@tunasand/sdk/app/artifact` | ビルドの出力を検査して公開する成果物にする`buildArtifact`と、索引のダイジェスト`siteDigestOf`（Node。枠組みのアダプターとその試験が使う） |
 | `@tunasand/sdk/app/screen-test` | `tunasand build`の`dist/`の画面を、画面のホストと同じ文書とCSPでブラウザーに開いて確かめる`screenProblems`（Node。ブラウザーは`playwright-core`をアプリの試験が起こす） |
-| `@tunasand/sdk/app/server-test` | サーバーの処理の試験の部品。本物の口と同じ型のメモリの口（`memoryRecords<AppCollections>`、`memoryState`、`memoryNotify`、`memoryEvents`、`memoryFiles`）と、`create`の引数を組む`serverTestContext`、口に渡す`testScope` |
+| `@tunasand/sdk/app/server-test` | サーバーの処理の試験の部品。本物の口と同じ型のメモリの口（`memoryRecords<AppCollections>`、`memoryState`、`memoryNotify`、`memoryEvents`、`memoryFiles`）と、`create`の引数を組む`serverTestContext`、経路の処理を宣言の名前で呼ぶ`serverTestRoutes`と`serverTestDeliveryRoutes`、口に渡す`testScope` |
 | `@tunasand/sdk/app/eslint` | アプリのESLintの設定`tunasandApp`（公開のSDKの入口だけを読む、画面の束にzodを入れない、APIの経路を文字で書かない） |
 | `@tunasand/sdk/app/tsconfig.json` | アプリのTypeScriptの設定（`extends`で読む） |
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
@@ -425,11 +425,11 @@ export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof a
 
 ```ts
 import { portValue } from '@tunasand/sdk/app/server';
-import { memoryRecords, serverTestContext, testScope } from '@tunasand/sdk/app/server-test';
+import { memoryRecords, serverTestContext, serverTestRoutes, testScope } from '@tunasand/sdk/app/server-test';
 import { expect, it } from 'vitest';
 import type { AppCollections } from '../collections.ts';
 import { app } from '../index.ts';
-import { listNotes } from './notes.ts'; // (ctx: AppServerContext<typeof app>, scope, ids, limit) => Promise<…>
+import { listNotes, noteRoutes } from './notes.ts'; // listNotes: (ctx: AppServerContext<typeof app>, scope, ids, limit) => Promise<…>
 
 it('レコードを読んで一覧にすること', async () => {
   const records = memoryRecords<AppCollections>({ note: [{ _id: 'n1', title: 'a' }] }); // AppRecordsPort<AppCollections>
@@ -437,6 +437,15 @@ it('レコードを読んで一覧にすること', async () => {
   const notes = await listNotes(ctx, testScope(), ['n1'], 20);
   expect(notes).toEqual([{ id: 'n1', title: 'a' }]);
   expect(portValue(await records.get(testScope(), 'note', 'n1'))?.title).toBe('a'); // AppCollections の note
+});
+
+it('口のメソッドの一部を渡し、経路を宣言の名前で呼ぶこと', async () => {
+  const ctx = serverTestContext(app, { mail: { domains: { list: async () => ({ ok: true, value: [] }) } } }); // ctx.mail.send を読むと server_test_port_unset
+  const call = serverTestRoutes(app.routes, noteRoutes(ctx)); // noteRoutes: (ctx) => AppServerParts<typeof app>['routes']
+  const renamed = await call('rename', { params: { note: 'n1' }, body: { title: 'b' } }); // params と body は宣言の型
+  expect(renamed).toMatchObject({ ok: true, status: 200 });
+  if (renamed.ok) expect(renamed.body.title).toBe('b'); // 宣言の response の body の zod で検査した値
+  expect((await call('rename', { params: { note: 'n1' }, body: { title: '' } })).status).toBe(400); // 処理の前の検査
 });
 ```
 
@@ -448,6 +457,10 @@ it('レコードを読んで一覧にすること', async () => {
   - 宣言を知らないと本物に揃えられない操作は`server_test_`で始まる例外にする。`search`のないコレクションの`q`は`server_test_search_unset`、`unique`のないコレクションの`find`は`server_test_unique_unset`（`collection`が名前）、`range`と`rollup`は`server_test_unsupported`（`port`が名前）
 - `memoryState(seed?)`、`memoryNotify(requests?)`、`memoryEvents(holds?)`、`memoryFiles(files?)`: `state`、`notify`、`events`、`files`の口。`state`は値をJSONのコピーで持ち、`hold`はほかの`client`が持つレコードを`held: false`で返す。`notify`は渡した配列に要求を足し、アカウントの宛先を`queued`、`@members`を空で返す。`files`のキーは`<コレクション>/<レコード>/<項目>`
 - `serverTestContext(app, ports?)`: `AppServerContext<typeof app>`。`ports`で渡した口と値が先で、渡さない`records`、`state`、`events`、`notify`、`files`はメモリの口、`site`は`Asia/Tokyo`の既定、`settings`は定義の設定の解釈に空の入力を通した値。口はメソッドの一部を渡せる（入れ子の`mail.domains`ほかも一部。型は`ServerTestPorts<typeof app>`）。渡さないメソッドを読むと`server_test_port_unset`の例外（`port`が口、`method`が口の中の道。例: `domains.list`）、ほかの口を渡さずに読むと同じ例外（`port`が名前）になる。使う口とメソッドだけを`ports`に渡す
+- `serverTestRoutes(app.routes, handlers, context?)`、`serverTestDeliveryRoutes(app.deliveryRoutes, handlers, context?)`: 経路の処理（サーバーの`routes`と`deliveryRoutes`の一部）を、宣言の名前と型の付いた入力（`params`、`query`、`body`は宣言のzodの入力の型、`headers`）で呼ぶ関数を返す
+  - 本物の経路と同じく、`query`はURLに、`body`はJSONの本文にして処理の前に宣言のzodで検査し、誤りは処理を呼ばずに`invalid_input`の400を返す
+  - 応答は`{ ok, status, headers, body }`。`ok`が`true`の`body`は宣言の`response`の`body`のzodで検査した値（宣言がなければ`unknown`、合わなければ`server_test_response_invalid`の例外）、`ok`が`false`の`body`はJSONの本文。JSONでない本文は文字列、空の本文は`undefined`
+  - `context`は処理の文脈の一部。渡さない`scope`（と公開のAPIの経路の`appScope`）は`testScope()`、`caller`と`endUser`は`null`、`workspace`、`egress`、`visible`は呼ぶと`server_test_port_unset`の例外。`handlers`にない名前は`server_test_route_unset`の例外（`route`が名前）
 - `testScope()`: 口と処理の`scope`に渡す値（メモリの口は読まない）
 
 ## 一括のインポートの命令（0.23.0から）
