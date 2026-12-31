@@ -19,7 +19,6 @@ import { IMPORT_EXIT_CODES, runImportCli } from './import.ts';
 import { LOGIN_EXIT_CODES, runLoginCli } from './login.ts';
 import { runSiteCli, SITE_EXIT_CODES } from './site.ts';
 import { runTypesCli, TYPES_EXIT_CODES } from './types.ts';
-import { writeAppTypes } from './appTypes.ts';
 
 /* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/spec）にあり、要求の本文と応答の形が文書に合うこと
    - CLI を本物のまま動かし、送り先だけを試験の応答に替える。送り先の前に文書の検査を挟み、要求と応答を文書に照らす
@@ -269,16 +268,18 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
-  it('build のアプリのコレクションの型が、コンソールの check_organization_app_manifests の本文と応答の形に合い、values_schema から型を書くこと', async () => {
+  it('types --app が、コンソールの check_organization_app_manifests の本文と応答の形に合い、values_schema から型を書くこと', async () => {
     const { dir, env } = signedIn();
-    const manifest = written(dir, 'tunasand-app.json', { ...MANIFEST, collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] });
+    mkdirSync(join(dir, 'dist'));
+    written(dir, 'dist/tunasand-app.json', { ...MANIFEST, collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] });
+    written(dir, 'dist/app.json', { name: 'mypage' });
     const values = { type: 'object', properties: { size: { type: ['number', 'null'], 'x-problem': 'invalid_number' } }, additionalProperties: false };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
       [`POST /v0/organizations/${ORG}/app-manifests:check`]: () => reply({ collections: { items: { values_schema: values, delivered_values_schema: null } } }),
     }));
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(terminal, 'out').mockImplementation(() => undefined);
     const file = join(dir, 'collections.ts');
-    expect(await writeAppTypes(file, 'mypage', manifest, { org: ORG }, env, fetcher)).toBeNull();
+    expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG, '--out', file], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
     expect(readFileSync(file, 'utf8')).toContain('export interface Items {');
     expect(readFileSync(file, 'utf8')).toContain('export const COLLECTION_NAMES = ["items"] as const;');
     expect(calls).toEqual(['check_organization_app_manifests']);

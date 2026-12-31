@@ -329,8 +329,10 @@ npx tunasand logout
 アプリのテンプレート（1つのアプリの1つのリポ）を複製して作る。命令はどれも1つのアプリ（`--dir`、既定は今のディレクトリ）を対象とし、複数のアプリは`pnpm -r`で流す。
 
 ```sh
-# src/hosted.ts（既定のエクスポートがコード、app がマニフェスト）と src/screens.tsx を束ね、dist/ を作り直す。コレクションのあるアプリは型を src/collections.ts に書く
-npx tunasand build [--dir <アプリ>] [--env-dir <dir>] [--org <組織>] [--types <ファイル>]
+# src/hosted.ts（既定のエクスポートがコード、app がマニフェスト）と src/screens.tsx を束ね、dist/ を作り直す
+npx tunasand build [--dir <アプリ>] [--env-dir <dir>]
+# コレクションのあるアプリ: dist/ のマニフェストのコレクションの型を src/collections.ts に書く（--check はずれの検査）
+npx tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]
 # dist/ のマニフェストを JSON Schema に当て、画面の束の読み込みを確かめる（--manifest はそのファイルだけ）
 npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
 # dist/ を1つのバージョンで公開する。アプリは --app（ID か短い名前）か dist/app.json の名前で引き、なければ登録してから公開する
@@ -340,7 +342,8 @@ pnpm -r --no-bail exec tunasand publish --json
 ```
 
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
-- コレクションの型: マニフェストにコレクションがあれば、`build`はコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）でマニフェストを検査し、コレクションの`name`ごとの`values_schema`（保存の値のJSON Schema）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--types`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。ビルドはネットワークを読む。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
+- `build`と`check`はネットワークとTunasandの資格を使わない
+- コレクションの型: `tunasand types --app`は、`build`の`dist/`のマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`values_schema`（保存の値のJSON Schema）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`

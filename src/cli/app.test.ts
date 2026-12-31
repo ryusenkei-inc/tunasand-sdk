@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { manifestProblems, runAppCli } from './app.ts';
 import { readArtifact } from './artifact/artifact.ts';
+import { runTypesCli, TYPES_EXIT_CODES } from './types.ts';
 
 /* 見本のアプリ（SDK のパッケージの中の一時のディレクトリ。束は SDK の入口を自分のパッケージの名前で読む）で tunasand build と tunasand check を流す */
 
@@ -62,8 +63,15 @@ describe('tunasand build', () => {
     expect(existsSync(dist('ui'))).toBe(false);
   });
 
-  it('マニフェストにコレクションがあれば、組織のマニフェストの検査の応答からsrc/collections.tsに型を書き、組織がなければ作らないこと', { timeout: 60_000 }, async () => {
+  it('コレクションのあるアプリも資格とネットワークなしで作り、型はtunasand types --appがマニフェストの検査の応答から書くこと', { timeout: 60_000 }, async () => {
     const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
+    const offline = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+    put({ 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [], collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }) });
+    expect(await build()).toBe(0);
+    expect(await check()).toBe(0);
+    expect(offline).not.toHaveBeenCalled();
+    expect(existsSync(join(dir, 'src/collections.ts'))).toBe(false);
+
     const config = join(dir, '.config');
     mkdirSync(config);
     writeFileSync(join(config, 'credentials.json'), JSON.stringify({ console: 'https://console.example', refreshToken: 'r', access: { token: 'tns_cat_x', expiresAt: Math.floor(Date.now() / 1000) + 3600 } }));
@@ -73,13 +81,13 @@ describe('tunasand build', () => {
       requests.push(new Request(input, init));
       return Response.json({ collections: { items: { values_schema: { type: 'object', properties: { size: { type: 'number' } }, additionalProperties: false }, delivered_values_schema: null } } });
     }) as typeof fetch;
-    put({ 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [], collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }) });
-    expect(await runAppCli('build', ['--dir', dir], env, fetcher)).toBe(1);
+    expect(await runTypesCli(['--app', '--dir', dir], env, fetcher)).toBe(TYPES_EXIT_CODES.failed);
     expect(lines.join('\n')).toContain('org_required');
-    expect(await runAppCli('build', ['--dir', dir, '--org', ORG], env, fetcher)).toBe(0);
+    expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
     expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([`POST /v0/organizations/${ORG}/app-manifests:check`]);
     expect(await requests[0]!.json()).toMatchObject({ name: 'sample', manifest: { collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] } });
     expect(readFileSync(join(dir, 'src/collections.ts'), 'utf8')).toContain('export interface Items {\nsize?: number\n}');
+    expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG, '--check'], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
   });
 
   it.each([

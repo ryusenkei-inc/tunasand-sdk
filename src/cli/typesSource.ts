@@ -5,7 +5,7 @@ import { API_BASE } from '../internal/apiBase.ts';
 
 /* 値の型の定義の生成（リポに置き、サーバーとのずれを検査で止める）。生成は json-schema-to-typescript、出力は安定した文字列（同じスキーマから同じ文）
    - typesSourceOf: get_schema の resolved_collections の delivered_values_schema（配信の値。配信しないコレクションは null）から、tunasand types
-   - appTypesSourceOf: check_organization_app_manifests の collections の values_schema（保存の値）から、tunasand build */
+   - appTypesSourceOf: check_organization_app_manifests の collections の values_schema（保存の値）から、tunasand types --app */
 
 /** 定義の名前が同じで中身の違う部品 */
 export class ConflictingDefinitionError extends Error {
@@ -66,5 +66,5 @@ export function typesSourceOf(schema: Pick<Schema, 'schema' | 'resolved_collecti
 /** マニフェストの検査の応答からアプリのコレクションの保存の値の型の定義（AppCollections と COLLECTION_NAMES のキーはマニフェストのコレクションの name） */
 export function appTypesSourceOf(checked: AppManifestChecked): Promise<string> {
   const collections = Object.entries(checked.collections).map(([name, c]) => [name, c.values_schema as JSONSchema] as const);
-  return valuesTypesSourceOf(collections, { root: 'AppCollections', keys: 'COLLECTION_NAMES', banner: '// Generated from the values schema of the app manifest collections (check_organization_app_manifests). Do not edit; regenerate with tunasand build.' });
+  return valuesTypesSourceOf(collections, { root: 'AppCollections', keys: 'COLLECTION_NAMES', banner: '// Generated from the values schema of the app manifest collections (check_organization_app_manifests). Do not edit; regenerate with tunasand types --app.' });
 }
