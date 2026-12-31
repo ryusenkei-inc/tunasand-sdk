@@ -3,7 +3,7 @@
    - 橋渡しの読みの key は ['tunasand.api', ...パスの区切り, { method, query, body }]。key が 'tunasand.' で始まる読みは SDK のもの
    - 読みは key の変化と画面の終わりで signal を取り消し、古い応答を捨てる */
 import { keepPreviousData, QueryClient, type QueryKey, useIsMutating, useMutation, useQueries, useQuery, useQueryClient, type UseMutationOptions, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
-import { useId } from 'react';
+import { useCallback, useId } from 'react';
 import { DataApiError } from '../../internal/apiClient.ts';
 import type { Bridge } from '../bridge/port.ts';
 import type { BridgeApiMethod, BridgeCanArea, BridgeDisplayNameKind } from '../bridge/protocol.ts';
@@ -40,8 +40,17 @@ export type ReadOptions = Readonly<{ enabled?: boolean; keepPrevious?: boolean; 
 /** 問い合わせの値（配列は同じ名前を並べる。undefined は送らない） */
 export type ApiQuery = Readonly<Record<string, string | number | boolean | readonly (string | number | boolean)[] | undefined>>;
 
-/** 橋渡しの API の読み（path は /api/ の下で ? を含めない。POST は :query、:count、検索などの読み取り） */
-export type ApiReadOptions = ReadOptions & Readonly<{ method?: 'GET' | 'POST'; path: string; query?: ApiQuery; body?: unknown }>;
+/** 橋渡しの API の読みの問い合わせ（path は /api/ の下で ? を含めない。POST は :query、:count、検索などの読み取り） */
+export type ApiRequest = Readonly<{ method?: 'GET' | 'POST'; path: string; query?: ApiQuery; body?: unknown }>;
+
+/** 橋渡しの API の読み */
+export type ApiReadOptions = ReadOptions & ApiRequest;
+
+/** 押した時の読み（cached が true なら同じ key の読めた値があるとき読まずにその値を返す。なければ常に読む） */
+export type ApiFetchOptions = ApiRequest & Readonly<{ cached?: boolean }>;
+
+/** 押した時の読み（読んだ値は同じ key の useApiRead に反映され、失敗は DataApiError で拒む。画面の終わりで取り消す） */
+export type ApiFetch = <T = unknown>(read: ApiFetchOptions) => Promise<T>;
 
 /** 書き込みの指定（path は入力から作ってよい。本文は body、なければ入力（DELETE は本文を送らない）。invalidates は成功の後に読み直すパスの前方一致で、なければセッションのすべての読み） */
 export type ApiWriteOptions<I> = Readonly<{ method: Exclude<BridgeApiMethod, 'GET'>; path: string | ((input: I) => string); body?: (input: I) => unknown; invalidates?: readonly string[] }>;
@@ -59,7 +68,7 @@ function pathKeyOf(path: string): string[] {
 }
 
 /** 橋渡しの読みの key */
-export const apiReadKey = ({ method = 'GET', path, query, body }: ApiReadOptions): QueryKey => ['tunasand.api', ...pathKeyOf(path), { method, query, body }];
+export const apiReadKey = ({ method = 'GET', path, query, body }: ApiRequest): QueryKey => ['tunasand.api', ...pathKeyOf(path), { method, query, body }];
 
 function searchOf(query: ApiQuery): string {
   const params = new URLSearchParams();
@@ -82,8 +91,14 @@ const queryOf = <T>(queryKey: QueryKey, load: (signal: AbortSignal) => Promise<T
   ...(refetchInterval !== undefined && { refetchInterval }),
 });
 
+const apiLoadOf = <T>(bridge: Bridge, read: ApiRequest) => (signal?: AbortSignal): Promise<T> => apiBodyOf<T>(bridge, read.method ?? 'GET', `${read.path}${searchOf(read.query ?? {})}`, read.body, signal);
+
 /** 橋渡しの API の読みの指定 */
-export const apiQueryOf = <T>(bridge: Bridge, read: ApiReadOptions): UseQueryOptions<T, Error, T, QueryKey> => queryOf<T>(apiReadKey(read), (signal) => apiBodyOf<T>(bridge, read.method ?? 'GET', `${read.path}${searchOf(read.query ?? {})}`, read.body, signal), read);
+export const apiQueryOf = <T>(bridge: Bridge, read: ApiReadOptions): UseQueryOptions<T, Error, T, QueryKey> => queryOf<T>(apiReadKey(read), apiLoadOf<T>(bridge, read), read);
+
+/** 橋渡しの API の押した時の読み（同じ key の読みと保持を共にする。signal を渡さないので、同じ key の読みが外れても取り消さず、画面の終わりの clear で拒む） */
+export const apiFetchOf = (bridge: Bridge, client: QueryClient): ApiFetch => (read) =>
+  client.fetchQuery({ queryKey: apiReadKey(read), queryFn: () => apiLoadOf(bridge, read)(), staleTime: read.cached ? Infinity : 0 });
 
 const readOf = <T>(result: UseQueryResult<T, Error>, client: QueryClient, queryKey: QueryKey): Read<T> => ({
   data: result.data,
@@ -104,6 +119,13 @@ export function useRead<T>(key: readonly unknown[], load: (signal: AbortSignal) 
 export function useApiRead<T = unknown>(read: ApiReadOptions): Read<T> {
   const query = apiQueryOf<T>(useBridge(), read);
   return readOf(useQuery(query), useQueryClient(), query.queryKey);
+}
+
+/** 橋渡しの API の押した時の読み（イベントの中で1回読み、結果を待つ） */
+export function useApiFetch(): ApiFetch {
+  const bridge = useBridge();
+  const client = useQueryClient();
+  return useCallback(apiFetchOf(bridge, client), [bridge, client]);
 }
 
 /** 橋渡しの API の読みを並べる（レコードごとの GET など。結果は reads と同じ順） */

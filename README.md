@@ -45,7 +45,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/manifest` | Reading the app manifest document `tunasand-app.json` (Node, build) |
 | `@tunasand/sdk/app/code` | Invocation kinds and operation types for hosted code, `defineCode`, `codeErrorOf` |
 | `@tunasand/sdk/app/end-user-screen` | Loader and page mounting for end-user screens of apps placed on a site, and the screen-side connection |
-| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads and writes (`useApiRead`, `useApiReads`, `useApiWrite`, `useRead`, `useDisplayNames`, `useCan`, `readsStatusOf`), list pages and cursor paging (`ListPage`, `listPagingOf`, the same as `api`) and the public components (React, browser) |
+| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads and writes (`useApiRead`, `useApiReads`, `useApiFetch`, `useApiWrite`, `useRead`, `useDisplayNames`, `useCan`, `readsStatusOf`), list pages and cursor paging (`ListPage`, `listPagingOf`, the same as `api`) and the public components (React, browser) |
 | `@tunasand/sdk/app/bridge` | Bridge between an embedded screen and the workspace: request, result and event types, limits, message guards |
 | `@tunasand/sdk/app/integrations` | Payload types and signature verification for external functions and webhooks |
 | `@tunasand/sdk/app/build` | The shape of `tunasand-build.json`, the build output location, and `sitePathOf`, the canonical site page path (segments decoded) |
@@ -76,6 +76,7 @@ Hosted app screens read and write through the bridge with the hooks of `@tunasan
 
 - A read returns `Read<T>`: `data` (the last value read, kept after a failure), `error` (`DataApiError` for a non-2xx response), `status` (`loading`, `ready`, `error`; pass it to the component's `status`), `fetching`, `refetch` and `set` (optimistic update).
 - The SDK builds the key of a bridge read from the path segments, the method, `query` and `body`. A changed key cancels the old request and drops its late response.
+- `useApiFetch()` returns a function that reads once on a press and awaits the result: `const fetch = useApiFetch(); const value = await fetch<T>({ method?, path, query?, body?, cached? })`. It takes the same request as `useApiRead` and shares its cache by key, so a `useApiRead` of the same key shows the value read. It always reads unless `cached: true`, which returns a value already held for the key. A non-2xx response rejects with `DataApiError`; ending the screen session rejects a pending read. Use `useApiRead` for what the screen shows while it is open, and `useApiFetch` for a read whose result an event handler needs before its next step.
 - `useApiWrite` re-reads every read of the session after a success, or only the reads under `invalidates` paths, and stays `pending` until they are read again. `pending` is true while any `run` of the write is running (runs started side by side count together); `error` is the last failure. Without `body`, the input is the request body, except for `DELETE`, which sends none.
 - `readsStatusOf(reads)` combines the `status` of several reads: `error` if any failed, else `loading` if any is loading, else `ready`.
 
@@ -86,6 +87,7 @@ Hosted app screens read and write through the bridge with the hooks of `@tunasan
 | A `forbidden` failure state | `read.error instanceof DataApiError && read.error.code === 'forbidden'` |
 | Display names and allowed areas | `useDisplayNames(ids, { kind })`, `useCan(areas)` |
 | A read that depends on another read | `enabled` from the other read |
+| A read in an event handler whose result decides the next step (a check, then a write) | `const fetch = useApiFetch()`, `await fetch<T>({ path })` |
 | One read per record (`Promise.all`) | `useApiReads(ids.map((id) => ({ path })))` |
 | A read outside the bridge API | `useRead([resource, ...args], (signal) => load(signal))` |
 | Polling with `setTimeout` or `setInterval` | `refetchInterval` (milliseconds) |

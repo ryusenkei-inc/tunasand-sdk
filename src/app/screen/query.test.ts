@@ -6,7 +6,7 @@ import { DataApiError } from '../../internal/apiClient.ts';
 import { BRIDGE_NAMESPACE, BRIDGE_VERSION, type BridgeContext } from '../bridge/protocol.ts';
 import { type Bridge, type BridgeWindow, connectBridgePort } from '../bridge/port.ts';
 import { screenElement } from './bridge.ts';
-import { apiQueryOf, apiReadKey, apiWriteOf, readsStatusOf, screenQueryClient, useApiRead, useApiWrite, useCan, useDisplayNames, type ScreenStatus, type Write } from './query.ts';
+import { type ApiFetch, apiFetchOf, apiQueryOf, apiReadKey, apiWriteOf, readsStatusOf, screenQueryClient, useApiFetch, useApiRead, useApiWrite, useCan, useDisplayNames, type ScreenStatus, type Write } from './query.ts';
 
 const context: BridgeContext = { version: 2, project: 'p', embed: { id: 'e', label: 'e' }, slot: 'page', collection: null, record: null, path: '', account: { id: 'a' }, locale: 'ja', region: { currency: 'jpy', timeZone: 'Asia/Tokyo' }, theme: { scheme: 'light', tokens: {} }, dialog: null, records: [] };
 
@@ -99,6 +99,111 @@ describe('橋渡しの API の読み', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).toBe(1);
     client.clear();
+  });
+});
+
+describe('橋渡しの API の押した時の読み', () => {
+  it('読んだ値が同じkeyの読みに反映され、値を返すこと', async () => {
+    const { bridge, received, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const observer = new QueryObserver(client, apiQueryOf(bridge, { path: '/apps/messaging/status' }));
+    const unsubscribe = observer.subscribe(() => undefined);
+    await settled();
+    reply('/apps/messaging/status', 'old');
+    await settled();
+    expect(observer.getCurrentResult().data).toBe('old');
+    const fetched = apiFetchOf(bridge, client)<string>({ path: '/apps/messaging/status' });
+    await settled();
+    reply('/apps/messaging/status', 'new');
+    await expect(fetched).resolves.toBe('new');
+    expect(observer.getCurrentResult().data).toBe('new');
+    expect(received.filter((m) => m.kind === 'request')).toHaveLength(2);
+    unsubscribe();
+    client.clear();
+    close();
+  });
+
+  it('問い合わせと本文を頼み、cachedでなければ保持した値があっても読み、cachedなら読まずに保持した値を返すこと', async () => {
+    const { bridge, received, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const fetch = apiFetchOf(bridge, client);
+    const read = { method: 'POST', path: '/end-users:query', query: { limit: 2 }, body: { segment_id: 's' } } as const;
+    const first = fetch<string>(read);
+    await settled();
+    expect(received.at(-1)?.payload).toEqual({ method: 'POST', path: '/end-users:query?limit=2', body: { segment_id: 's' } });
+    reply('/end-users:query?limit=2', 'first');
+    expect(await first).toBe('first');
+    await expect(fetch<string>({ ...read, cached: true })).resolves.toBe('first');
+    expect(received.filter((m) => m.kind === 'request')).toHaveLength(1);
+    const second = fetch<string>(read);
+    await settled();
+    reply('/end-users:query?limit=2', 'second');
+    expect(await second).toBe('second');
+    expect(received.filter((m) => m.kind === 'request')).toHaveLength(2);
+    client.clear();
+    close();
+  });
+
+  it('2xx以外の応答をstatusとcodeを持つDataApiErrorで拒むこと', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const fetched = apiFetchOf(bridge, client)({ path: '/secret' });
+    await settled();
+    reply('/secret', { code: 'forbidden', message: 'no' }, 403);
+    await expect(fetched).rejects.toBeInstanceOf(DataApiError);
+    await expect(fetched).rejects.toMatchObject({ status: 403, code: 'forbidden' });
+    expect(client.getQueryData(apiReadKey({ path: '/secret' }))).toBeUndefined();
+    client.clear();
+    close();
+  });
+
+  it('画面のセッションの終わりで読みを取り消し、後の応答を捨てること', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const fetched = apiFetchOf(bridge, client)({ path: '/slow' });
+    const rejected = expect(fetched).rejects.toThrow();
+    await settled();
+    client.clear();
+    await rejected;
+    reply('/slow', 'late');
+    await settled();
+    expect(client.getQueryData(apiReadKey({ path: '/slow' }))).toBeUndefined();
+    close();
+  });
+
+  it('同じkeyの読みが外れても、押した時の読みは値を返すこと', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const unsubscribe = new QueryObserver(client, apiQueryOf(bridge, { path: '/apps/messaging/status' })).subscribe(() => undefined);
+    await settled();
+    reply('/apps/messaging/status', 'old');
+    await settled();
+    const fetched = apiFetchOf(bridge, client)<string>({ path: '/apps/messaging/status' });
+    await settled();
+    unsubscribe();
+    await settled();
+    reply('/apps/messaging/status', 'published');
+    await expect(fetched).resolves.toBe('published');
+    client.clear();
+    close();
+  });
+
+  it('useApiFetchが画面のQueryClientとbridgeで読む関数を返すこと', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    let fetch: ApiFetch | undefined;
+    const Button = () => {
+      fetch = useApiFetch();
+      return createElement('p', null, 'button');
+    };
+    renderToStaticMarkup(screenElement(bridge, Button, client));
+    const fetched = fetch!<string>({ path: '/apps/messaging/status' });
+    await settled();
+    reply('/apps/messaging/status', 'published');
+    await expect(fetched).resolves.toBe('published');
+    expect(client.getQueryData(apiReadKey({ path: '/apps/messaging/status' }))).toBe('published');
+    client.clear();
+    close();
   });
 });
 

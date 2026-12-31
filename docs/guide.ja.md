@@ -25,7 +25,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/site/forms` | フォームの受付の定義の取得と送信`createFormsClient`、Tunasandに中継する受け取りの処理`formSubmissionHandler`、ボット対策のトークンの読み取り`botTokenOf`、web/formの届け先`formDestination`、ウィジェットのスクリプトとCSPの送り元`BOT_CHALLENGE_WIDGETS` |
 | `@tunasand/sdk/site/end-users` | サイトのサーバーのエンドユーザーのAPIの呼び出し（`createEndUsersClient`、`createSelfClient`）と、権利からエンドユーザーだけの項目を見せてよいかの判定（`endUserAccess`、`visibleItem`） |
 | `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（ブラウザ） |
-| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`、`readsStatusOf`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
+| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiFetch`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`、`readsStatusOf`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
@@ -886,6 +886,11 @@ function Bookings({ view }: Readonly<{ view: string }>) {
   - POSTの読み取り（`:query`、`:count`、検索）は`method: 'POST'`で読む。読みはほかの読みを読み直さない
   - `enabled: false`の間は読まず`loading`のまま、`keepPrevious`はkeyを変えた後も読めるまで前の値を出す、`refetchInterval`はミリ秒の周期で読み直す
 - `useApiReads([...])`は`useApiRead`の指定の並びを読み、同じ順の`Read`の並びを返す
+- `useApiFetch()`は押した時の読みで、1回読んで結果を待つ関数を返す。`const fetch = useApiFetch();`の後に`await fetch<T>({ method?, path, query?, body?, cached? })`で呼ぶ
+  - 問い合わせは`useApiRead`と同じで、keyも同じ。読んだ値は同じkeyの`useApiRead`に反映される（保持を共にする）
+  - 常に読む。`cached: true`なら同じkeyの読めた値があるとき、読まずにその値を返す
+  - 2xx以外の応答は`DataApiError`で拒む。画面のセッションの終わりで読み中の依頼は拒み、後の応答は捨てる。同じkeyの`useApiRead`が外れても取り消さない
+  - 開いている間に画面が出す値は`useApiRead`、イベントの中で結果を受けて次へ進む読み（確認してから書き込む、書き込みの前に最新を読む）は`useApiFetch`
 - `useRead(key, load, options?)`は橋渡しのAPIの外の読み。keyは`[資源の名前, ...引数]`（`'tunasand.'`で始まるkeyはSDKの読み）で、`load(signal)`は`signal`を依頼に渡す
 - `useApiWrite({ method, path, body?, invalidates? })`は書き込みで、`{ run, pending, error }`を返す
   - `path`は入力から作る関数でもよい。本文は`body(input)`、`body`がなければ入力（`DELETE`は本文を送らない）
@@ -908,6 +913,7 @@ function Bookings({ view }: Readonly<{ view: string }>) {
 | 失敗の`forbidden`の印を持つ`useLoad` | `read.error instanceof DataApiError && read.error.code === 'forbidden'` |
 | 表示名と権限の読み（`bridge.displayNames`、`bridge.can`） | `useDisplayNames(ids, { kind })`、`useCan(areas)` |
 | 前の読みに依る読み（一覧にない回答の`get`） | `useApiRead({ path, enabled: 前の読みから決まる条件 })` |
+| 押した操作の中で結果を待つ読み（確認のGET、GETしてからPATCH） | `const fetch = useApiFetch();`、`await fetch<T>({ path })` |
 | レコードごとの読みの並び（`Promise.all`） | `useApiReads(ids.map((id) => ({ path: … })))` |
 | 橋渡しのAPIの外の読み（関数） | `useRead([資源の名前, ...引数], (signal) => load(signal))` |
 | 周期の読み直し（`setTimeout`、`setInterval`の`reload`） | `refetchInterval`（ミリ秒。止めるときは`undefined`） |
