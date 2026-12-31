@@ -1,6 +1,6 @@
 {
   "name": "@tunasand/sdk",
-  "version": "0.57.1",
+  "version": "0.58.0",
   "description": "tunasand の導入先のサイトとアプリ向けの SDK（配信 API の取得・本文の型・プレビューの受け口・手元の開発の配信 API・アプリのビルドと検査と公開の CLI）",
   "license": "MIT",
   "author": "RYUSENKEI",
@@ -29,6 +29,7 @@
     "./app/build": "./src/app/build.ts",
     "./app/artifact": "./src/app/artifact.ts",
     "./app/screen-test": "./src/app/screen-test.ts",
+    "./app/server-test": "./src/app/server-test.ts",
     "./app/eslint": "./src/app/eslint.ts",
     "./app/tsconfig.json": "./app/tsconfig.json",
     "./site/dev": "./src/site/dev.ts",
@@ -123,6 +124,10 @@
       "./app/screen-test": {
         "types": "./dist/app/screen-test.d.ts",
         "default": "./dist/app/screen-test.js"
+      },
+      "./app/server-test": {
+        "types": "./dist/app/server-test.d.ts",
+        "default": "./dist/app/server-test.js"
       },
       "./app/eslint": {
         "types": "./dist/app/eslint.d.ts",

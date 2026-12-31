@@ -29,6 +29,7 @@
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
 | `@tunasand/sdk/app/artifact` | ビルドの出力を検査して公開する成果物にする`buildArtifact`と、索引のダイジェスト`siteDigestOf`（Node。枠組みのアダプターとその試験が使う） |
 | `@tunasand/sdk/app/screen-test` | `tunasand build`の`dist/`の画面を、画面のホストと同じ文書とCSPでブラウザーに開いて確かめる`screenProblems`（Node。ブラウザーは`playwright-core`をアプリの試験が起こす） |
+| `@tunasand/sdk/app/server-test` | サーバーの処理の試験の部品。本物の口と同じ型のメモリの口（`memoryRecords<AppCollections>`、`memoryState`、`memoryNotify`、`memoryEvents`、`memoryFiles`）と、`create`の引数を組む`serverTestContext`、口に渡す`testScope` |
 | `@tunasand/sdk/app/eslint` | アプリのESLintの設定`tunasandApp`（公開のSDKの入口だけを読む、画面の束にzodを入れない、APIの経路を文字で書かない） |
 | `@tunasand/sdk/app/tsconfig.json` | アプリのTypeScriptの設定（`extends`で読む） |
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
@@ -417,6 +418,36 @@ export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof a
 - 別のモジュールの部品の型: `AppPartOf<typeof app, '<部品>', '<名前>'>`（例: `AppPartOf<typeof app, 'routes', 'apply'>`、`AppPartOf<typeof app, 'saveChecks', 'note'>`）、`create`の引数は`AppServerContext<typeof app>`、部品の全体は`AppServerParts<typeof app>`、別に宣言するサーバーは`AppServer<typeof app>`
 - 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`saveChecks`、`rules`、`publishChecks`、`recordListValues`、`indicators`、`sitePages`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
 - 保存の値の型: `saveChecks`のキーは`AppCollections`の名前で、`values`は`AppSavedValues`（レコードの型から`_`で始まるシステムの値を除いた項目の`Partial`）。答えの`values`は検査が変えた項目だけを返す。`record.saved`の`data.declared`と`declaredSaveOf`の結果は`collection`と`changed`の名前が`AppCollections`の名前になる。`AppCollections`に名前のないコレクションと、型を結ばない定義は、値を絞らない
+
+### サーバーの処理の試験（0.58.0から）
+
+`@tunasand/sdk/app/server-test`は、サーバーの部品の`create`の引数（`AppServerContext<typeof app>`）の口を、本物の口と同じ型のままメモリで作る。型の自前の写しを持たないので、`tunasand types --app`の`AppCollections`のままで、`as`と`as unknown as`なしに渡せる。
+
+```ts
+import { portValue } from '@tunasand/sdk/app/server';
+import { memoryRecords, serverTestContext, testScope } from '@tunasand/sdk/app/server-test';
+import { expect, it } from 'vitest';
+import type { AppCollections } from '../collections.ts';
+import { app } from '../index.ts';
+import { listNotes } from './notes.ts'; // (ctx: AppServerContext<typeof app>, scope, ids, limit) => Promise<…>
+
+it('レコードを読んで一覧にすること', async () => {
+  const records = memoryRecords<AppCollections>({ note: [{ _id: 'n1', title: 'a' }] }); // AppRecordsPort<AppCollections>
+  const ctx = serverTestContext(app, { records }); // AppServerContext<typeof app>
+  const notes = await listNotes(ctx, testScope(), ['n1'], 20);
+  expect(notes).toEqual([{ id: 'n1', title: 'a' }]);
+  expect(portValue(await records.get(testScope(), 'note', 'n1'))?.title).toBe('a'); // AppCollections の note
+});
+```
+
+- `memoryRecords<C>(seed?, options?)`: `AppRecordsPort<C>`。`seed`はコレクションの名前ごとのレコード（渡した値と別のコピーで持つ）。読み取り（`get`、`getMany`、`list`、`query`、`find`）は`C`にある名前を`C[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す
+  - 並びは保存の順（本物の一覧は作成の新しい順なので、順に頼る試験は`where`と`_id`で決める）。`list`は`limit`と`cursor`で分ける
+  - `query`の`where`は値の一致、値の一覧（どれか）、`gte`、`lt`、`lte`の範囲（複数の値の項目は値を含めば当たる）、`q`は文字列の項目への大文字小文字を問わない検索。`range`は`invalid_input`
+  - `create`は`_id`（`<名前>-<連番>`）、`_version`（1）、`_transition_id`（null）を付ける。`update`は送った項目だけを置き換えて`_version`を進める。ないレコードの更新と削除は`not_found`。`createLinked`は参照の項目に作ったレコードのIDを入れる。読んだレコードは`conditionOf`で書き込みの条件にでき、版の不一致と重なりの不在（`absent`、`where`、`except`、`overlaps`）の外れは`invalid_state`の`condition_unmet`
+  - `options`の`collectionIds`（`collectionId`の値。そのIDでも同じコレクションを引ける）、`unbound`（`bound`が`false`の名前）、`intake`（`intake`の答え。なければ`null`）。`rebuild`は呼び出しを`rebuilds`に残して行の数を返し、`rollup`は組んでいないので`code_port_unsupported`の例外
+- `memoryState(seed?)`、`memoryNotify(requests?)`、`memoryEvents(holds?)`、`memoryFiles(files?)`: `state`、`notify`、`events`、`files`の口。`state`は値をJSONのコピーで持ち、`hold`はほかの`client`が持つレコードを`held: false`で返す。`notify`は渡した配列に要求を足し、アカウントの宛先を`queued`、`@members`を空で返す。`files`のキーは`<コレクション>/<レコード>/<項目>`
+- `serverTestContext(app, ports?)`: `AppServerContext<typeof app>`。`ports`で渡した口と値が先で、渡さない`records`、`state`、`events`、`notify`、`files`はメモリの口、`site`は`Asia/Tokyo`の既定、`settings`は定義の設定の解釈に空の入力を通した値。ほかの口を渡さずに読むと`server_test_port_unset`の例外（`port`が名前）になる。使う口だけを`ports`に渡す
+- `testScope()`: 口と処理の`scope`に渡す値（メモリの口は読まない）
 
 ## 一括のインポートの命令（0.23.0から）
 
