@@ -1,4 +1,4 @@
-import type { DeliveredFile } from '../schema/index.ts';
+import type { DeliveredFile } from './media.ts';
 import { describe, expect, it } from 'vitest';
 import { mediaOf, mediaUrlOf } from './media.ts';
 

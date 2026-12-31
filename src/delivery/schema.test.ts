@@ -1,6 +1,7 @@
-import type { CollectionSchema, DeliveredFile } from '../schema/index.ts';
+import type { CollectionSchema } from '../internal/schemaDocument.ts';
+import type { DeliveredFile } from './media.ts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { createDeliveryClock, fieldOf, limitOf, optionLabels, pagePath } from './schema.ts';
+import { createDeliveryClock, fieldOf, limitOf, optionLabels } from './schema.ts';
 import type { ItemOf, RecordRef } from './values.ts';
 
 const SCHEMA = {
@@ -32,12 +33,6 @@ describe('スキーマの読み取り', () => {
     expect(limitOf(fieldOf(SCHEMA, 'post', 'title'), 'max_length')).toBe(40);
     expect(() => fieldOf(SCHEMA, 'post', 'none')).toThrow();
     expect(() => limitOf(fieldOf(SCHEMA, 'post', 'kind'), 'max_items')).toThrow();
-  });
-
-  it('ページのパス（ページのないコレクションは例外）', () => {
-    expect(pagePath(SCHEMA, 'post', { _id: 'a', _slug: 'a', kind: 'essay' })).toBe('/essays/a');
-    expect(pagePath(SCHEMA, 'post', { _id: 'b', _slug: 'b', kind: 'note' })).toBe('/posts/b');
-    expect(() => pagePath(SCHEMA, 'tag', { _id: 'c' })).toThrow();
   });
 
   it('タイムゾーンの日付と日時', () => {

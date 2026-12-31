@@ -1,6 +1,6 @@
 import { log, logCode, logId } from '@ryusenkei/core';
-import type { Collection } from '../schema/index.ts';
-import { isRecord } from '../schema/guards.ts';
+import type { Collection } from '../internal/schemaDocument.ts';
+import { isRecord } from '../internal/guards.ts';
 import { listParams, type ListQuery, type Page, type QueryParams, searchParamsOf } from './query.ts';
 import type { ChangesPage } from './changes.ts';
 import { type GraphqlDocument, graphqlParams, type GraphqlResponse, type GraphqlResultOf, type GraphqlVariablesOf } from './graphql.ts';

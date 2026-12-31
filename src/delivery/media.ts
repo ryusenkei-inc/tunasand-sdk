@@ -1,9 +1,35 @@
 import { isUuid, parseInfraId } from '../internal/wire.ts';
 
-import { cropRect, croppedHotspot } from '../schema/image.ts';
-import { mediaUrlIn } from '../schema/mediaUrl.ts';
-import type { DeliveredFile, Media } from '../schema/index.ts';
+import type * as Gen from '../gen/app/types.gen.ts';
+import type { Immutable } from '../internal/immutable.ts';
+import { mediaUrlIn } from './fileUrl.ts';
 import { type CropRect, rectParam, withImageParams } from './imageUrl.ts';
+
+export type DeliveredFile = Immutable<Gen.DeliveredFile>;
+export type Media = Immutable<Gen.Media>;
+type Crop = Immutable<Gen.Crop>;
+type Hotspot = Immutable<Gen.Hotspot>;
+
+/** 切り抜きの割合から、元画像での画素の範囲 */
+function cropRect(width: number, height: number, crop: Crop): CropRect {
+  const left = Math.round(width * crop.left);
+  const top = Math.round(height * crop.top);
+  return { left, top, width: Math.max(1, Math.round(width * (1 - crop.left - crop.right))), height: Math.max(1, Math.round(height * (1 - crop.top - crop.bottom))) };
+}
+
+// 小数の誤差を丸める（CSS の百分率に指定する値のため4桁で十分）
+const unit = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1e4) / 1e4;
+
+/** 元の画像に対する見せたい点を、切り抜いた後の画像に対する割合に変換（範囲の外は端に寄せる） */
+function croppedHotspot(hotspot: Hotspot, crop: Crop): Hotspot {
+  const w = 1 - crop.left - crop.right;
+  const h = 1 - crop.top - crop.bottom;
+  return {
+    x: unit((hotspot.x - crop.left) / w),
+    y: unit((hotspot.y - crop.top) / h),
+    ...(hotspot.width !== undefined && hotspot.height !== undefined ? { width: unit(hotspot.width / w), height: unit(hotspot.height / h) } : {}),
+  };
+}
 
 /* 配信 API の実体から表示の素材
    URL: 実体の url（配信 URL、変換はクエリ）、url のないサーバーは実体の URL の前半と ID から作成 */

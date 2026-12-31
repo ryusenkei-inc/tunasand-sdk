@@ -1,5 +1,7 @@
-import type { Body } from '../rich-text/types.ts';
-import type { Collection, DeliveredFile, FieldDef } from '../schema/index.ts';
+import type { Record as DeliveredRecord } from '../gen/workspace/types.gen.ts';
+import type { Collection, FieldDef } from '../internal/schemaDocument.ts';
+import type { DeliveredFile } from './media.ts';
+import type { Body } from './richTextHtml.ts';
 import type { Money } from '@tunasand/spec/tax';
 
 /* 配信 API の値の型: 項目の種類ごとの値と、コレクションの宣言から導く1件の値
@@ -36,7 +38,7 @@ export type SingleValue<F extends FieldDef> = F extends { type: 'text' | 'long_t
               : F extends { type: 'file' }
                 ? DeliveredFile | null
                 : F extends { type: 'rich_text' }
-                  ? Body<DeliveredFile | null>
+                  ? Body
                   : F extends { type: 'object'; fields: readonly (infer G extends FieldDef)[] }
                     ? GroupValue<G>
                     : unknown;
@@ -63,8 +65,9 @@ export type UndeliveredField = { audience: 'self' | 'none' };
 /**
  * 1件のシステムの値（作成・更新の日時、公開日時は公開の管理があるコレクションだけで未公開は null、日時は `ISO 8601` の UTC）
  * - _requires: エンドユーザーの出し分けの宣言があるコレクションだけ。エンドユーザーだけの項目を見るのに要る権利の対象のレコードの _id で、空は有効な権利を1つでも持つ人
+ * - _state、_changes、_path、_public_path: サーバーがスキーマから決めた公開の状態、下書きの有無、ページのパス、公開のパス（文書のレコードの型）
  */
-export type ItemSystemValues = Readonly<{ _id: string; _slug: string; _created_at: string; _updated_at: string; _published_at?: string | null; _requires?: readonly string[] }>;
+export type ItemSystemValues = Readonly<{ _id: string; _slug: string; _created_at: string; _updated_at: string; _published_at?: string | null; _requires?: readonly string[] } & Pick<DeliveredRecord, '_state' | '_changes' | '_path' | '_public_path'>>;
 
 /** コレクションの宣言から導く1件の値（システムの値と項目の key ごとの値） */
 export type ItemOf<T extends Collection> = Readonly<

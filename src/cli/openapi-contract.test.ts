@@ -18,6 +18,7 @@ import { EXPORT_FORMAT, IMPORT_ROWS_PER_APPEND, IMPORT_TARGETS } from './import/
 import { IMPORT_EXIT_CODES, runImportCli } from './import.ts';
 import { LOGIN_EXIT_CODES, runLoginCli } from './login.ts';
 import { runSiteCli, SITE_EXIT_CODES } from './site.ts';
+import { runTypesCli, TYPES_EXIT_CODES } from './types.ts';
 
 /* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/spec）にあり、要求の本文と応答の形が文書に合うこと
    - CLI を本物のまま動かし、送り先だけを試験の応答に替える。送り先の前に文書の検査を挟み、要求と応答を文書に照らす
@@ -413,6 +414,23 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v2'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v1'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
     expect(calls).toEqual(['get_installation', 'preview_installations', 'apply_installations', 'get_installation', 'preview_installations', 'apply_installations']);
+    expect(problems).toEqual([]);
+  });
+
+  it('types が、get_schema の文書の操作で応答の形が合い、配信の値の JSON Schema から型を書くこと', async () => {
+    const TAG = '01a1e1a7-4c00-7b10-8b10-0000000000e1';
+    const resolved = {
+      kind: 'standard', title_field: 'name', body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
+      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, fields: {},
+      delivered_values_schema: { type: 'object', properties: { _id: { type: 'string' }, _slug: { type: 'string' }, name: { type: ['string', 'null'] } }, required: ['_id', '_slug'], additionalProperties: false },
+    };
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      'GET /v0/schema': () => reply({ schema: { collections: [{ id: TAG, slug: 'tag', fields: [{ key: 'name' }] }] }, revision: 1, resolved_collections: { [TAG]: resolved } }),
+    }));
+    const file = join(tempDir(), 'content-types.ts');
+    expect(await runTypesCli(['--out', file], ENV, fetcher)).toBe(TYPES_EXIT_CODES.ok);
+    expect(readFileSync(file, 'utf8')).toContain('export interface Tag {');
+    expect(calls).toEqual(['get_schema']);
     expect(problems).toEqual([]);
   });
 });

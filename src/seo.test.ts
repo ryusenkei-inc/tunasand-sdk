@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Collection } from './schema/index.ts';
+import type { Collection, ResolvedCollection } from './internal/schemaDocument.ts';
 import { createDeliveryClient, DeliveryError } from './delivery/index.ts';
 import { displayLengthOf, pageHeadOf, type SeoCollection, seoCollectionOf, seoSitemapOf } from './seo.ts';
 
@@ -17,6 +17,7 @@ const COLUMN: Collection = {
     { key: 'image', label: 'メインの画像', type: 'file', accept: ['image'] },
     { key: 'body', label: '本文', type: 'rich_text', profile: { headings: [2], marks: [], components: [] } },
     { key: 'revised_at', label: '更新日時', type: 'datetime' },
+    { key: 'excerpt', label: '抜粋', type: 'long_text', computed: { kind: 'excerpt', from: 'body' } },
   ],
 };
 const WRITERS: Collection = {
@@ -26,12 +27,33 @@ const WRITERS: Collection = {
   title_field: 'name',
   fields: [{ key: 'name', label: '名前', type: 'text' }],
 };
+/** get_schema の resolved_collections のコレクション（計算の項目のほかは入力の項目） */
+const resolvedOf = (collection: Collection, facts: Partial<Pick<ResolvedCollection, 'title_field' | 'body_field' | 'image_field'>> = {}): ResolvedCollection => ({
+  kind: 'standard',
+  title_field: null,
+  body_field: null,
+  image_field: null,
+  publishable: true,
+  singleton: false,
+  list: true,
+  stored: true,
+  delivered: true,
+  traits: [],
+  layout: { sections: [], hidden: [] },
+  rules: [],
+  values_schema: {},
+  delivered_values_schema: {},
+  fields: Object.fromEntries(collection.fields.map((f) => [f.key, { input: f.computed === undefined, fixed_reason: null, indexed: false, audience: 'public' }])),
+  ...facts,
+});
+const COLUMN_FACTS = { title_field: 'title', body_field: 'body', image_field: 'image' } as const;
+const resolvedOfColumn = (collection: Collection = COLUMN) => resolvedOf(collection, COLUMN_FACTS);
 const SITE = { name: 'Example Site', default_image: 'https://site.example/og.png' };
 const ORIGIN = { origin: 'https://site.example' };
-const RECORD = { _id: 'r1', _slug: 'planner', _published_at: '2026-11-02T00:00:00.000Z', title: 'プランナーになるには', description: '仕事内容と始め方を解説します。', body: [{ type: 'paragraph', content: ['本文の導入です。'] }] };
+const RECORD = { _id: 'r1', _slug: 'planner', _path: '/column/planner', _published_at: '2026-11-02T00:00:00.000Z', title: 'プランナーになるには', description: '仕事内容と始め方を解説します。', body: [{ type: 'paragraph', content: ['本文の導入です。'] }], excerpt: '本文の導入です。' };
 
 describe('ページの head の実効の値', () => {
-  const column = seoCollectionOf(COLUMN, { schema_type: 'BlogPosting', description_field: 'description' });
+  const column = seoCollectionOf(COLUMN, resolvedOfColumn(), { schema_type: 'BlogPosting', description_field: 'description' });
 
   it('項目を表示名のフィールド、設定、固定の key に解き、題は雛形に表示名とサイトの名前を当てること', () => {
     expect(column.fields).toEqual({ title: 'title', description: 'description', image: 'image', body: 'body', revised: 'revised_at' });
@@ -43,12 +65,12 @@ describe('ページの head の実効の値', () => {
 
   it('型の合わない設定と固定の key の項目は読まないこと', () => {
     const odd: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'noindex', label: '検索に出さない', type: 'text' }] };
-    expect(seoCollectionOf(odd, { description_field: 'image', image_field: 'title', start_field: 'title' }).fields).toEqual({ title: 'title', image: 'image', body: 'body', revised: 'revised_at' });
+    expect(seoCollectionOf(odd, resolvedOfColumn(odd), { description_field: 'image', image_field: 'title', start_field: 'title' }).fields).toEqual({ title: 'title', image: 'image', body: 'body', revised: 'revised_at' });
   });
 
   it('表示名のフィールドがなければ題の雛形の既定はコレクションの名前とサイトの名前にすること', () => {
     const { title_field: _, ...untitled } = COLUMN;
-    expect(seoCollectionOf({ ...untitled, fields: COLUMN.fields.filter((f) => f.key !== 'title') }).title_template).toBe('{コレクションの名前} | {サイトの名前}');
+    expect(seoCollectionOf({ ...untitled, fields: COLUMN.fields.filter((f) => f.key !== 'title') }, resolvedOf(COLUMN, { body_field: 'body', image_field: 'image' })).title_template).toBe('{コレクションの名前} | {サイトの名前}');
   });
 
   describe('項目の変数の雛形', () => {
@@ -79,21 +101,22 @@ describe('ページの head の実効の値', () => {
     });
   });
 
-  it('説明の入力の項目が既定値に勝ち、説明がなければ本文の導入から作ること', () => {
+  it('説明の入力の項目が既定値に勝ち、説明がなければ本文の計算の項目の抜粋にすること', () => {
     expect(pageHeadOf(RECORD, column, SITE, ORIGIN)).toMatchObject({ description: '仕事内容と始め方を解説します。', description_source: 'field' });
     expect(pageHeadOf({ ...RECORD, description: ' ' }, column, SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
-    expect(pageHeadOf({ ...RECORD, description: '', body: [] }, column, SITE, ORIGIN)).toMatchObject({ description: '', description_source: 'none' });
-    expect(pageHeadOf(RECORD, seoCollectionOf(COLUMN), SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
+    expect(pageHeadOf({ ...RECORD, description: '', excerpt: null }, column, SITE, ORIGIN)).toMatchObject({ description: '', description_source: 'none' });
+    expect(pageHeadOf(RECORD, seoCollectionOf(COLUMN, resolvedOfColumn()), SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
   });
 
-  it('本文の計算の項目を読み、抜粋に値があれば本文の代わりに説明の既定にすること', () => {
-    const computed: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'excerpt', label: '抜粋', type: 'long_text', computed: { kind: 'excerpt', from: 'body' } }, { key: 'links', label: 'リンク先', type: 'text', multiple: true, computed: { kind: 'links', from: 'body' } }] };
-    const seo = seoCollectionOf(computed);
+  it('本文の計算の項目を読み、本文から抜粋を作らないこと', () => {
+    const computed: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'links', label: 'リンク先', type: 'text', multiple: true, computed: { kind: 'links', from: 'body' } }] };
+    const seo = seoCollectionOf(computed, resolvedOfColumn(computed));
     expect(seo.computed).toEqual({ excerpt: 'excerpt', links: 'links' });
-    expect(column.computed).toEqual({});
+    const plain: Collection = { ...COLUMN, fields: COLUMN.fields.filter((f) => f.computed === undefined) };
+    expect(seoCollectionOf(plain, resolvedOfColumn(plain)).computed).toEqual({});
     const listed = { ...RECORD, description: '', body: null, excerpt: '一覧の抜粋です。' };
     expect(pageHeadOf(listed, seo, SITE, ORIGIN)).toMatchObject({ description: '一覧の抜粋です。', description_source: 'body' });
-    expect(pageHeadOf({ ...listed, excerpt: null, body: RECORD.body }, seo, SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
+    expect(pageHeadOf({ ...listed, excerpt: null, body: RECORD.body }, seo, SITE, ORIGIN)).toMatchObject({ description: '', description_source: 'none' });
   });
 
   it('説明の入力は本文の導入と同じ長さに切り、入力の値は変えないこと', () => {
@@ -113,12 +136,13 @@ describe('ページの head の実効の値', () => {
 
   it('メインの画像の設定があればサムネイルのフィールドの代わりにその項目を読むこと', () => {
     const two: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'cover', label: '表紙', type: 'file', accept: ['image'] }] };
-    expect(seoCollectionOf(two).fields.image).toBe('image');
-    expect(seoCollectionOf(two, { image_field: 'cover' }).fields.image).toBe('cover');
+    expect(seoCollectionOf(two, resolvedOfColumn(two)).fields.image).toBe('image');
+    expect(seoCollectionOf(two, resolvedOfColumn(two), { image_field: 'cover' }).fields.image).toBe('cover');
   });
 
   it('検索に出さないページは canonical と構造化データを出さないこと', () => {
-    const hidden = seoCollectionOf({ ...COLUMN, fields: [...COLUMN.fields, { key: 'noindex', label: '検索に出さない', type: 'boolean' }] });
+    const noindexed: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'noindex', label: '検索に出さない', type: 'boolean' }] };
+    const hidden = seoCollectionOf(noindexed, resolvedOfColumn(noindexed));
     expect(hidden.fields.noindex).toBe('noindex');
     expect(pageHeadOf({ ...RECORD, noindex: true }, hidden, SITE, ORIGIN)).toMatchObject({ robots: 'noindex', canonical: null, json_ld: [] });
   });
@@ -132,7 +156,7 @@ describe('ページの head の実効の値', () => {
   });
 
   it('種類の既定は WebPage で、記事の種類だけ OG の種類が article になること', () => {
-    const page = seoCollectionOf(COLUMN);
+    const page = seoCollectionOf(COLUMN, resolvedOfColumn());
     expect(page.schema_type).toBe('WebPage');
     expect(pageHeadOf(RECORD, page, SITE, ORIGIN).og.type).toBe('website');
     expect((['Article', 'BlogPosting', 'NewsArticle', 'CollectionPage', 'Dataset', 'Event', 'ProfilePage'] as const).map((schema_type) => pageHeadOf(RECORD, { ...column, schema_type }, SITE, ORIGIN).og.type)).toEqual(['article', 'article', 'article', 'website', 'website', 'website', 'website']);
@@ -161,7 +185,7 @@ describe('ページの head の実効の値', () => {
 
   it('Event は開始の設定の項目を開始の日時にし、発行者を主催者にすること', () => {
     const events: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'starts_at', label: '開始', type: 'datetime' }] };
-    const seo = seoCollectionOf(events, { schema_type: 'Event', start_field: 'starts_at' });
+    const seo = seoCollectionOf(events, resolvedOfColumn(events), { schema_type: 'Event', start_field: 'starts_at' });
     expect(pageHeadOf({ ...RECORD, starts_at: '2027-01-10T10:00:00.000Z' }, seo, SITE, ORIGIN).json_ld[0]).toMatchObject({ '@type': 'Event', name: 'プランナーになるには', startDate: '2027-01-10T10:00:00.000Z', organizer: { '@type': 'Organization', name: 'Example Site' } });
     expect(pageHeadOf(RECORD, seo, SITE, ORIGIN).json_ld[0]).not.toHaveProperty('startDate');
   });
@@ -182,7 +206,7 @@ describe('ページの head の実効の値', () => {
 });
 
 describe('サイトマップ', () => {
-  const settings = { site: SITE, collections: [seoCollectionOf(COLUMN), seoCollectionOf(WRITERS)] };
+  const settings = { site: SITE, collections: [seoCollectionOf(COLUMN, resolvedOfColumn()), seoCollectionOf(WRITERS, resolvedOf(WRITERS, { title_field: 'name' }))] };
   const responses: Record<string, unknown> = {
     '/apps/seo/settings': settings,
     [`/apps/seo/pages?collection=${COLUMN.id}`]: { data: [{ path: '/column/planner', lastmod: '2026-11-03T00:00:00.000Z' }], next_cursor: 'c2' },

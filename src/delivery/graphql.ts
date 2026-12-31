@@ -1,4 +1,4 @@
-import { isRecord } from '../schema/guards.ts';
+import { isRecord } from '../internal/guards.ts';
 import type { QueryParams } from './query.ts';
 
 /* 配信の GraphQL エンドポイント（GET <基点>/graphql）のリクエストの形

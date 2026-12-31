@@ -1,13 +1,13 @@
+import type { CropRect as GenCropRect } from '../gen/app/types.gen.ts';
 import type { GetDeliveredFileData } from '../gen/delivery/types.gen.ts';
-import { SIGNATURE_PARAM, signatureScopeOf } from '../schema/fileSignature.ts';
+import { SIGNATURE_PARAM, signatureScopeOf } from './fileSignature.ts';
 
 /* 配信の URL の画像の変換: クエリは配信のホストの操作 get_delivered_file の parameters（文書から生成した型） */
 
 /** 画像の変換のクエリ（w と h は表示の画素、rect は元の画像の画素での切り抜き left,top,width,height、auto=format はブラウザーに合わせた形式） */
 export type ImageParams = Readonly<Omit<NonNullable<GetDeliveredFileData['query']>, 'download' | 'sig'>>;
 
-/** 切り抜いた範囲（元の画像の画素、左上と大きさ、1画素以上） */
-export type CropRect = Readonly<{ left: number; top: number; width: number; height: number }>;
+export type CropRect = Readonly<GenCropRect>;
 
 /** 切り抜きの範囲のクエリ rect の値 */
 export const rectParam = ({ left, top, width, height }: CropRect): string => [left, top, width, height].map(Math.round).join(',');

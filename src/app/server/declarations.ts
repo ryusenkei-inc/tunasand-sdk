@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import type { ParamValue } from '../../internal/messages.ts';
 import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
 import type { Country, Currency } from '@tunasand/spec/tax';
-import type { Collection, CollectionSchema } from '../../schema.ts';
+import type { Collection, CollectionSchema } from '../../internal/schemaDocument.ts';
 import type {
   AppChannel,
   AppChannelFollow,

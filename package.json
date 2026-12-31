@@ -35,8 +35,6 @@
     "./skill": "./src/skill.ts",
     "./site/delivery": "./src/site/delivery.ts",
     "./api": "./src/api.ts",
-    "./schema": "./src/schema.ts",
-    "./rich-text": "./src/rich-text.ts",
     "./decimal": "./src/decimal.ts",
     "./tax": "./src/tax.ts",
     "./brand": "./src/brand.ts",
@@ -148,14 +146,6 @@
         "types": "./dist/api.d.ts",
         "default": "./dist/api.js"
       },
-      "./schema": {
-        "types": "./dist/schema.d.ts",
-        "default": "./dist/schema.js"
-      },
-      "./rich-text": {
-        "types": "./dist/rich-text.d.ts",
-        "default": "./dist/rich-text.js"
-      },
       "./decimal": {
         "types": "./dist/decimal.d.ts",
         "default": "./dist/decimal.js"
@@ -200,10 +190,10 @@
     }
   },
   "scripts": {
-    "build": "openapi-ts && tsdown && node scripts/check-dist.ts",
-    "prepare": "openapi-ts",
+    "build": "openapi-ts && node scripts/generate-rich-text.ts && tsdown && node scripts/check-dist.ts",
+    "prepare": "openapi-ts && node scripts/generate-rich-text.ts",
     "prepublishOnly": "pnpm run build",
-    "typecheck": "openapi-ts && tsc && tsc -p tsconfig.config.json",
+    "typecheck": "openapi-ts && node scripts/generate-rich-text.ts && tsc && tsc -p tsconfig.config.json",
     "test": "vitest run",
     "check:pack": "node scripts/check-pack.ts"
   },
@@ -211,23 +201,16 @@
     "@remote-dom/core": "^1.12.1",
     "@ryusenkei/core": "^0.9.0",
     "@ryusenkei/web": "^0.17.0",
-    "@tunasand/spec": "^0.6.3",
+    "@tunasand/spec": "^0.6.4",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
-    "mdast-util-directive": "^3.2.0",
-    "mdast-util-from-markdown": "^2.1.0",
-    "mdast-util-gfm": "^3.1.0",
-    "mdast-util-to-markdown": "^2.2.1",
-    "micromark-extension-cjk-friendly": "^2.0.2",
-    "micromark-extension-directive": "^4.0.0",
-    "micromark-extension-gfm": "^3.0.0",
+    "json-schema-to-typescript": "^15.0.4",
     "temporal-polyfill": "^1.0.9",
     "use-intl": "^4.15.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
-    "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

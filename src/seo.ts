@@ -1,9 +1,5 @@
-import type { Collection, ComputedKind, FieldDef, PageDef } from './schema/index.ts';
-import { pagePathOf } from './schema/page.ts';
-import { bodyFieldOf, imageFieldOf, isInputField, titleFieldOf } from './schema/collection.ts';
-import { descriptionOf } from './rich-text/description.ts';
-import { excerptOf } from './rich-text/derive.ts';
-import type { Body } from './rich-text/types.ts';
+import type { ComputedKind } from './gen/app/types.gen.ts';
+import type { Collection, FieldDef, ResolvedCollection, ResolvedField } from './internal/schemaDocument.ts';
 import type { DeliveryClient } from './delivery/client.ts';
 
 /* 公開の SDK のエントリポイント seo: ページの head の実効の値（SEO のアプリ）
@@ -12,8 +8,8 @@ import type { DeliveryClient } from './delivery/client.ts';
      設定は SEO の配信のルート GET /v0/apps/seo/settings の collections の1件と site
    - 項目の解決: 題はコレクションの表示名のフィールド、説明・画像・Event の開始は SEO のアプリのコレクションごとの設定、
      検索に出さない・canonical・改稿日は固定の key の項目（SEO_FIELD_KEYS）
-   - 本文から作る値（説明の既定の抜粋、内部リンク）は、本文の計算の項目に値があればその値、なければ本文から作る
-     （一覧の値は本文を持たないため。計算の項目は保存のときに本文から作る同じ値）
+   - 本文から作る値（説明の既定の抜粋、内部リンク）は、サーバーが保存のときに作る本文の計算の項目の値
+   - ページのパスは、サーバーがスキーマから決めたレコードの _path
    - サイトは返した値を自分の head（title、meta、link、JSON-LD）に描く。Tunasand は HTML を書き換えない */
 
 /** 構造化データの種類（none は出さない） */
@@ -74,13 +70,12 @@ export type SeoCollectionConfig = Readonly<{ schema_type?: SeoSchemaType; title_
  * コレクションの検索の設定
  * - fields: ページの head が読む項目の key（ないものは持たない）
  * - computed: 本文の項目から作る計算の項目の key（excerpt は抜粋、links はリンク先。ない種類は持たない）
- * - pages: ページの宣言、og: OG の画像のパスの雛形（コレクションの og）
+ * - og: OG の画像のパスの雛形（コレクションの og）
  */
 export type SeoCollection = Readonly<{
   id: string;
   slug: string;
   label: string;
-  pages: readonly PageDef[];
   og: string | null;
   fields: Readonly<Partial<Record<SeoField, string>>>;
   computed: Readonly<Partial<Record<SeoComputedKind, string>>>;
@@ -126,37 +121,39 @@ export type SeoRecord = Readonly<Record<string, unknown>>;
 
 const isImageField = (f: FieldDef): boolean => f.type === 'file' && !f.multiple && Boolean(f.accept?.includes('image'));
 const isDateField = (f: FieldDef): boolean => (f.type === 'date' || f.type === 'datetime') && !isMultiple(f);
-const isTextInput = (f: FieldDef): boolean => (f.type === 'text' || f.type === 'long_text') && !f.multiple && isInputField(f);
+const isTextInput = (f: FieldDef, facts: ResolvedField): boolean => (f.type === 'text' || f.type === 'long_text') && !f.multiple && facts.input;
 
-/** 項目の型の条件（設定と固定の key の項目は、条件に合わなければ読まない） */
+/** 項目の型の条件（設定と固定の key の項目は、条件に合わなければ読まない。facts は get_schema の resolved_collections の項目） */
 export const SEO_FIELD_ACCEPTS = {
   description: isTextInput,
   image: isImageField,
   start: isDateField,
-  noindex: (f) => f.type === 'boolean' && isInputField(f),
-  canonical: (f) => (f.type === 'url' || f.type === 'text') && !isMultiple(f) && isInputField(f),
+  noindex: (f, facts) => f.type === 'boolean' && facts.input,
+  canonical: (f, facts) => (f.type === 'url' || f.type === 'text') && !isMultiple(f) && facts.input,
   revised: isDateField,
-} as const satisfies Partial<Record<SeoField, (f: FieldDef) => boolean>>;
+} as const satisfies Partial<Record<SeoField, (f: FieldDef, facts: ResolvedField) => boolean>>;
 
 /** key の項目が条件に合えばその key */
-function acceptedKey(collection: Collection, key: string | undefined, accepts: (f: FieldDef) => boolean): string | undefined {
+function acceptedKey(collection: Collection, resolved: ResolvedCollection, key: string | undefined, accepts: (f: FieldDef, facts: ResolvedField) => boolean): string | undefined {
   const field = key === undefined ? undefined : collection.fields.find((f) => f.key === key);
-  return field && accepts(field) ? field.key : undefined;
+  const facts = field && resolved.fields[field.key];
+  return field && facts && accepts(field, facts) ? field.key : undefined;
 }
 
-/** コレクションの定義と SEO のアプリの設定から検索の設定（種類の既定は WebPage） */
-export function seoCollectionOf(collection: Collection, config: SeoCollectionConfig = {}): SeoCollection {
-  const title = titleFieldOf(collection)?.key;
-  const body = bodyFieldOf(collection)?.key;
-  const resolved: Partial<Record<SeoField, string | undefined>> = {
+/** コレクションの定義と、get_schema の resolved_collections のそのコレクションと、SEO のアプリの設定から検索の設定（種類の既定は WebPage） */
+export function seoCollectionOf(collection: Collection, resolved: ResolvedCollection, config: SeoCollectionConfig = {}): SeoCollection {
+  const title = resolved.title_field ?? undefined;
+  const body = resolved.body_field ?? undefined;
+  const accepted = (key: string | undefined, accepts: (f: FieldDef, facts: ResolvedField) => boolean) => acceptedKey(collection, resolved, key, accepts);
+  const keys: Partial<Record<SeoField, string | undefined>> = {
     title,
-    description: acceptedKey(collection, config.description_field, SEO_FIELD_ACCEPTS.description),
-    image: acceptedKey(collection, config.image_field, SEO_FIELD_ACCEPTS.image) ?? imageFieldOf(collection)?.key,
+    description: accepted(config.description_field, SEO_FIELD_ACCEPTS.description),
+    image: accepted(config.image_field, SEO_FIELD_ACCEPTS.image) ?? resolved.image_field ?? undefined,
     body,
-    start: acceptedKey(collection, config.start_field, SEO_FIELD_ACCEPTS.start),
-    noindex: acceptedKey(collection, SEO_FIELD_KEYS.noindex, SEO_FIELD_ACCEPTS.noindex),
-    canonical: acceptedKey(collection, SEO_FIELD_KEYS.canonical, SEO_FIELD_ACCEPTS.canonical),
-    revised: acceptedKey(collection, SEO_FIELD_KEYS.revised, SEO_FIELD_ACCEPTS.revised),
+    start: accepted(config.start_field, SEO_FIELD_ACCEPTS.start),
+    noindex: accepted(SEO_FIELD_KEYS.noindex, SEO_FIELD_ACCEPTS.noindex),
+    canonical: accepted(SEO_FIELD_KEYS.canonical, SEO_FIELD_ACCEPTS.canonical),
+    revised: accepted(SEO_FIELD_KEYS.revised, SEO_FIELD_ACCEPTS.revised),
   };
   const computed = Object.fromEntries(SEO_COMPUTED_KINDS.flatMap((kind) => {
     const field = body && collection.fields.find((f) => f.computed?.kind === kind && f.computed.from === body);
@@ -166,9 +163,8 @@ export function seoCollectionOf(collection: Collection, config: SeoCollectionCon
     id: collection.id,
     slug: collection.slug,
     label: collection.label,
-    pages: collection.pages ?? [],
     og: collection.og ?? null,
-    fields: Object.fromEntries(Object.entries(resolved).filter((e): e is [SeoField, string] => e[1] !== undefined)),
+    fields: Object.fromEntries(Object.entries(keys).filter((e): e is [SeoField, string] => e[1] !== undefined)),
     computed,
     title_template: config.title_template || seoTitleTemplateOf(title ?? null),
     schema_type: config.schema_type ?? 'WebPage',
@@ -211,6 +207,19 @@ type SeoSitemapPages = Readonly<{ data: readonly SeoSitemapPage[]; next_cursor: 
 /** 全角を1、半角（ASCII と半角カナ）を0.5で数えた字数 */
 export const displayLengthOf = (text: string): number => [...text].reduce((n, c) => n + (/^[ -~｡-ﾟ]$/.test(c) ? 0.5 : 1), 0);
 
+/**
+ * 説明を meta description の長さ（SEO_LENGTHS.descriptionMax）に調整
+ * - 上限を超える場合: 上限までの最後の句点まで
+ * - 句点がない場合: 上限で切って省略の記号
+ */
+function descriptionOf(text: string): string {
+  const max = SEO_LENGTHS.descriptionMax;
+  if ([...text].length <= max) return text;
+  const head = [...text].slice(0, max).join('');
+  const end = head.lastIndexOf('。');
+  return end > 0 ? head.slice(0, end + 1) : `${[...head].slice(0, max - 1).join('')}…`;
+}
+
 const trimmedOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /** 雛形の変数に当てる値（文字は前後の空白を除き、数はそのまま文字に） */
@@ -223,16 +232,22 @@ const fileUrlOf = (v: unknown): string | null => (v && typeof v === 'object' && 
 const hasFile = (v: unknown): boolean => Boolean(v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string');
 
 /** 雛形のパスにレコードの値を当てた値（値がなければ null） */
-const filledPath = (path: string, record: SeoRecord): string | null => pagePathOf({ pages: [{ path }] } as unknown as Collection, record);
+const filledPath = (path: string, record: SeoRecord): string | null => {
+  let missing = false;
+  const filled = path.replace(/\{([A-Za-z0-9_-]+)\}/g, (_, key: string) => {
+    const v = record[key];
+    if (v === undefined || v === null) missing = true;
+    return String(v ?? '');
+  });
+  return missing ? null : filled;
+};
 
 const absolute = (origin: string | null, path: string | null): string | null => (origin && path ? new URL(path, origin).href : null);
 
-/** 本文の導入から作った説明（計算の項目の抜粋に値があればその値、なければ本文から。どちらもなければ空） */
+/** 本文の導入から作った説明（計算の項目の抜粋の値、なければ空） */
 function bodyDescriptionOf(record: SeoRecord, collection: SeoCollection): string {
   const excerpt = collection.computed.excerpt === undefined ? undefined : record[collection.computed.excerpt];
-  if (typeof excerpt === 'string') return descriptionOf(excerpt);
-  const body = collection.fields.body === undefined ? undefined : record[collection.fields.body];
-  return Array.isArray(body) ? descriptionOf(excerptOf(body as Body<unknown>)) : '';
+  return typeof excerpt === 'string' ? descriptionOf(excerpt) : '';
 }
 
 /** 変数ごとの値（{サイトの名前}、{コレクションの名前}、{key}） */
@@ -265,7 +280,7 @@ const titleFrom = (template: string, valueOf: TemplateValueOf): string => templa
  */
 export function pageHeadOf(record: SeoRecord, collection: SeoCollection, settings: SeoSite, site: Readonly<{ origin: string | null }>): PageHead {
   const value = (field: SeoField): unknown => (collection.fields[field] === undefined ? undefined : record[collection.fields[field]]);
-  const path = collection.pages.length ? pagePathOf({ pages: collection.pages } as unknown as Collection, record) : null;
+  const path = typeof record._path === 'string' ? record._path : null;
   const url = absolute(site.origin, path);
   const name = trimmedOf(value('title'));
   const valueOf = (siteName: string): TemplateValueOf => (variable) =>

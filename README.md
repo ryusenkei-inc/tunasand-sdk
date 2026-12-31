@@ -20,7 +20,7 @@ The `tunasand` command is installed with the package (`npx tunasand --help`).
 
 | | |
 | --- | --- |
-| API contract | `@tunasand/spec` `0.6.3` |
+| API contract | `@tunasand/spec` `0.6.4` |
 | Routes | `/v0` |
 
 The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version. A new contract version is adopted in a new SDK version.
@@ -32,7 +32,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | Entry point | Contents |
 | --- | --- |
 | `@tunasand/sdk/api` | Typed functions and types for the public API operations, `createApiClient`, wire names and values. Failures are `DataApiError` |
-| `@tunasand/sdk/site/delivery` | Delivery API reads: filtered lists, `/bundle`, ETag, GraphQL, image URL parameters (`withImageParams`) |
+| `@tunasand/sdk/site/delivery` | Delivery API reads: filtered lists, `/bundle`, ETag, GraphQL, image URL parameters (`withImageParams`), body HTML (`richTextToHtml`) |
 | `@tunasand/sdk/site/operations` | `scopedValue` and helpers for the operations of the call being handled |
 | `@tunasand/sdk/site/resources` | Site resources for hosted site code (`database`, `storage`, `expiringValues`, `tokenBuckets`) and static files of the deployment |
 | `@tunasand/sdk/site/preview` | Extraction of the preview forwarding ticket (`perspectiveTicketOf`) |
@@ -53,8 +53,6 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/screen-test` | `screenProblems`: opens the `dist/` screens in a browser under the host's document and CSP (Node; the browser comes from `playwright-core` in the app's tests) |
 | `@tunasand/sdk/app/eslint` | The ESLint configuration `tunasandApp` for apps |
 | `@tunasand/sdk/app/tsconfig.json` | The TypeScript configuration for apps (use with `extends`) |
-| `@tunasand/sdk/schema` | Content schema types, page paths, image crops, value display, screen settings |
-| `@tunasand/sdk/rich-text` | Body blocks, body profiles and component types, rendering helpers, Markdown conversion |
 | `@tunasand/sdk/decimal` | Decimal values and arithmetic |
 | `@tunasand/sdk/tax` | Money values and tax calculations (`Money`, currencies and countries, `documentTax`, `withholdingTax`, `consumerPriceOf`), the `./tax` entry of `@tunasand/spec` as is |
 | `@tunasand/sdk/reports` | Shapes of report tables and chart values |
