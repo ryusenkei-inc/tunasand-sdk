@@ -6,7 +6,7 @@ import { DataApiError } from '../../internal/apiClient.ts';
 import { BRIDGE_NAMESPACE, BRIDGE_VERSION, type BridgeContext } from '../bridge/protocol.ts';
 import { type Bridge, type BridgeWindow, connectBridgePort } from '../bridge/port.ts';
 import { screenElement } from './bridge.ts';
-import { apiQueryOf, apiReadKey, apiWriteOf, screenQueryClient, useApiRead, useCan, useDisplayNames } from './query.ts';
+import { apiQueryOf, apiReadKey, apiWriteOf, readsStatusOf, screenQueryClient, useApiRead, useApiWrite, useCan, useDisplayNames, type ScreenStatus, type Write } from './query.ts';
 
 const context: BridgeContext = { version: 2, project: 'p', embed: { id: 'e', label: 'e' }, slot: 'page', collection: null, record: null, path: '', account: { id: 'a' }, locale: 'ja', region: { currency: 'jpy', timeZone: 'Asia/Tokyo' }, theme: { scheme: 'light', tokens: {} }, dialog: null, records: [] };
 
@@ -151,6 +151,84 @@ describe('橋渡しの API の書き込み', () => {
     for (const path of ['/apps/booking/views/upcoming', '/apps/forms/answers', '/end-users:count']) reply(path, { ok: true });
     await wroteAll;
     done();
+  });
+
+  it('bodyがなければ入力を本文に送り、DELETEは本文を送らないこと', async () => {
+    const { client, bridge, received, reply, settled, done } = await readSession();
+    const patch = new MutationObserver(client, apiWriteOf<Readonly<{ status: string }>, unknown>(bridge, client, { method: 'PATCH', path: '/apps/forms/settings', invalidates: [] }));
+    const patched = patch.mutate({ status: 'open' });
+    await settled();
+    expect(received.at(-1)?.payload).toEqual({ method: 'PATCH', path: '/apps/forms/settings', body: { status: 'open' } });
+    reply('/apps/forms/settings', {});
+    await patched;
+    const remove = new MutationObserver(client, apiWriteOf<Readonly<{ id: string }>, unknown>(bridge, client, { method: 'DELETE', path: ({ id }) => `/apps/forms/answers/${id}`, invalidates: [] }));
+    const removed = remove.mutate({ id: 'a1' });
+    await settled();
+    expect(received.at(-1)?.payload).toEqual({ method: 'DELETE', path: '/apps/forms/answers/a1' });
+    reply('/apps/forms/answers/a1', null, 204);
+    await removed;
+    done();
+  });
+});
+
+describe('書き込みのpending', () => {
+  it('runを並べて流したとき、どれかが動いている間はtrueで、すべて終わるとfalseであること', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    let write: Write<Readonly<{ id: string }>, unknown> | undefined;
+    const Marking = () => {
+      write = useApiWrite<Readonly<{ id: string }>>({ method: 'POST', path: ({ id }) => `/apps/talent/marks/${id}`, invalidates: [] });
+      return createElement('p', null, String(write.pending));
+    };
+    const show = () => renderToStaticMarkup(screenElement(bridge, Marking, client));
+    expect(show()).toBe('<p>false</p>');
+    const first = write!.run({ id: 'a' });
+    const second = write!.run({ id: 'b' });
+    await settled();
+    expect(show()).toBe('<p>true</p>');
+    reply('/apps/talent/marks/a', {});
+    await first;
+    expect(show()).toBe('<p>true</p>');
+    reply('/apps/talent/marks/b', {});
+    await second;
+    expect(show()).toBe('<p>false</p>');
+    client.clear();
+    close();
+  });
+
+  it('別のuseApiWriteのrunはpendingに入らないこと', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const writes: Write<void, unknown>[] = [];
+    const Pair = () => {
+      const a = useApiWrite({ method: 'POST', path: '/apps/a', invalidates: [] });
+      const b = useApiWrite({ method: 'POST', path: '/apps/b', invalidates: [] });
+      writes.splice(0, 2, a, b);
+      return createElement('p', null, `${a.pending}:${b.pending}`);
+    };
+    const show = () => renderToStaticMarkup(screenElement(bridge, Pair, client));
+    show();
+    const running = writes[0]!.run();
+    await settled();
+    expect(show()).toBe('<p>true:false</p>');
+    reply('/apps/a', {});
+    await running;
+    client.clear();
+    close();
+  });
+});
+
+describe('複数の読みの状態', () => {
+  const of = (...statuses: readonly ScreenStatus[]) => readsStatusOf(statuses.map((status) => ({ status })));
+
+  it('1つでも失敗ならerror、なければ1つでも読み込み中ならloading、なければreadyであること', () => {
+    expect(of('ready', 'loading', 'error')).toBe('error');
+    expect(of('loading', 'ready')).toBe('loading');
+    expect(of('ready', 'ready')).toBe('ready');
+  });
+
+  it('読みがなければreadyであること', () => {
+    expect(of()).toBe('ready');
   });
 });
 

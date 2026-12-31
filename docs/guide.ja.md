@@ -25,7 +25,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/site/forms` | フォームの受付の定義の取得と送信`createFormsClient`、Tunasandに中継する受け取りの処理`formSubmissionHandler`、ボット対策のトークンの読み取り`botTokenOf`、web/formの届け先`formDestination`、ウィジェットのスクリプトとCSPの送り元`BOT_CHALLENGE_WIDGETS` |
 | `@tunasand/sdk/site/end-users` | サイトのサーバーのエンドユーザーのAPIの呼び出し（`createEndUsersClient`、`createSelfClient`）と、権利からエンドユーザーだけの項目を見せてよいかの判定（`endUserAccess`、`visibleItem`） |
 | `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（ブラウザ） |
-| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
+| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`、`readsStatusOf`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
@@ -888,10 +888,12 @@ function Bookings({ view }: Readonly<{ view: string }>) {
 - `useApiReads([...])`は`useApiRead`の指定の並びを読み、同じ順の`Read`の並びを返す
 - `useRead(key, load, options?)`は橋渡しのAPIの外の読み。keyは`[資源の名前, ...引数]`（`'tunasand.'`で始まるkeyはSDKの読み）で、`load(signal)`は`signal`を依頼に渡す
 - `useApiWrite({ method, path, body?, invalidates? })`は書き込みで、`{ run, pending, error }`を返す
-  - `path`は入力から作る関数でもよい。本文は`body(input)`、`body`がなければ入力
+  - `path`は入力から作る関数でもよい。本文は`body(input)`、`body`がなければ入力（`DELETE`は本文を送らない）
   - `run(input)`は応答の本文を返し、失敗は`DataApiError`で拒む
   - 成功の後にセッションのすべての読みを読み直す。`invalidates: [path, ...]`はそのパスの区切りの前方一致の読みだけにする。読み直すまで`pending`が`true`
+  - `run`を並べて流したとき、`pending`はどれかが動いている間`true`で、すべて終わると`false`。`error`は最後の失敗
   - `reload`をpropsで渡さない。`openDialog`の結果を受けた側は自分の読みの`refetch`で読み直す（ダイアログは別のセッション）
+- `readsStatusOf(reads)`は複数の`Read`の`status`をまとめる。1つでも`error`なら`error`、なければ1つでも`loading`なら`loading`、なければ`ready`（読みがなければ`ready`）
 - `useDisplayNames(ids, { kind })`はIDの表示名（`ids`が空なら読まず、変わる間は前の名前を出す）、`useCan(areas)`は見ている人が操作できる領域。どちらも`Read`を返す
 - 一覧のページは`ListPage<T>`（`{ data, next_cursor }`）、送りは`LIST_START`、`listCursorOf`、`listPagingOf`で、`@tunasand/sdk/api`と同じもの
   - 位置`ListPosition`は読んだページごとの`{ cursor, offset }`の並び。`listCursorOf(position)`が今のページを読む`cursor`で、`listPagingOf(position, page, setPosition)`が部品の`paging`の値（`start`と`end`は1から数えた行の位置、空のページは0。前と次のページがあるときだけ`onPrevious`と`onNext`）
@@ -913,6 +915,7 @@ function Bookings({ view }: Readonly<{ view: string }>) {
 | 楽観的な更新 | `read.set((current) => …)`の後に`write.run(input)`。失敗したら`read.refetch()` |
 | 古いメッセージを足す所（`MessageLog`の`onOlder`） | 読んだカーソルの並びを`useApiReads`で読み、ページの`data`をつなぐ |
 | 書き込みの`pending`と`busy`の`useState` | `useApiWrite`の`pending` |
+| 複数の読みの状態（失敗、読み込み中、済みの順） | `readsStatusOf([a, b])` |
 | 書き込みの成功の後の`reload` | なし（`useApiWrite`がセッションの読みを読み直す） |
 
 ## 公開のAPIの呼び出し（0.49.0から）

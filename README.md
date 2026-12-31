@@ -45,7 +45,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/manifest` | Reading the app manifest document `tunasand-app.json` (Node, build) |
 | `@tunasand/sdk/app/code` | Invocation kinds and operation types for hosted code, `defineCode`, `codeErrorOf` |
 | `@tunasand/sdk/app/end-user-screen` | Loader and page mounting for end-user screens of apps placed on a site, and the screen-side connection |
-| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads and writes (`useApiRead`, `useApiReads`, `useApiWrite`, `useRead`, `useDisplayNames`, `useCan`), list pages and cursor paging (`ListPage`, `listPagingOf`, the same as `api`) and the public components (React, browser) |
+| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads and writes (`useApiRead`, `useApiReads`, `useApiWrite`, `useRead`, `useDisplayNames`, `useCan`, `readsStatusOf`), list pages and cursor paging (`ListPage`, `listPagingOf`, the same as `api`) and the public components (React, browser) |
 | `@tunasand/sdk/app/bridge` | Bridge between an embedded screen and the workspace: request, result and event types, limits, message guards |
 | `@tunasand/sdk/app/integrations` | Payload types and signature verification for external functions and webhooks |
 | `@tunasand/sdk/app/build` | The shape of `tunasand-build.json`, the build output location, and `sitePathOf`, the canonical site page path (segments decoded) |
@@ -76,7 +76,8 @@ Hosted app screens read and write through the bridge with the hooks of `@tunasan
 
 - A read returns `Read<T>`: `data` (the last value read, kept after a failure), `error` (`DataApiError` for a non-2xx response), `status` (`loading`, `ready`, `error`; pass it to the component's `status`), `fetching`, `refetch` and `set` (optimistic update).
 - The SDK builds the key of a bridge read from the path segments, the method, `query` and `body`. A changed key cancels the old request and drops its late response.
-- `useApiWrite` re-reads every read of the session after a success, or only the reads under `invalidates` paths, and stays `pending` until they are read again.
+- `useApiWrite` re-reads every read of the session after a success, or only the reads under `invalidates` paths, and stays `pending` until they are read again. `pending` is true while any `run` of the write is running (runs started side by side count together); `error` is the last failure. Without `body`, the input is the request body, except for `DELETE`, which sends none.
+- `readsStatusOf(reads)` combines the `status` of several reads: `error` if any failed, else `loading` if any is loading, else `ready`.
 
 | Read shape | How to write it |
 | --- | --- |
@@ -92,6 +93,7 @@ Hosted app screens read and write through the bridge with the hooks of `@tunasan
 | Optimistic update | `read.set((current) => next)` before `write.run(input)`; `read.refetch()` on failure |
 | Appending older messages | `useApiReads` over the cursors read, joining the pages' `data` |
 | `pending` or `busy` state of a write | `write.pending` |
+| One `status` for several reads | `readsStatusOf([a, b])` |
 
 ## Development
 
