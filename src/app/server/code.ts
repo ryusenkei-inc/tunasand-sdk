@@ -243,7 +243,11 @@ const writeOf = async (scope: AppScope, target: RecordsTarget, values: Readonly<
 
 const done = async (res: Response): Promise<AppPortResult<void>> => (res.ok ? { ok: true, value: undefined } : failureOf(res));
 
-const records = partialPort<AppRecordsPort>('records', {
+/** 口の総称のメソッドを型の引数の制約（どのコレクションの名前でも）で読んだ形 */
+type AtAnyCollection<P> = { readonly [M in keyof P]: P[M] extends (...args: infer A) => infer R ? (...args: A) => R : P[M] };
+
+/** records の口（読み取りは AppRecord。partsOf で AppServer の C の型にして渡す） */
+const records = partialPort<AtAnyCollection<AppRecordsPort>>('records', {
   collectionId: collectionIdOf,
   bound: async (scope, collection) => (await collectionTargetOf(scope, collection)) !== null,
   get: async (scope, collection, id) => {
@@ -891,7 +895,7 @@ async function regionOf(scope: AppScope): Promise<AppRegion> {
   return { country, currency, timeZone: time_zone };
 }
 
-async function settingsOf<S>(server: AppServer<S>, call: Call): Promise<S> {
+async function settingsOf<S, C>(server: AppServer<S, C>, call: Call): Promise<S> {
   const res = await api(call, 'GET', '/app');
   if (!res.ok) return apiFailed(res);
   return server.app.settings.parse((await jsonOf<{ settings: Readonly<Record<string, unknown>> }>(res)).settings);
@@ -920,14 +924,15 @@ const HOSTED_EVENT_SHAPES: readonly AppEventName[] = ['form.submitted', 'end_use
 const EVENTS: readonly string[] = ['record.saved', 'entitlement.saved', ...HOSTED_EVENT_SHAPES];
 
 /** 組み立ての結果（組んでいない部品があれば例外。引いていない組み立ての時点の値を読むと、reads に印を付けて SETUP_UNREAD を投げる） */
-function partsOf<S>(server: AppServer<S>, setup: Setup<S>, reads: SetupReads): AppServerParts {
+function partsOf<S, C>(server: AppServer<S, C>, setup: Setup<S>, reads: SetupReads): AppServerParts {
   const read = <K extends keyof SetupReads>(key: K): SetupValues<S>[K] => {
     if (key in setup) return setup[key] as SetupValues<S>[K];
     reads[key] = true;
     throw SETUP_UNREAD;
   };
-  const context: Partial<AppServerContext<S>> = {
-    records,
+  const context: Partial<AppServerContext<S, C>> = {
+    // サーバーはレコードを record_values_schema の形で返し、C はその文書から生成した型
+    records: records as AppRecordsPort<C>,
     collections: collectionTargetOf,
     region: regionOf,
     organization: organizationOf,
@@ -960,7 +965,7 @@ function partsOf<S>(server: AppServer<S>, setup: Setup<S>, reads: SetupReads): A
     get settings() { return read('settings'); },
     get schema() { return read('schema'); },
   };
-  const parts = server.create(partialPort<AppServerContext<S>>('context', context));
+  const parts = server.create(partialPort<AppServerContext<S, C>>('context', context));
   const other = Object.keys(parts).find((k) => !PARTS.includes(k as keyof AppServerParts)) ?? Object.keys(parts.on ?? {}).filter((k) => !EVENTS.includes(k)).map((k) => `on.${k}`)[0];
   if (other !== undefined) throw Object.assign(new Error('code_part_unsupported'), { part: other });
   return parts;
@@ -1187,7 +1192,7 @@ function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, pa
  * マニフェストの routes、schedules、checks、list_values、event_preview、publish_checks を、サーバーの routes、jobs、rules、recordListValues、preview、publishChecks から足す（組み立ての時点の値は、時間帯と週の始まりと設定値の既定で組む）
  * - 設定で足す規則は既定の組み立てに出ないので、そのコレクションの publish_check はマニフェストの checks に書く
  */
-export function appServerManifest<S>(server: AppServer<S>): AppManifest {
+export function appServerManifest<S, C>(server: AppServer<S, C>): AppManifest {
   const parts = partsOf(server, { site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { schema: { collections: [] }, resolved_collections: {} } }, { site: false, settings: false, schema: false });
   if (parts.draftCollections && !(server.app.manifest.settings ?? []).some((s) => s.drafts === true)) throw new Error('code_drafts_undeclared');
   const routes = codeRoutesOf(server.app.manifest, parts).map(codeRouteOf);
@@ -1201,7 +1206,7 @@ export function appServerManifest<S>(server: AppServer<S>): AppManifest {
 }
 
 /** 同梱のアプリの形のサーバーを、ホスティングするアプリのコードの入口にする（モジュールの既定の export にする） */
-export function appServerCode<S>(server: AppServer<S>): CodeHandler {
+export function appServerCode<S, C>(server: AppServer<S, C>): CodeHandler {
   const { manifest } = server.app;
   const reads: SetupReads = { site: false, settings: false, schema: false };
   let shared: AppServerParts | null = null;

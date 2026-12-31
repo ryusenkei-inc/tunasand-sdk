@@ -119,8 +119,8 @@ export const checkOfSaveChecks = (collectionId: (scope: AppScope, collection: st
 };
 
 /** 一覧のページを next が尽きるまで読む（ページ送りの画面を持たない利用者の仮の形。1要求ごとの上限は効き、拒否はそのページの拒否） */
-export async function allRecordPages(read: (page: AppPageRequest) => Promise<AppPortResult<AppRecordPage>>): Promise<AppPortResult<AppRecord[]>> {
-  const records: AppRecord[] = [];
+export async function allRecordPages<R>(read: (page: AppPageRequest) => Promise<AppPortResult<AppRecordPage<R>>>): Promise<AppPortResult<R[]>> {
+  const records: R[] = [];
   let cursor: string | undefined;
   do {
     const page = await read(cursor === undefined ? {} : { cursor });

@@ -268,14 +268,14 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
-  it('types --app が、コンソールの check_organization_app_manifests の本文と応答の形に合い、values_schema から型を書くこと', async () => {
+  it('types --app が、コンソールの check_organization_app_manifests の本文と応答の形に合い、record_values_schema から型を書くこと', async () => {
     const { dir, env } = signedIn();
     mkdirSync(join(dir, 'dist'));
     written(dir, 'dist/tunasand-app.json', { ...MANIFEST, collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] });
     written(dir, 'dist/app.json', { name: 'mypage' });
     const values = { type: 'object', properties: { size: { type: ['number', 'null'], 'x-problem': 'invalid_number' } }, additionalProperties: false };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
-      [`POST /v0/organizations/${ORG}/app-manifests:check`]: () => reply({ collections: { items: { values_schema: values, delivered_values_schema: null } } }),
+      [`POST /v0/organizations/${ORG}/app-manifests:check`]: () => reply({ collections: { items: { values_schema: values, record_values_schema: { ...values, properties: { _id: { type: 'string', readOnly: true }, ...values.properties }, required: ['_id'] }, delivered_values_schema: null } } }),
     }));
     vi.spyOn(terminal, 'out').mockImplementation(() => undefined);
     const file = join(dir, 'collections.ts');
@@ -439,11 +439,11 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     const TAG = '01a1e1a7-4c00-7b10-8b10-0000000000e1';
     const resolved = {
       kind: 'standard', title_field: 'name', body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
-      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', added_field_audience: 'public', fields: {},
+      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, record_values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', added_field_audience: 'public', fields: {},
       delivered_values_schema: { type: 'object', properties: { _id: { type: 'string' }, _slug: { type: 'string' }, name: { type: ['string', 'null'] } }, required: ['_id', '_slug'], additionalProperties: false },
     };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
-      'GET /v0/schema': () => reply({ schema: { collections: [{ id: TAG, slug: 'tag', fields: [{ key: 'name' }] }] }, revision: 1, resolved_collections: { [TAG]: resolved } }),
+      'GET /v0/schema': () => reply({ schema: { collections: [{ id: TAG, slug: 'tag', label: 'タグ', fields: [{ key: 'name', label: '名前', type: 'text' }] }] }, revision: 1, resolved_collections: { [TAG]: resolved } }),
     }));
     const file = join(tempDir(), 'content-types.ts');
     expect(await runTypesCli(['--out', file], ENV, fetcher)).toBe(TYPES_EXIT_CODES.ok);
