@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import { z } from 'zod';
-import { type AppContext, type AppDeliveryContext, type AppDeliveryRoute, type AppPortResult, type AppRecord, type AppRecordPage, type AppRoute, type AppScope, type AppServer, type AppServerParts, CALENDAR_PORT, checkOfSaveChecks, DELEGABLE, NO_SETTINGS, PERSON, SPEECH_TO_TEXT_PORT } from '../server.ts';
+import { type AppContext, type AppDeliveryContext, type AppDeliveryRoute, type AppPortResult, type AppRecord, type AppRecordPage, type AppRoute, type AppScope, type AppServer, type AppServerParts, CALENDAR_PORT, checkOfSaveChecks, conditionOf, DELEGABLE, NO_SETTINGS, PERSON, SPEECH_TO_TEXT_PORT } from '../server.ts';
 import type { CodeOperations } from '../code.ts';
 import { appServerCode, appServerManifest, idempotencyKeyOf, portValue } from './code.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
@@ -42,10 +42,11 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(paths).toEqual(['/app/collections/staff', `/collections/${COLLECTION}/records/s1?perspective=latest`, '/app/collections/staff', `/collections/${COLLECTION}/records/gone?perspective=latest`]);
   });
 
-  test('AppServer の C の AppCollections にある名前は、records の口が C のレコードの型で、ほかの名前と id は AppRecord で返すこと', async () => {
-    interface Staff { _id: string; title?: string | null }
+  test('AppServer の C の AppCollections にある名前は、records の口が C のレコードの型で、ほかの名前と id は AppRecord で返し、どちらも conditionOf で書き込みの条件にできること', async () => {
+    interface Staff { _id: string; _version?: number; _transition_id?: string | null; title?: string | null }
     interface Collections { staff: Staff }
     const titles: unknown[] = [];
+    const conditions: unknown[] = [];
     const typed: AppServer<unknown, Collections> = { ...server(() => ({})), create: ({ records }) => ({ check: async (scope) => {
       const named = portValue(await records.get(scope, 'staff', 's1'));
       const byId = portValue(await records.get(scope, COLLECTION, 's1'));
@@ -53,12 +54,15 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       expectTypeOf(byId).toEqualTypeOf<AppRecord | null>();
       expectTypeOf<Awaited<ReturnType<typeof records.list<'staff'>>>>().toEqualTypeOf<AppPortResult<AppRecordPage<Staff>>>();
       titles.push(named?.title, byId?.title_key);
+      if (named && byId) conditions.push(conditionOf('staff', named), conditionOf('staff', byId));
       return { issues: [], values: null };
     } }) };
-    const record = json({ _id: 's1', title_key: 'a' });
+    const record = json({ _id: 's1', _version: 3, _transition_id: null, title_key: 'a' });
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: record });
     await appServerCode(typed)({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
     expect(titles).toEqual(['a', 'a']);
+    expect(conditions).toEqual([{ collection: 'staff', record: 's1', version: 3, transition_id: null }, { collection: 'staff', record: 's1', version: 3, transition_id: null }]);
+    expect(() => conditionOf('staff', { _id: 's1' })).toThrow('record_version_unread');
   });
 
   test('読めないレコードは forbidden の結果、ほかの失敗は例外にすること', async () => {

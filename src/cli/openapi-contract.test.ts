@@ -439,7 +439,7 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     const TAG = '01a1e1a7-4c00-7b10-8b10-0000000000e1';
     const resolved = {
       kind: 'standard', title_field: 'name', body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
-      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, record_values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', added_field_audience: 'public', fields: {},
+      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, record_values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', record_pages: true, added_field_audience: 'public', fields: {},
       delivered_values_schema: { type: 'object', properties: { _id: { type: 'string' }, _slug: { type: 'string' }, name: { type: ['string', 'null'] } }, required: ['_id', '_slug'], additionalProperties: false },
     };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({

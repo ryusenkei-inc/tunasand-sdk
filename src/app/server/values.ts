@@ -131,8 +131,11 @@ export async function allRecordPages<R>(read: (page: AppPageRequest) => Promise<
   return { ok: true, value: records };
 }
 
-/** 読んだ時点の版と遷移の印を書き込みの条件にする */
-export const conditionOf = (collection: string, record: AppRecord): AppRecordCondition => ({ collection, record: record._id, version: Number(record._version), transition_id: typeof record._transition_id === 'string' ? record._transition_id : null });
+/** 読んだ時点の版と遷移の印を書き込みの条件にする（record は records の口のレコード。版を読んでいないレコードは例外） */
+export function conditionOf(collection: string, record: Pick<AppRecord, '_id' | '_version' | '_transition_id'>): AppRecordCondition {
+  if (record._version === undefined) throw new Error('record_version_unread');
+  return { collection, record: record._id, version: record._version, transition_id: record._transition_id ?? null };
+}
 
 /** ホスティングの提供者の設定のキー（enabled のほかは text。値の形は SITE_PWA_PATTERNS） */
 export const SITE_PWA_SETTINGS = {
