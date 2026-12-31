@@ -515,7 +515,7 @@ const html = richTextToHtml(record.body, {
 本文の値から作る値は、`richTextToHtml`と同じ入口（`@tunasand/sdk/site/delivery`と`@tunasand/sdk/app/server`）の関数で作る。サーバーが保存のときに作る計算の項目と同じ規則で、保存の前の値（プレビュー）にも使える。
 
 - `plainOf(content)`: 断片の列の文字（装飾とリンクは文字、インラインのコンポーネントは中の文字）。章の分割などで見出しの文字を使うときに使う
-- `excerptOf(body)`: 最初の見出しより前の段落の文字（計算の項目`excerpt`と同じ）
+- `excerptOf(body)`: 最初の見出しより前の段落の文字（計算の項目`excerpt`と同じ）。`@tunasand/sdk/seo`の`pageHeadOf`の説明の既定は、計算の項目`excerpt`の値がなければ（一覧で外した値、保存の前の値）本文からこれで作る
 - `linksOf(body)`: `/`で始まるサイト内へのリンク先（計算の項目`links`と同じ）
 - `citesOf(body)`: 注（インラインのコンポーネント`cite`）の出典のID（出現の順）
 

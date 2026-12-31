@@ -2,6 +2,8 @@ import type { ComputedKind } from './gen/app/types.gen.ts';
 import type { Collection, FieldDef, ResolvedCollection, ResolvedField } from './internal/schemaDocument.ts';
 import type { DeliveryClient } from './delivery/client.ts';
 import { sitePathOf } from './internal/sitePath.ts';
+import type { Body } from './delivery/richTextHtml.ts';
+import { excerptOf } from './delivery/richTextValues.ts';
 
 /* 公開の SDK のエントリポイント seo: ページの head の実効の値（SEO のアプリ）
    - サイトのコード、ワークスペースの画面、公開の前のチェック、MCP のルートが同じ関数で同じ値を得る
@@ -9,7 +11,7 @@ import { sitePathOf } from './internal/sitePath.ts';
      設定は SEO の配信のルート GET /v0/apps/seo/settings の collections の1件と site
    - 項目の解決: 題はコレクションの表示名のフィールド、説明・画像・Event の開始は SEO のアプリのコレクションごとの設定、
      検索に出さない・canonical・改稿日は固定の key の項目（SEO_FIELD_KEYS）
-   - 本文から作る値（説明の既定の抜粋、内部リンク）は、サーバーが保存のときに作る本文の計算の項目の値
+   - 本文から作る値（説明の既定の抜粋、内部リンク）は、サーバーが保存のときに作る本文の計算の項目の値。説明の既定は、抜粋の値がなければ（一覧で外した値、保存の前の値）本文から同じ規則の excerptOf で作る
    - ページのパスは、サーバーがスキーマから決めたレコードの _path（%符号化）を、サイトの正規の形（sitePathOf）にそろえた値
    - サイトは返した値を自分の head（title、meta、link、JSON-LD）に描く。Tunasand は HTML を書き換えない */
 
@@ -248,10 +250,12 @@ const filledPath = (path: string, record: SeoRecord): string | null => {
 
 const absolute = (origin: string | null, path: string | null): string | null => (origin && path ? new URL(path, origin).href : null);
 
-/** 本文の導入から作った説明（計算の項目の抜粋の値、なければ空） */
+/** 本文の導入から作った説明（計算の項目の抜粋に値があればその値、なければ本文から excerptOf で。どちらもなければ空） */
 function bodyDescriptionOf(record: SeoRecord, collection: SeoCollection): string {
   const excerpt = collection.computed.excerpt === undefined ? undefined : record[collection.computed.excerpt];
-  return typeof excerpt === 'string' ? descriptionOf(excerpt) : '';
+  if (typeof excerpt === 'string') return descriptionOf(excerpt);
+  const body = collection.fields.body === undefined ? undefined : record[collection.fields.body];
+  return Array.isArray(body) ? descriptionOf(excerptOf(body as Body)) : '';
 }
 
 /** 変数ごとの値（{サイトの名前}、{コレクションの名前}、{key}） */

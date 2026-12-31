@@ -104,14 +104,15 @@ describe('ページの head の実効の値', () => {
     });
   });
 
-  it('説明の入力の項目が既定値に勝ち、説明がなければ本文の計算の項目の抜粋にすること', () => {
+  it('説明の入力の項目が既定値に勝ち、説明がなければ本文の計算の項目の抜粋か本文の導入にすること', () => {
     expect(pageHeadOf(RECORD, column, SITE, ORIGIN)).toMatchObject({ description: '仕事内容と始め方を解説します。', description_source: 'field' });
     expect(pageHeadOf({ ...RECORD, description: ' ' }, column, SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
-    expect(pageHeadOf({ ...RECORD, description: '', excerpt: null }, column, SITE, ORIGIN)).toMatchObject({ description: '', description_source: 'none' });
+    expect(pageHeadOf({ ...RECORD, description: '', excerpt: null }, column, SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
+    expect(pageHeadOf({ ...RECORD, description: '', excerpt: null, body: null }, column, SITE, ORIGIN)).toMatchObject({ description: '', description_source: 'none' });
     expect(pageHeadOf(RECORD, seoCollectionOf(COLUMN, resolvedOfColumn()), SITE, ORIGIN)).toMatchObject({ description: '本文の導入です。', description_source: 'body' });
   });
 
-  it('本文の計算の項目を読み、本文から抜粋を作らないこと', () => {
+  it('本文の計算の項目の抜粋を先に読み、値がなければ本文からexcerptOfで作ること', () => {
     const computed: Collection = { ...COLUMN, fields: [...COLUMN.fields, { key: 'links', label: 'リンク先', type: 'text', multiple: true, computed: { kind: 'links', from: 'body' } }] };
     const seo = seoCollectionOf(computed, resolvedOfColumn(computed));
     expect(seo.computed).toEqual({ excerpt: 'excerpt', links: 'links' });
@@ -119,7 +120,7 @@ describe('ページの head の実効の値', () => {
     expect(seoCollectionOf(plain, resolvedOfColumn(plain)).computed).toEqual({});
     const listed = { ...RECORD, description: '', body: null, excerpt: '一覧の抜粋です。' };
     expect(pageHeadOf(listed, seo, SITE, ORIGIN)).toMatchObject({ description: '一覧の抜粋です。', description_source: 'body' });
-    expect(pageHeadOf({ ...listed, excerpt: null, body: RECORD.body }, seo, SITE, ORIGIN)).toMatchObject({ description: '', description_source: 'none' });
+    expect(pageHeadOf({ ...listed, excerpt: null, body: [{ type: 'paragraph', content: ['保存の前の', { text: '導入', marks: ['bold'] }, 'です。'] }, { type: 'heading', level: 2, content: ['見出し'] }] }, seo, SITE, ORIGIN)).toMatchObject({ description: '保存の前の導入です。', description_source: 'body' });
   });
 
   it('説明の入力は本文の導入と同じ長さに切り、入力の値は変えないこと', () => {
