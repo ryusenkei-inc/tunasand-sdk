@@ -2,7 +2,8 @@
    - QueryClient は画面のセッションごとに1つ（mountScreen が作り、screenElement が渡し、知らせ end で clear する）
    - 橋渡しの読みの key は ['tunasand.api', ...パスの区切り, { method, query, body }]。key が 'tunasand.' で始まる読みは SDK のもの
    - 読みは key の変化と画面の終わりで signal を取り消し、古い応答を捨てる */
-import { keepPreviousData, QueryClient, type QueryKey, useMutation, useQueries, useQuery, useQueryClient, type UseMutationOptions, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, QueryClient, type QueryKey, useIsMutating, useMutation, useQueries, useQuery, useQueryClient, type UseMutationOptions, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { useId } from 'react';
 import { DataApiError } from '../../internal/apiClient.ts';
 import type { Bridge } from '../bridge/port.ts';
 import type { BridgeApiMethod, BridgeCanArea, BridgeDisplayNameKind } from '../bridge/protocol.ts';
@@ -41,7 +42,7 @@ export type ApiReadOptions = ReadOptions & Readonly<{ method?: 'GET' | 'POST'; p
 /** 書き込みの指定（path は入力から作ってよい。本文は body、なければ入力（DELETE は本文を送らない）。invalidates は成功の後に読み直すパスの前方一致で、なければセッションのすべての読み） */
 export type ApiWriteOptions<I> = Readonly<{ method: Exclude<BridgeApiMethod, 'GET'>; path: string | ((input: I) => string); body?: (input: I) => unknown; invalidates?: readonly string[] }>;
 
-/** 書き込み（run は応答の本文を返し、失敗は DataApiError で拒む。pending は書いている間） */
+/** 書き込み（run は応答の本文を返し、失敗は DataApiError で拒む。pending は run が1つでも動いている間、error は最後の失敗） */
 export type Write<I, T> = Readonly<{ run: (input: I) => Promise<T>; pending: boolean; error: Error | null }>;
 
 /** パスの key の区切り（最後の区切りの :verb は分け、区切りごとに復号する） */
@@ -117,8 +118,10 @@ export const apiWriteOf = <I, T>(bridge: Bridge, client: QueryClient, { method, 
 
 /** 橋渡しの API の書き込み */
 export function useApiWrite<I = void, T = unknown>(options: ApiWriteOptions<I>): Write<I, T> {
-  const mutation = useMutation(apiWriteOf<I, T>(useBridge(), useQueryClient(), options));
-  return { run: mutation.mutateAsync, pending: mutation.isPending, error: mutation.error };
+  const mutationKey = ['tunasand.write', useId()];
+  const mutation = useMutation({ ...apiWriteOf<I, T>(useBridge(), useQueryClient(), options), mutationKey });
+  const running = useIsMutating({ mutationKey });
+  return { run: mutation.mutateAsync, pending: running > 0, error: mutation.error };
 }
 
 const sorted = <T extends string>(values: readonly T[]): T[] => [...new Set(values)].sort();
