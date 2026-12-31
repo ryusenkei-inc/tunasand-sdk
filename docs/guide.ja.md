@@ -185,16 +185,17 @@ limit=20&offset=40                                       # レスポンスに to
   - 展開した参照は`_id`と`_slug`を常に返し、本文の種類の項目とほかのシステムの値は含めない。一覧で本文の種類の項目を選ぶと400
 - Tunasandが実装しない範囲: 部分一致・まとまりと複数の値の項目の条件・`total`・`or`の入れ子・深い展開は、DBで重く、クエリの多様さでキャッシュも効かない。重い検索や集計は、導入先が変更の一覧で自分の側にコピーして行う
 
-SDKの`ListQuery`は、スキーマを`as const`の定数で持つときに、項目のkeyと演算と値の型を絞り込む。`Selected`は`fields`の選択から1件の型を導く（参照先のコレクションはコンテンツスキーマから引く）。
+SDKの`client.page`は、一覧の指定（`limit`、`cursor`、`order`、`ids`、`fields`、`filter`。絞り込みの型は`ListFilter`）をこのクエリにする。`client.find`と`client.get`はクエリの組（`fields`はコンマで区切った文字）を受ける。返す1件の型は、`tunasand types`の生成の`ContentTypes`から渡す（`fields`の選択と展開は型に表さないので、選んだ項目は`Pick`で絞る）。
 
 ```ts
-import { createDeliveryClient, listParams, recordsPath, type Selected } from '@tunasand/sdk/site/delivery';
+import { createDeliveryClient, recordsPath } from '@tunasand/sdk/site/delivery';
+import type { ContentTypes } from './content-types.ts';
 
 const part = await client.page(recordsPath('parts'), { limit: 1, filter: { gtin: '4901234567894' } });
 const fields = ['title', 'writers.name', 'series.*'] as const;
-type Card = Selected<typeof POST, (typeof fields)[number], typeof MODEL>;
+type Card = Pick<ContentTypes['post'], '_id' | '_slug' | 'title' | 'writers' | 'series'>;
 const cards = await client.page<Card>(recordsPath('post'), { limit: 20, fields, filter: { title: { begins: 'GPU' } } });
-const one = await client.find<Card>(recordsPath('post', 'p1'), listParams({ fields }));
+const one = await client.find<Card>(recordsPath('post', 'p1'), { fields: fields.join(',') });
 ```
 
 ## 変更の一覧（0.16.0から）
