@@ -1,7 +1,7 @@
 import type { AppPortFailure, ErrorCode, ErrorParams, Issue, IssueInput } from './types.ts';
 import { problemOf } from '../../internal/messages.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../internal/wire.ts';
-import { ERROR_STATUS, newUuidV7 } from './values.ts';
+import { errorStatusOf, newUuidV7 } from './values.ts';
 import type { z } from 'zod';
 
 /* エラーの応答: API と同じ problem+json のコードと引数（code・params・request_id、状態はコードから）
@@ -26,7 +26,7 @@ export function appFailure(request: Request, code: Exclude<ErrorCode, 'network_e
   const given = request.headers.get(REQUEST_ID_HEADER);
   const requestId = given && REQUEST_ID_FORM.test(given) ? given : newUuidV7();
   const { issues, ...rest } = extra;
-  const body = { status: ERROR_STATUS[code], code, request_id: requestId, ...(params && { params }), ...rest, ...(issues && { issues: [...issues] }) };
+  const body = { status: errorStatusOf(code), code, request_id: requestId, ...(params && { params }), ...rest, ...(issues && { issues: [...issues] }) };
   return new Response(JSON.stringify(body), { status: body.status, headers: { 'content-type': PROBLEM_CONTENT_TYPE, [REQUEST_ID_HEADER]: requestId } });
 }
 

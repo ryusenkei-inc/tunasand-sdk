@@ -1,7 +1,19 @@
 import type { ImageAspect, ImageFormat, ImageQuality, MediaCompleted, MediaFailure, MediaFailureCode, MediaReportedUsage, SpeechRequest, SpeechVoice, TranscriptionOutcome, TranscriptionTimestamps } from './types.ts';
 import type { AppScope } from '../server/declarations.ts';
 import type { ImageInputTokenKind } from '../../gen/app/types.gen.ts';
-import { ImageAspectSchema, ImageFormatSchema, SpeechFormatSchema, SpeechRequestSchema } from '../../gen/app/schemas.gen.ts';
+import {
+  DiarizationCapabilitySchema,
+  ImageAspectSchema,
+  ImageEditCapabilitySchema,
+  ImageFormatSchema,
+  ImageMaskCapabilitySchema,
+  ImageTransparentCapabilitySchema,
+  SpeechFormatSchema,
+  SpeechRequestSchema,
+  TimestampsCapabilitySchema,
+  VocabularyCapabilitySchema,
+  VoiceCloneCapabilitySchema,
+} from '../../gen/app/schemas.gen.ts';
 import type { CodeFetchInit } from '../code.ts';
 import type { PortFileReference, PortFileUrl } from './files.ts';
 
@@ -9,14 +21,14 @@ import type { PortFileReference, PortFileUrl } from './files.ts';
 
 /** 能力のキー（マニフェストの provides の capabilities。スキルの requires の capabilities も同じキー） */
 export const MEDIA_CAPABILITIES = {
-  timestamps: 'timestamps.segment',
-  diarization: 'speaker.diarization',
-  vocabulary: 'vocabulary.terms',
-  edit: 'image.edit',
-  mask: 'image.mask',
-  transparent: 'image.transparent',
-  clone: 'voice.clone',
-} as const satisfies Readonly<Record<string, string>>;
+  timestamps: TimestampsCapabilitySchema.const,
+  diarization: DiarizationCapabilitySchema.const,
+  vocabulary: VocabularyCapabilitySchema.const,
+  edit: ImageEditCapabilitySchema.const,
+  mask: ImageMaskCapabilitySchema.const,
+  transparent: ImageTransparentCapabilitySchema.const,
+  clone: VoiceCloneCapabilitySchema.const,
+} as const;
 
 /** 上限（生成の枚数、1回の合成の文字数は文書の SpeechRequest、AI の画面の音声入力の1回の録音の長さ） */
 export const MEDIA_LIMITS = { imagesMax: 4, speechMaxChars: SpeechRequestSchema.properties.text.maxLength, dictationMaxMs: 180_000 } as const;

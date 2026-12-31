@@ -2,6 +2,13 @@
    本体の同じ値の写し。公開の入口に出る値は本体の試験が照合し、CLI が呼ぶ操作と本文は openapi-contract.test.ts が文書に対して確かめる */
 
 import { EndUsersSettingsBodySchema } from '../gen/workspace/schemas.gen.ts';
+import { ErrorCodeSchema } from '../gen/app/schemas.gen.ts';
+import errors from '@tunasand/spec/definitions/errors.json' with { type: 'json' };
+import type { ListCollectionRecordsData } from '../gen/workspace/types.gen.ts';
+
+/** 配信の読み取りの要求のヘッダーとクエリの名前（文書の list_collection_records の parameters） */
+type ReadHeader = keyof NonNullable<ListCollectionRecordsData['headers']>;
+type ReadQuery = keyof NonNullable<ListCollectionRecordsData['query']>;
 
 /** 失敗の応答の本文の形（RFC 9457） */
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
@@ -10,7 +17,7 @@ export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 export const DELIVERY_MARK_HEADERS = { stale: 'tunasand-stale', partial: 'tunasand-partial' } as const satisfies Record<string, string>;
 
 /** 呼び出しの主体を名指すヘッダー（エンドユーザーの代理、資格、セッション）。付いた要求の応答は主体ごとに違うため、共有のキャッシュに置かない */
-export const CALLER_HEADERS = ['tunasand-end-user', 'authorization', 'cookie'] as const;
+export const CALLER_HEADERS = ['tunasand-end-user' satisfies ReadHeader, 'authorization', 'cookie'] as const;
 
 /** 主体を名指す要求か */
 export const namesCaller = (headers: Headers): boolean => CALLER_HEADERS.some((name) => headers.has(name));
@@ -22,7 +29,7 @@ export const publicCacheFor = (maxAgeSec: number): string => `public, max-age=${
 export type PerspectiveName = 'published' | 'latest';
 
 /** 読む版の選択のクエリの名前 */
-export const PERSPECTIVE_QUERY = { perspective: 'perspective', revision: 'revision', at: 'at' } as const satisfies Readonly<Record<string, string>>;
+export const PERSPECTIVE_QUERY = { perspective: 'perspective', revision: 'revision', at: 'at' } as const satisfies Readonly<Record<string, ReadQuery>>;
 
 /** ホスティングのサイトのコードに渡す配信の操作の名前 */
 export const DELIVERY_OPERATION_NAME = 'delivery';
@@ -66,11 +73,13 @@ export type FormBotChallenge = Readonly<{ provider: 'turnstile'; site_key: strin
 /** エンドユーザーのイベントの名前 */
 export const END_USER_EVENTS = { statusChanged: 'end_user.status_changed', deleted: 'end_user.deleted', merged: 'end_user.merged' } as const satisfies Record<string, `${string}.${string}`>;
 
-/** エンドユーザーの API の業務の失敗のコード（ほかは配信 API の共通のエラー） */
-export const END_USER_API_ERRORS = ['invalid_id_token', 'end_user_not_linked', 'end_user_pending', 'not_found', 'already_linked', 'merge_conflict', 'invalid_state', 'invalid_invite', 'invalid_end_user_token', 'forbidden', 'version_conflict', 'duplicate_id'] as const;
+const apiErrorsOf = (codes: readonly string[]) => ErrorCodeSchema.enum.filter((code) => codes.includes(code));
+
+/** エンドユーザーの API の業務の失敗のコード（ほかは配信 API の共通のエラー。文書の definitions/errors.json の apis） */
+export const END_USER_API_ERRORS = apiErrorsOf(errors.apis.end_users);
 
 /** 本人のレコードのエンドポイント（/collections/<コレクション>/records）の業務の失敗のコード */
-export const SELF_API_ERRORS = ['not_found', 'forbidden', 'invalid_input', 'save_unmet', 'version_conflict', 'invalid_state', 'rate_limited', 'invalid_end_user_token'] as const;
+export const SELF_API_ERRORS = apiErrorsOf(errors.apis.self);
 
 const GRACE_SEC = EndUsersSettingsBodySchema.properties.grace_sec;
 

@@ -1,7 +1,7 @@
 /* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ。文書にある列挙と上限は生成の schemas.gen.ts から読む */
 
 import { EventEffectSchema, LabelColorSchema, RunLogEntrySchema } from '../gen/workspace/schemas.gen.ts';
-import type { Level } from '../gen/workspace/types.gen.ts';
+import type { GetCollectionRecordData, Level } from '../gen/workspace/types.gen.ts';
 
 /** エンドユーザーの台帳を表す対象（アクティビティのコレクション、キーの対象） */
 export const END_USERS_KEY_TARGET = '@end_users';
@@ -52,7 +52,7 @@ export const FILE_SIZE_MAX = 10 * 1024 * 1024;
 export const JSON_BODY_MAX = 1024 * 1024;
 
 /** ロールの表示の確認で、確かめるロールの ID を送るヘッダー（画面のログインの GET だけ） */
-export const VIEW_AS_HEADER = 'tunasand-view-as';
+export const VIEW_AS_HEADER = 'tunasand-view-as' satisfies keyof NonNullable<GetCollectionRecordData['headers']>;
 
 /** ラベルの上限（bulkMax は1回の付け外しの相手の数） */
 export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const;

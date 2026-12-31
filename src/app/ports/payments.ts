@@ -1,9 +1,9 @@
-import { PaymentCheckoutSchema, PriceViewSchema, SaleOfferSchema, SubscriptionStatusSchema } from '../../gen/app/schemas.gen.ts';
+import { PaymentCheckoutCapabilitySchema, PaymentCheckoutSchema, PriceViewSchema, SaleOfferSchema, SubscriptionStatusSchema } from '../../gen/app/schemas.gen.ts';
 
 /* 決済のポートの値（型は文書 app.json の生成。手数料の率と額はコアが要求と手数料の条件の値で渡す） */
 
 /** 決済のチャネルの能力 */
-export const PAYMENT_CHECKOUT_CAPABILITY = 'payment.checkout';
+export const PAYMENT_CHECKOUT_CAPABILITY = PaymentCheckoutCapabilitySchema.const;
 /** 申し込みの戻り先の、外部のサービスの申し込みの ID の印 */
 export const PAYMENT_CHECKOUT_REF = '{CHECKOUT_REF}';
 export const SUBSCRIPTION_STATUSES = SubscriptionStatusSchema.enum;

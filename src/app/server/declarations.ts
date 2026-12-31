@@ -1201,7 +1201,7 @@ export type AppDispatchRequest = Readonly<{ body: Uint8Array; headers: Headers }
 
 /**
  * 本人確認の往復の口
- * - start: 本人確認の入口の URL。種類が identify_url を持たないか設定が未入力のチャネルは null（切符を作らない）
+ * - start: 本人確認の入口の URL。種類が identify_url を持たないか設定の値がないチャネルは null（切符を作らない）
  *   動いていないかないチャネルは not_found（target は channel）、戻り先が始めたアプリのサイトのページでなければ invalid_input（target は return_to）
  * - redeem: 始めたインストールだけが1回だけ引き換えられる。本人のエンドユーザーの ID、拒否、未完了、期限切れ、ほかのインストールの切符は null
  * - inspect: 切符のチャネル（このインストールに結んだチャネルの、使える切符だけ。ほかは null）

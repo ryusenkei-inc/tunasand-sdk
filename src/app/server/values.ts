@@ -8,21 +8,34 @@ import { API_BASE } from '../../internal/apiBase.ts';
 import type { ListPage } from '../../api/pages.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import { ViewCalendarSchema } from '../../gen/workspace/schemas.gen.ts';
-import { SitePrerenderRuleSchema } from '../../gen/app/schemas.gen.ts';
+import {
+  CalendarPortIdSchema,
+  DisplayNamesPortIdSchema,
+  HostingPortIdSchema,
+  ImageGenerationPortIdSchema,
+  MailTransportPortIdSchema,
+  MessagePortIdSchema,
+  PaymentPortIdSchema,
+  SearchPortIdSchema,
+  SitePrerenderRuleSchema,
+  SpeechToTextPortIdSchema,
+  TextToSpeechPortIdSchema,
+} from '../../gen/app/schemas.gen.ts';
 import { isBotUserAgent } from '@ryusenkei/web/analytics';
+import errors from '@tunasand/spec/definitions/errors.json' with { type: 'json' };
 
-/** 口の ID（マニフェストの requires と provides に書く名前） */
-export const DISPLAY_NAMES_PORT = 'tunasand:display-names@1';
-export const CALENDAR_PORT = 'tunasand:calendar@1';
-export const HOSTING_PORT = 'tunasand:hosting@1';
-export const SPEECH_TO_TEXT_PORT = 'tunasand:speech-to-text@1';
-export const IMAGE_GENERATION_PORT = 'tunasand:image-generation@1';
-export const TEXT_TO_SPEECH_PORT = 'tunasand:text-to-speech@1';
-export const MESSAGE_PORT = 'tunasand:message@1';
-export const PAYMENT_PORT = 'tunasand:payment@1';
-export const SEARCH_PORT = 'tunasand:search-performance@1';
+/** 口の ID（マニフェストの requires と provides に書く名前。文書の <口>PortId） */
+export const DISPLAY_NAMES_PORT = DisplayNamesPortIdSchema.const;
+export const CALENDAR_PORT = CalendarPortIdSchema.const;
+export const HOSTING_PORT = HostingPortIdSchema.const;
+export const SPEECH_TO_TEXT_PORT = SpeechToTextPortIdSchema.const;
+export const IMAGE_GENERATION_PORT = ImageGenerationPortIdSchema.const;
+export const TEXT_TO_SPEECH_PORT = TextToSpeechPortIdSchema.const;
+export const MESSAGE_PORT = MessagePortIdSchema.const;
+export const PAYMENT_PORT = PaymentPortIdSchema.const;
+export const SEARCH_PORT = SearchPortIdSchema.const;
 /** メールの送信の部品（provides に書くと、プロジェクトのメールの送信をこのアプリの mailTransport で送る） */
-export const MAIL_TRANSPORT_PORT = 'tunasand:mail-transport@1';
+export const MAIL_TRANSPORT_PORT = MailTransportPortIdSchema.const;
 
 /** 実行中に作る行の ID（UUID v7） */
 export function newUuidV7(now = Date.now()): string {
@@ -351,99 +364,14 @@ const COLLECTION_SIZE_LIMITS = {
   serviceAccounts: 50,
 } as const satisfies Readonly<Record<CollectionSize, number>>;
 
-/** エラーのコードの HTTP の状態 */
-export const ERROR_STATUS = {
-  invalid_input: 400,
-  graphql_cost_exceeded: 400,
-  aggregation_too_large: 400,
-  graphql_document_required: 400,
-  graphql_document_not_found: 404,
-  graphql_document_invalid: 422,
-  idempotency_key_required: 400,
-  idempotency_key_mismatch: 422,
-  idempotency_key_in_use: 409,
-  transition_unmet: 400,
-  publish_unmet: 400,
-  save_unmet: 400,
-  version_required: 400,
-  file_required: 400,
-  file_too_large: 400,
-  unsupported_image: 400,
-  unsupported_file: 400,
-  invalid_dimensions: 400,
-  https_required: 400,
-  invalid_style: 400,
-  uuid_not_accepted: 400,
-  login_required: 401,
-  invalid_mcp_token: 401,
-  invalid_cli_token: 401,
-  mcp_signature_invalid: 401,
-  inbound_signature_invalid: 401,
-  invalid_account_token: 401,
-  read_token_required: 401,
-  api_key_required: 401,
-  invalid_api_key: 401,
-  invalid_id_token: 401,
-  invalid_app_token: 401,
-  invalid_end_user_token: 401,
-  account_not_found: 403,
-  invalid_read_token: 401,
-  api_key_forbidden: 403,
-  mcp_not_allowed: 403,
-  cli_not_allowed: 403,
-  admin_only: 403,
-  operator_read_only: 403,
-  operator_closed: 403,
-  not_trial: 403,
-  not_live: 403,
-  forbidden: 403,
-  bot_challenge_failed: 403,
-  create_requires_publish: 403,
-  no_linked_record: 403,
-  own_only: 403,
-  personal_data_off: 403,
-  not_visible: 403,
-  edit_requires_publish: 403,
-  cannot_remove_self: 403,
-  cannot_change_owner: 403,
-  app_requirement: 409,
-  not_found: 404,
-  end_user_not_linked: 404,
-  end_user_pending: 409,
-  method_not_allowed: 405,
-  in_use: 409,
-  duplicate_name: 409,
-  duplicate_email: 409,
-  duplicate_id: 409,
-  duplicate_slug: 409,
-  version_conflict: 409,
-  incomplete: 500,
-  record_locked: 409,
-  invalid_state: 409,
-  still_published: 409,
-  last_admin: 409,
-  exceeds_own: 403,
-  reauth_required: 401,
-  approval_required: 403,
-  plan_feature_required: 403,
-  usage_limit_reached: 409,
-  stale: 409,
-  approval_closed: 409,
-  already_linked: 409,
-  merge_conflict: 409,
-  invalid_invite: 409,
-  cursor_expired: 410,
-  client_outdated: 410,
-  body_too_large: 413,
-  rate_limited: 429,
-  upstream_failed: 502,
-  not_configured: 503,
-  unavailable: 503,
-  writes_paused: 503,
-  environment_frozen: 503,
-  job_failed: 500,
-  internal_error: 500,
-} as const satisfies Readonly<Record<AppPortErrorCode, number>>;
+const ERROR_STATUSES: ReadonlyMap<string, number> = new Map(errors.codes.map(({ code, status }) => [code, status]));
+
+/** エラーのコードの HTTP の状態（文書の definitions/errors.json） */
+export const errorStatusOf = (code: AppPortErrorCode): number => {
+  const status = ERROR_STATUSES.get(code);
+  if (status === undefined) throw new Error(`error_status_unknown: ${code}`);
+  return status;
+};
 
 /** 設定値の問題の既定の形（field は項目名） */
 const settingProblemText = (p: SettingProblem, field: string): string => problemText({ code: `setting_${p.problem}`, params: { ...p.params, field } });

@@ -115,7 +115,7 @@ export function formDestination(collection: string, { client = createFormsClient
   };
 }
 
-/** 受け取った送信の値を Tunasand に送る（未入力の項目は送らない） */
+/** 受け取った送信の値を Tunasand に送る（空の項目は送らない） */
 const submitSubmission = (client: FormsClient, collection: string, submission: Parameters<Destination['deliver']>[0], options: FormSubmitOptions): Promise<FormSubmitCall> => {
   const values = Object.fromEntries(Object.entries(submission.values).filter((entry): entry is [string, string | readonly string[]] => entry[1] !== undefined));
   return client.submit(collection, values, options);
