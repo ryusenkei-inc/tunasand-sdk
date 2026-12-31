@@ -18,7 +18,8 @@ import { manifestWithoutSchema } from './artifact/manifest.ts';
      dist/build/: コードの束（server/index.js）と tunasand-build.json
      dist/artifact/: サイトの成果物（tunasand site build と同じ buildSite）
      dist/ui/: 画面のコード（src/screens.tsx の束 index.js。マニフェストに画面のコードで描く画面があるアプリだけ。束に zod を入れない）
-   - check: dist/ を読み、tunasand-app.json をマニフェストの JSON Schema（@tunasand/spec、SDK の束に含める）に当て、画面の束の読み込みを検査する
+   - build と check は、コードの束（appServerCode の組み立て）を読んで、宣言と処理の名前の過不足を検査する
+   - check: dist/ を読み、tunasand-app.json をマニフェストの JSON Schema（@tunasand/spec、SDK の束に含める）に当て、画面の束とコードの束の読み込みを検査する
      --manifest <tunasand-app.json> はそのマニフェストだけを検査する（サイト）
    - 公開は tunasand publish（dist/ を読む、login.ts） */
 
@@ -46,6 +47,7 @@ const MESSAGES = {
   notBuilt: (dir: string) => `app_not_built: ${dir}（tunasand build）`,
   manifestUnreadable: (file: string) => `manifest_unreadable: ${file}`,
   manifestProblem: (file: string, path: string, message: string) => `${file}: ${path} (${message})`,
+  serverProblem: (file: string, message: string) => `app_server_unreadable: ${file} (${message})`,
   uiProblem: (file: string, line: number, problem: string, detail: string) => `${file}:${line} [${problem}] ${detail}`,
   built: (dir: string) => `built: ${dir}`,
   checked: (dir: string) => `checked: ${dir}`,
@@ -158,11 +160,23 @@ function uiProblems(dir: string): string[] {
   );
 }
 
+/** コードの束の読み込みの問題の行（束の読み込みは appServerCode の組み立てで宣言と処理の名前の過不足を例外にする。束がなければ空） */
+async function serverProblems(dir: string): Promise<string[]> {
+  const file = join(dir, ENTRY);
+  if (!existsSync(file)) return [];
+  try {
+    await import(pathToFileURL(file).href);
+    return [];
+  } catch (e) {
+    return [MESSAGES.serverProblem(file, e instanceof Error ? e.message : String(e))];
+  }
+}
+
 /** アプリの dist/ か、--manifest のファイルの検査 */
-function checkApp(dir: string, manifest: string | undefined): number {
+async function checkApp(dir: string, manifest: string | undefined): Promise<number> {
   const out = join(dir, APP_DIST.dir);
   if (manifest === undefined && !existsSync(join(out, APP_DIST.manifest))) return (console.error(MESSAGES.notBuilt(out)), APP_EXIT_CODES.failed);
-  const problems = manifest === undefined ? [...manifestFileProblems(join(out, APP_DIST.manifest)), ...uiProblems(join(out, APP_DIST.ui))] : manifestFileProblems(manifest);
+  const problems = manifest === undefined ? [...manifestFileProblems(join(out, APP_DIST.manifest)), ...uiProblems(join(out, APP_DIST.ui)), ...(await serverProblems(join(out, APP_DIST.build, 'server')))] : manifestFileProblems(manifest);
   for (const problem of problems) console.error(problem);
   if (problems.length) return APP_EXIT_CODES.refused;
   console.log(MESSAGES.checked(manifest ?? out));
@@ -175,7 +189,7 @@ export async function runAppCli(command: 'build' | 'check', argv: readonly strin
   if (!options) return (console.error(MESSAGES.usage), APP_EXIT_CODES.failed);
   const dir = resolve(options.dir ?? '.');
   try {
-    if (command === 'check') return checkApp(dir, options.manifest === undefined ? undefined : resolve(options.manifest));
+    if (command === 'check') return await checkApp(dir, options.manifest === undefined ? undefined : resolve(options.manifest));
     return await buildApp(dir, resolve(options['env-dir'] ?? dir), env);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));

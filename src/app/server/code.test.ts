@@ -25,6 +25,15 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     } } as unknown as CodeOperations;
     return { ops, paths };
   };
+  /** 投げた例外（投げなければ undefined） */
+  const thrown = (run: () => unknown): unknown => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   /** 定義に足す宣言（マニフェストの宣言と、名前つきの経路の宣言） */
   type Declared = Readonly<{ manifest?: Partial<Omit<AppManifest, 'routes' | 'delivery_routes'>>; routes?: Readonly<Record<string, AppRouteDeclaration>>; deliveryRoutes?: Readonly<Record<string, AppDeliveryRouteDeclaration>> }>;
@@ -79,9 +88,9 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }) });
     const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
     await expect(appServerCode(server(({ records }) => ({ check: async (scope) => (await records.query(scope, 'staff', { q: 'x' }), { issues: [], values: null }) })))(check, ops)).rejects.toThrow('code_port_unsupported');
-    await expect(appServerCode(server(({ boundCollectionOf }) => (void boundCollectionOf, {})))(check, ops)).rejects.toThrow('code_port_unsupported');
-    await expect(appServerCode(server(() => ({ jobs: {}, connections: {} }) as AppServerParts))(check, ops)).rejects.toMatchObject({ message: 'code_part_unsupported', part: 'connections' });
-    await expect(appServerCode(server(() => ({ on: { 'record.created': async () => {} } as AppServerParts['on'] })))(check, ops)).rejects.toMatchObject({ message: 'code_part_unsupported', part: 'on.record.created' });
+    expect(() => appServerCode(server(({ boundCollectionOf }) => (void boundCollectionOf, {})))).toThrow('code_port_unsupported');
+    expect(thrown(() => appServerCode(server(() => ({ jobs: {}, connections: {} }) as AppServerParts)))).toMatchObject({ message: 'code_part_unsupported', part: 'connections' });
+    expect(thrown(() => appServerCode(server(() => ({ on: { 'record.created': async () => {} } as AppServerParts['on'] }))))).toMatchObject({ message: 'code_part_unsupported', part: 'on.record.created' });
     await expect(appServerCode(server(() => ({})))(check, ops)).rejects.toThrow('code_trigger_unregistered');
     await expect(appServerCode(server(() => ({})))(CALLS.event, ops)).rejects.toThrow('code_trigger_unregistered');
   });
@@ -242,8 +251,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(await only({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).toEqual({ issues: [], values: null });
     const both = appServerCode(server(() => ({ rules, check: async () => ({ issues: [{ path: 'x', code: 'own', message: 'm' }], values: null }) }), { manifest: { checks } }));
     expect(await both(publish('submit'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_submit', message: 't:standard' }, { path: 'x', code: 'own', message: 'm' }], values: null });
-    const unchecked = appServerCode(server(() => ({ rules }), { manifest: { checks: [checks[0]!] } }));
-    await expect(unchecked(publish('publish'), ops)).rejects.toMatchObject({ message: 'code_rule_unchecked', target: 'tag' });
+    expect(thrown(() => appServerCode(server(() => ({ rules }), { manifest: { checks: [checks[0]!] } })))).toMatchObject({ message: 'code_rule_unchecked: tag', target: 'tag' });
     await expect(appServerCode(server(() => ({ rules: [rule('by_id', COLLECTION, ['publish'])] })))(publish('publish'), ops)).resolves.toBeDefined();
   });
 
@@ -257,8 +265,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(await code(publish('publish'), ops)).toEqual({ issues: [{ path: '', code: 'k.meta', message: 't' }], values: null });
     expect(await code(publish('submit'), ops)).toEqual({ issues: [], values: null });
     expect(await code(publish('publish', '01900000-0000-7000-8000-0000000000ff'), ops)).toEqual({ issues: [], values: null });
-    await expect(appServerCode(server(() => ({ publishChecks }), { manifest: { publish_checks: ['k.meta', 'k.other'] } }))(publish('publish'), ops)).rejects.toMatchObject({ message: 'code_publish_check_undeclared', target: 'k.submit' });
-    await expect(appServerCode(server(() => ({ publishChecks: [publishChecks[0]!] }), { manifest: { publish_checks: ['k.meta', 'k.gone'] } }))(publish('publish'), ops)).rejects.toMatchObject({ message: 'code_publish_check_unhandled', target: 'k.gone' });
+    expect(thrown(() => appServerCode(server(() => ({ publishChecks }), { manifest: { publish_checks: ['k.meta', 'k.other'] } })))).toMatchObject({ message: 'code_publish_check_undeclared: k.submit', target: 'k.submit' });
+    expect(thrown(() => appServerCode(server(() => ({ publishChecks: [publishChecks[0]!] }), { manifest: { publish_checks: ['k.meta', 'k.gone'] } })))).toMatchObject({ message: 'code_publish_check_unhandled: k.gone', target: 'k.gone' });
   });
 
   test('region を、プロジェクトの国、通貨、時間帯から組むこと', async () => {
@@ -493,13 +501,15 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('screen のある要求を組み立てを通さずに endUserScreen に渡し、ないサーバーは失敗すること', async () => {
     const seen: unknown[] = [];
     const endUserScreen = async (request: Request, context?: Readonly<{ apiOrigin: string; apiBase: string }>) => (seen.push([new URL(request.url).pathname, context]), new Response('<p>'));
-    const create = () => {
-      throw new Error('assembled');
-    };
+    let created = 0;
+    const create = () => ((created += 1), {});
     const request = () => new Request('https://i1--embed.example.app/plans');
-    const res = (await appServerCode({ ...server(create), endUserScreen })({ trigger: 'request', request: request(), screen: { apiOrigin: 'https://api.example' } }, operations)) as Response;
+    const code = appServerCode({ ...server(create), endUserScreen });
+    const built = created;
+    const res = (await code({ trigger: 'request', request: request(), screen: { apiOrigin: 'https://api.example' } }, operations)) as Response;
     expect(await res.text()).toBe('<p>');
     expect(seen).toEqual([['/plans', { apiOrigin: 'https://api.example', apiBase: `https://api.example${API_BASE}` }]]);
+    expect(created).toBe(built);
     await expect(appServerCode(server(create))({ trigger: 'request', request: request(), screen: { apiOrigin: 'https://api.example' } }, operations)).rejects.toThrow('code_route_unknown');
   });
 
@@ -568,8 +578,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     await expect(code({ trigger: 'schedule', name: 'k-once', scheduledAt: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
     expect(ran).toEqual(['k.daily']);
     const call = { trigger: 'schedule', name: 'k-daily', scheduledAt: 't' } as const;
-    await expect(appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily'), 'k-gone': job('k.gone') } }), { manifest: { schedules } }))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_job_undeclared', target: 'k-gone' });
-    await expect(appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily', { oneTime: true }) } }), { manifest: { schedules } }))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_job_unhandled', target: 'k-daily' });
+    expect(thrown(() => appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily'), 'k-gone': job('k.gone') } }), { manifest: { schedules } })))).toMatchObject({ message: 'code_job_undeclared: k-gone', target: 'k-gone' });
+    expect(thrown(() => appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily', { oneTime: true }) } }), { manifest: { schedules } })))).toMatchObject({ message: 'code_job_unhandled: k-daily', target: 'k-daily' });
   });
 
   test('部品 preview はマニフェストの event_preview と合い、要求の preview で答えを JSON で返すこと', async () => {
@@ -579,8 +589,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const res = (await appServerCode(s)({ trigger: 'request', request, preview: true }, recorder().ops)) as Response;
     expect(await res.json()).toEqual([{ key: 'k', label: 'l', count: 2, names: [] }]);
     const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
-    await expect(appServerCode(server(() => ({ preview })))(check, recorder().ops)).rejects.toThrow('code_preview_undeclared');
-    await expect(appServerCode(server(() => ({}), { manifest: { event_preview: true } }))(check, recorder().ops)).rejects.toThrow('code_preview_unhandled');
+    expect(() => appServerCode(server(() => ({ preview })))).toThrow('code_preview_undeclared');
+    expect(() => appServerCode(server(() => ({}), { manifest: { event_preview: true } }))).toThrow('code_preview_unhandled');
   });
 
   test('予定の時刻の呼び出し @wake で onSchedule に時刻を渡し、onSchedule のないアプリは何もしないこと', async () => {
@@ -599,8 +609,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(await appServerCode(s)({ trigger: 'schedule', name: 'aggregate-daily_views', scheduledAt: 't' }, recorder().ops)).toEqual({ ok: true });
     expect(rebuilt).toEqual(['recent', 1]);
     const call = { trigger: 'schedule', name: 'aggregate-daily_views', scheduledAt: 't' } as const;
-    await expect(appServerCode(server(() => ({}), { manifest: { collections } }))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_aggregate_unhandled', target: 'daily_views' });
-    await expect(appServerCode(server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] })))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_aggregate_undeclared', target: 'daily_views' });
+    expect(thrown(() => appServerCode(server(() => ({}), { manifest: { collections } })))).toMatchObject({ message: 'code_aggregate_unhandled: daily_views', target: 'daily_views' });
+    expect(thrown(() => appServerCode(server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] }))))).toMatchObject({ message: 'code_aggregate_undeclared: daily_views', target: 'daily_views' });
   });
 
   test('組み立てで site と settings を読むアプリは、呼び出しごとにプロジェクトとインストールの設定値を引いて組み立てること', async () => {
@@ -612,7 +622,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
     await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
     const assembled = [{ id: 'p1', name: 'P', timeZone: 'Asia/Tokyo', weekStart: 1 }, { label: 'saved' }];
-    expect(created).toEqual([assembled, assembled]);
+    expect(created.slice(1)).toEqual([assembled, assembled]);
     expect(sent.map((s) => (s as string[])[1])).toEqual(['/settings/general', '/app', '/settings/general', '/app']);
   });
 
@@ -651,8 +661,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(await (res as Response).json()).toEqual({ values: { a: [COLLECTION, ['record.list']] } });
     expect(paths).toHaveLength(2);
     const call = { trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/list-values/mark`) } as const;
-    await expect(appServerCode(server(() => ({}), { manifest: { list_values } }))(call, operations)).rejects.toMatchObject({ message: 'code_list_values_unhandled', target: 'mark' });
-    await expect(appServerCode(server(() => ({ recordListValues: values })))(call, operations)).rejects.toMatchObject({ message: 'code_list_values_undeclared', target: 'mark' });
+    expect(thrown(() => appServerCode(server(() => ({}), { manifest: { list_values } })))).toMatchObject({ message: 'code_list_values_unhandled: mark', target: 'mark' });
+    expect(thrown(() => appServerCode(server(() => ({ recordListValues: values }))))).toMatchObject({ message: 'code_list_values_undeclared: mark', target: 'mark' });
   });
 
   test('route の指標はマニフェストの宣言の名前の処理で、代理にも開く GET のルートに当て、宣言のない処理と処理のない宣言を例外にすること', async () => {
@@ -660,8 +670,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const declared = (create: AppServer['create']) => server(create, { manifest: { indicators } });
     const visits = async (_ctx: AppContext, ranges: readonly Readonly<{ from: string }>[]) => ranges.map((r) => r.from);
     const call = async (code: ReturnType<typeof appServerCode>, query: string) => (await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/indicators/visits?${query}`) }, operations)) as Response;
-    await expect(call(appServerCode(declared(() => ({}))), 'range=x')).rejects.toMatchObject({ message: 'code_indicator_unhandled', target: 'visits' });
-    await expect(call(appServerCode(server(() => ({ indicators: { visits } }))), 'range=x')).rejects.toMatchObject({ message: 'code_indicator_undeclared', target: 'visits' });
+    expect(thrown(() => appServerCode(declared(() => ({}))))).toMatchObject({ message: 'code_indicator_unhandled: visits', target: 'visits' });
+    expect(thrown(() => appServerCode(server(() => ({ indicators: { visits } }))))).toMatchObject({ message: 'code_indicator_undeclared: visits', target: 'visits' });
     const code = appServerCode(declared(() => ({ indicators: { visits } })));
     expect(await (await call(code, 'range=2026-11-01T00:00:00%2B09:00/2026-12-01T00:00:00%2B09:00')).json()).toEqual({ values: ['2026-11-01'] });
     expect((await call(code, 'range=2026-12-01T00:00:00Z/2026-11-01T00:00:00Z')).status).toBe(400);
@@ -670,33 +680,34 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('編集中の版を受け付けるコレクションの宣言は、drafts の設定のないマニフェストで例外にすること', async () => {
     const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
     const create = () => ({ draftCollections: async () => [] });
-    await expect(appServerCode(server(create))(check, operations)).rejects.toThrow('code_drafts_undeclared');
+    expect(() => appServerCode(server(create))).toThrow('code_drafts_undeclared');
     const settings = [{ key: 'drafts', label: 'd', type: 'collections', drafts: true }] as const;
     await expect(appServerCode(server(create, { manifest: { settings } }))(check, operations)).rejects.toThrow('code_trigger_unregistered');
   });
 
-  test('宣言の名前の処理がない組み立ては型を通らず、宣言と処理の名前の過不足は経路と公開の API の経路の組み立てで例外にすること', async () => {
+  test('宣言と処理の名前の過不足は、経路と公開の API の経路で型を通らず、型を通らない組み立ても appServerCode の組み立てで例外にすること', async () => {
     const handle = async () => new Response();
     const routes = { list: { method: 'GET', path: '/items', credentials: PERSON, summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppRouteDeclaration>>;
     const deliveryRoutes = { plans: { method: 'GET', path: '/plans', summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
     const app = defineApp({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' }, routes, deliveryRoutes });
-    const typed = (create: AppServer<unknown, Record<never, never>, typeof app>['create']): AppServer<unknown, Record<never, never>, typeof app> => ({ app, create });
-    const ok = typed(() => ({ routes: { list: handle }, deliveryRoutes: { plans: handle } }));
     const call = { trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/items`) } as const;
-    expect(await ((await appServerCode(ok)(call, operations)) as Response).text()).toBe('');
+    const ok = appServerCode({ app, create: () => ({ routes: { list: handle }, deliveryRoutes: { plans: handle } }) });
+    expect(await ((await ok(call, operations)) as Response).text()).toBe('');
     // @ts-expect-error 宣言の名前の処理がない
-    const missing = typed(() => ({ routes: {}, deliveryRoutes: { plans: handle } }));
-    const extra = typed(() => ({ routes: { list: handle, other: handle }, deliveryRoutes: { plans: handle } }));
+    const missing = () => appServerCode({ app, create: () => ({ routes: {}, deliveryRoutes: { plans: handle } }) });
+    // @ts-expect-error 宣言にない名前の処理がある
+    const extra = () => appServerCode({ app, create: () => ({ routes: { list: handle, other: handle }, deliveryRoutes: { plans: handle } }) });
     // @ts-expect-error 宣言のある経路の処理を持たない
-    const absent = typed(() => ({ deliveryRoutes: { plans: handle } }));
-    const surplus = typed(() => ({ routes: { list: handle }, deliveryRoutes: { plans: handle, more: handle } }));
-    await expect(appServerCode(missing)(call, operations)).rejects.toMatchObject({ message: 'code_route_unhandled', target: 'list' });
-    await expect(appServerCode(extra)(call, operations)).rejects.toMatchObject({ message: 'code_route_undeclared', target: 'other' });
-    await expect(appServerCode(absent)(call, operations)).rejects.toMatchObject({ message: 'code_route_unhandled', target: 'list' });
-    await expect(appServerCode(surplus)(call, operations)).rejects.toMatchObject({ message: 'code_delivery_route_undeclared', target: 'more' });
+    const absent = () => appServerCode({ app, create: () => ({ deliveryRoutes: { plans: handle } }) });
+    // @ts-expect-error 宣言にない公開の API の経路の処理がある
+    const surplus = () => appServerCode({ app, create: () => ({ routes: { list: handle }, deliveryRoutes: { plans: handle, more: handle } }) });
+    expect(thrown(missing)).toMatchObject({ message: 'code_route_unhandled: list', target: 'list' });
+    expect(thrown(extra)).toMatchObject({ message: 'code_route_undeclared: other', target: 'other' });
+    expect(thrown(absent)).toMatchObject({ message: 'code_route_unhandled: list', target: 'list' });
+    expect(thrown(surplus)).toMatchObject({ message: 'code_delivery_route_undeclared: more', target: 'more' });
     const bare = defineApp({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' } });
     // @ts-expect-error 宣言のない経路の処理がある
-    const bareServer: AppServer<unknown, Record<never, never>, typeof bare> = { app: bare, create: () => ({ routes: { list: handle } }) };
-    await expect(appServerCode(bareServer)(call, operations)).rejects.toMatchObject({ message: 'code_route_undeclared', target: 'list' });
+    const undeclared = () => appServerCode({ app: bare, create: () => ({ routes: { list: handle } }) });
+    expect(thrown(undeclared)).toMatchObject({ message: 'code_route_undeclared: list', target: 'list' });
   });
 });

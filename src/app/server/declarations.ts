@@ -918,8 +918,20 @@ export type AppServerContext<S, C = Record<never, never>> = AppSetupContext<S> &
   }>;
 
 /** 定義の宣言の名前（routes と deliveryRoutes のキー） */
-type RouteNamesOf<A extends Readonly<{ routes?: object }>> = keyof NonNullable<A['routes']> & string;
-type DeliveryRouteNamesOf<A extends Readonly<{ deliveryRoutes?: object }>> = keyof NonNullable<A['deliveryRoutes']> & string;
+export type RouteNamesOf<A extends Readonly<{ routes?: object }>> = keyof NonNullable<A['routes']> & string;
+export type DeliveryRouteNamesOf<A extends Readonly<{ deliveryRoutes?: object }>> = keyof NonNullable<A['deliveryRoutes']> & string;
+
+/** 処理のうち、宣言の名前にないキー */
+type ExtraNames<Handlers, Name extends string> = [NonNullable<Handlers>] extends [never] ? never : Exclude<keyof NonNullable<Handlers>, Name>;
+
+/**
+ * 宣言にない名前の処理（その処理の型を never にして、appServerCode に渡す create の戻り値で型を止める）
+ * - 宣言の名前の処理がない組み立ては AppServerParts の型が止め、宣言にない名前の処理はこの型が止める
+ */
+export type UnexpectedHandlers<P extends Readonly<{ routes?: object; deliveryRoutes?: object }>, A extends Readonly<{ routes?: object; deliveryRoutes?: object }>> = Readonly<{
+  routes?: Readonly<Record<ExtraNames<P['routes'], RouteNamesOf<A>>, never>>;
+  deliveryRoutes?: Readonly<Record<ExtraNames<P['deliveryRoutes'], DeliveryRouteNamesOf<A>>, never>>;
+}>;
 
 /** アプリのサーバーの側（S はアプリの設定値、C は tunasand types --app の AppCollections、A は定義の型で、サーバーの routes と deliveryRoutes の名前を定義の宣言に揃える、create は組み立ての時点で1回） */
 export type AppServer<S = unknown, C = Record<never, never>, A extends AppDefinition<S> = AppDefinition<S>> = Readonly<{

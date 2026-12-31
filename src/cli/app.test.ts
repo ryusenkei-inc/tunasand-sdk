@@ -75,6 +75,13 @@ describe('tunasand build', () => {
     });
   });
 
+  it('宣言と処理の名前の過不足（経路の宣言の処理がない）はコードの束の読み込みで見つけて作らないこと', { timeout: 60_000 }, async () => {
+    put({ ...appFiles({ ...MANIFEST, ui: [] }, ROUTES), 'src/hosted.ts': hostedOf('') });
+    expect(await build()).toBe(1);
+    expect(lines.join('\n')).toContain('code_route_unhandled: list');
+    expect(existsSync(dist('tunasand-app.json'))).toBe(false);
+  });
+
   it('先にdist/を消すこと', { timeout: 60_000 }, async () => {
     put({ ...appFiles({ ...MANIFEST, ui: [] }), 'dist/old.txt': 'x' });
     expect(await build()).toBe(0);
@@ -145,6 +152,13 @@ describe('tunasand check', () => {
     expect(await build()).toBe(0);
     expect(await check()).toBe(0);
     expect(lines).toContain(`checked: ${join(dir, 'dist')}`);
+  });
+
+  it('コードの束の読み込みが失敗する（宣言と処理の名前の過不足）dist/を拒むこと', async () => {
+    put({ 'dist/tunasand-app.json': JSON.stringify({ manifest_version: 1, runtime: 'hosted', ja: { label: 'k' } }), 'dist/build/server/index.js': "throw new Error('code_route_unhandled: list');" });
+    expect(await check()).toBe(2);
+    expect(lines.join('\n')).toContain('app_server_unreadable');
+    expect(lines.join('\n')).toContain('code_route_unhandled: list');
   });
 
   it('ビルドしていなければapp_not_builtで止まること', async () => {

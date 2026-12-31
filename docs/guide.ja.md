@@ -333,7 +333,7 @@ npx tunasand logout
 npx tunasand build [--dir <アプリ>] [--env-dir <dir>]
 # コレクションのあるアプリ: src/index.ts の app のマニフェストのコレクションの型を src/collections.ts に書く（build は要らない。--check はずれの検査）
 npx tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]
-# dist/ のマニフェストを JSON Schema に当て、画面の束の読み込みを確かめる（--manifest はそのファイルだけ）
+# dist/ のマニフェストを JSON Schema に当て、画面の束とコードの束の読み込みを確かめる（--manifest はそのファイルだけ）
 npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
 # dist/ を1つのバージョンで公開する。アプリは --app（ID か短い名前）か dist/app.json の名前で引き、なければ登録してから公開する
 npx tunasand publish [--org <組織>] [--app <ID か短い名前>] [--dir <アプリ>] [--json]
@@ -342,7 +342,7 @@ pnpm -r --no-bail exec tunasand publish --json
 ```
 
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
-- `build`と`check`はネットワークとTunasandの資格を使わない
+- `build`と`check`はネットワークとTunasandの資格を使わない（`check`は`dist/build/server/index.js`を読み込む）
 - コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。`AppServer<S, AppCollections>`にすると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`defineApp`が作る`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
@@ -375,7 +375,7 @@ export default appServerCode({ app, create: () => ({ routes: { list: listNotes }
 - `defineApp`はサーバーの`create`を呼ばずに完全な`manifest`を作る。`routes`と`delivery_routes`は`routes`と`deliveryRoutes`（名前→宣言）の並びで作り、名前は線に出ない。`manifest`に書かない`routes`と`delivery_routes`は、書くと型で止まる
 - マニフェストだけから導く行: `list_values`の`route`と、`kind: 'route'`の指標の`route`は、`routes`に足す（`list_values`は人のログインの、指標は代理にも開くGET）。集計のコレクション（`kind: 'aggregate'`）は`schedules`に`aggregate-<名前>`（`every: 'frequent'`）を足す
 - サーバーの部品の結び付き: `routes`と`deliveryRoutes`のキーは宣言の名前、`jobs`のキーは`schedules`の`name`（`oneTime`の処理は`schedules`にない名前）、`aggregates`のキーは集計のコレクションの名前、`recordListValues`のキーは`list_values`の`key`、`indicators`のキーは`route`の指標の名前、`publishChecks`の`id`は`publish_checks`、`rules`のコレクションは`checks`の`publish_check`の宣言、`preview`は`event_preview: true`。間隔は`schedules`の`every`で、`AppJob`に`frequent`はない
-- 過不足の検査: 宣言の名前の処理がない組み立ては型で止まる（`AppServer<S, C, typeof app>`の三つ目の型引数に定義の型を渡すと`routes`と`deliveryRoutes`のキーが宣言に揃う）。型を通らない組み立てと、`jobs`、`aggregates`、`recordListValues`、`indicators`、`publishChecks`、`rules`、`preview`の過不足は、`appServerCode`の組み立て（最初の呼び出し）で`code_<種類>_unhandled`（宣言に処理がない）、`code_<種類>_undeclared`（処理に宣言がない）、`code_rule_unchecked`（`checks`の宣言のない規則）の例外にする。`target`が名前
+- 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`recordListValues`、`indicators`、`publishChecks`、`rules`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<S, C, typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
 - 保存の値の型: `AppServer<S, AppCollections>`の`AppCollections`（`tunasand types --app`の出力）で、保存の前の検査は`checkOfSaveChecks<AppCollections>(…, checks)`の`checks`（`SaveChecksOf<AppCollections>`）の`collection`がキーになり、`values`は`AppSavedValues`（レコードの型から`_`で始まるシステムの値を除いた項目の`Partial`）、`record.saved`の`data.declared`と`declaredSaveOf`の結果は`collection`と`changed`の名前が`AppCollections`の名前になる。`AppCollections`に名前のないコレクションと、型を渡さないアプリは、値を絞らない
 
 ## 一括のインポートの命令（0.23.0から）

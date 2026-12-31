@@ -3,7 +3,7 @@ import type { CollectionSchema, ResolvedCollection } from '../../internal/schema
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';
 import type { AccountPayment, AccountSubscription, PlatformFeeTerms } from '../ports/types.ts';
 import type { AppChannel, AppChannelFollow, AppMailDomain, AppMailSendResult, AppSiteOrigin, ChannelMode, OutgoingMail, PaymentAccount, PaymentNavigation, SaleOffer, SubscriptionChangeTiming } from '../ports.ts';
-import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppDeliveryContext, AppEndUsersPort, AppEvent, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
+import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppDeliveryContext, AppEndUsersPort, DeliveryRouteNamesOf, RouteNamesOf, UnexpectedHandlers, AppEvent, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
 import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
 import { codeKeysOf, wireKeysOf } from '../../internal/wireKeys.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
@@ -913,6 +913,9 @@ const SETUP_KEYS: readonly (keyof SetupReads)[] = ['site', 'settings', 'schema']
 
 const SETUP_UNREAD = new Error('code_setup_unread');
 
+/** 組み立ての時点の値の既定（宣言と処理の名前の確かめだけに使う） */
+const SETUP_DEFAULTS = <S, C>(server: AppServer<S, C>): SetupValues<S> => ({ site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { schema: { collections: [] }, resolved_collections: {} } });
+
 const PARTS: readonly (keyof AppServerParts)[] = ['check', 'routes', 'deliveryRoutes', 'sitePages', 'jobs', 'on', 'provides', 'mailTransport', 'inbound', 'inboundMail', 'rules', 'publishChecks', 'recordListValues', 'draftCollections', 'indicators', 'aggregates', 'onSchedule', 'preview'];
 
 /** 予定の時刻（schedule.wakeAt）に onSchedule を呼ぶ種類 schedule の名前（コアの APP_WAKE_SCHEDULE。定期の処理の名前の形の外） */
@@ -1089,12 +1092,12 @@ async function indicatorResponse(handler: AppIndicatorHandler, request: Request,
 /** 宣言に結んだ経路（path は宣言のパス） */
 type BoundRoute<Ctx> = Readonly<{ method: string; path: `/${string}`; handle: (request: Request, ctx: Ctx) => Promise<Response> }>;
 
-/** 宣言の名前と処理の名前を結ぶ（宣言に処理がなければ code_<種類>_unhandled、処理に宣言がなければ code_<種類>_undeclared の例外で、target は名前） */
+/** 宣言の名前と処理の名前を結ぶ（宣言に処理がなければ code_<種類>_unhandled: <名前>、処理に宣言がなければ code_<種類>_undeclared: <名前> の例外で、target は名前） */
 function handlersOf<H>(kind: string, declared: readonly string[], handlers: Readonly<Record<string, H>> = {}): Readonly<Record<string, H>> {
   const unhandled = declared.find((name) => !Object.hasOwn(handlers, name));
-  if (unhandled !== undefined) throw Object.assign(new Error(`code_${kind}_unhandled`), { target: unhandled });
+  if (unhandled !== undefined) throw Object.assign(new Error(`code_${kind}_unhandled: ${unhandled}`), { target: unhandled });
   const undeclared = Object.keys(handlers).find((name) => !declared.includes(name));
-  if (undeclared !== undefined) throw Object.assign(new Error(`code_${kind}_undeclared`), { target: undeclared });
+  if (undeclared !== undefined) throw Object.assign(new Error(`code_${kind}_undeclared: ${undeclared}`), { target: undeclared });
   return handlers;
 }
 
@@ -1114,7 +1117,7 @@ function assembledOf<S>(app: AppDefinition<S>, parts: AppServerParts): Assembled
   const aggregates = handlersOf('aggregate', aggregateCollections, parts.aggregates);
   handlersOf('publish_check', manifest.publish_checks ?? [], Object.fromEntries((parts.publishChecks ?? []).map((rule) => [rule.id, rule])));
   const unchecked = (parts.rules ?? []).find(({ collection }) => !COLLECTION_ID.test(collection) && !(manifest.checks ?? []).some((c) => c.collection === collection && c.hook === 'publish_check'));
-  if (unchecked) throw Object.assign(new Error('code_rule_unchecked'), { target: unchecked.collection });
+  if (unchecked) throw Object.assign(new Error(`code_rule_unchecked: ${unchecked.collection}`), { target: unchecked.collection });
   if (manifest.event_preview === true && !parts.preview) throw new Error('code_preview_unhandled');
   if (manifest.event_preview !== true && parts.preview) throw new Error('code_preview_undeclared');
   return {
@@ -1188,11 +1191,18 @@ function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, pa
 }
 
 /** 同梱のアプリの形のサーバーを、ホスティングするアプリのコードの入口にする（モジュールの既定の export にする） */
-export function appServerCode<S, C, A extends AppDefinition<S>>(given: AppServer<S, C, A>): CodeHandler {
-  const server: AppServer<S, C> = given;
+export function appServerCode<S, C, A extends AppDefinition<S>, P extends AppServerParts<RouteNamesOf<A>, DeliveryRouteNamesOf<A>, C>>(given: Omit<AppServer<S, C, A>, 'create'> & Readonly<{ create(ctx: AppServerContext<S, C>): P & UnexpectedHandlers<P, A> }>): CodeHandler {
+  const server = given as AppServer<S, C>;
   const { manifest } = server.app;
   const reads: SetupReads = { site: false, settings: false, schema: false };
   let shared: Assembled | null = null;
+  // 宣言と処理の名前の過不足は、build が束を読むときに見つける（名前は組み立ての時点の値で変わらないので、既定の値で組んで確かめる）
+  try {
+    shared = partsOf(server, {}, reads);
+  } catch (error) {
+    if (error !== SETUP_UNREAD) throw error;
+    partsOf(server, SETUP_DEFAULTS(server), { site: false, settings: false, schema: false });
+  }
   /** 呼び出しの組み立て（組み立ての時点の値を読むアプリは、読んだ値を引いて組み立てる。読む値が増えれば引き足す） */
   const parts = async (operations: CodeOperations): Promise<Assembled> => {
     if (!SETUP_KEYS.some((key) => reads[key])) {
