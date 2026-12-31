@@ -13,6 +13,9 @@
    製品の改名: 外に見える名前（メッセージの頭）はこのファイルの BRIDGE_NAMESPACE の1か所 */
 import type { RemoteEventValue, RemoteFormat } from './remote.ts';
 import { AppRouteMethodSchema, EmbedSlotSchema, FileAudienceSchema, SettingsAreaSchema } from '../../gen/app/schemas.gen.ts';
+import { ManageCheckSchema } from '../../gen/workspace/schemas.gen.ts';
+import type { ManageCheck, SettingsArea } from '../../gen/workspace/types.gen.ts';
+import { manageTarget, settingsTarget } from '../../workspace/targets.ts';
 
 /** メッセージの名前の頭（外に見える識別子、改名はここだけ） */
 export const BRIDGE_NAMESPACE = 'tunasand.bridge';
@@ -187,10 +190,10 @@ export const BRIDGE_APP_PAGE_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 export const BRIDGE_CHANNEL_KIND = /^[a-z][a-z0-9_]{0,31}$/;
 
 /** 見ている人が操作できるかを引く領域（アプリの経路の area と同じ。admin は管理者、project はプロジェクトのアカウント、settings:<領域> は設定の領域、manage:<チェック> は管理の権限。権限の表の対象と同じ語） */
-export const BRIDGE_CAN_AREAS = ['admin', 'project', 'settings:general', 'settings:content', 'settings:apps', 'settings:integrations', 'settings:data', 'settings:end_users', 'settings:kpi', 'manage:schema', 'manage:sandboxes', 'manage:request_production', 'manage:api_keys', 'manage:secrets', 'manage:memberships', 'manage:deployments', 'manage:activations', 'manage:graphql_documents'] as const;
+export const BRIDGE_CAN_AREAS: readonly BridgeCanArea[] = ['admin', 'project', ...SettingsAreaSchema.enum.map(settingsTarget), ...ManageCheckSchema.enum.map(manageTarget)];
 
 /** 見ている人が操作できるかを引く領域 */
-export type BridgeCanArea = (typeof BRIDGE_CAN_AREAS)[number];
+export type BridgeCanArea = 'admin' | 'project' | `settings:${SettingsArea}` | `manage:${ManageCheck}`;
 
 /** 編集の画面の操作（load は版の値を入力に読み込む、setPublished は公開の管理のないコレクションの公開の項目の切り替え） */
 export const BRIDGE_RECORD_EDIT_ACTIONS = ['submit', 'publish', 'reject', 'unpublish', 'discard', 'load', 'setPublished'] as const;

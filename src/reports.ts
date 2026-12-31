@@ -63,5 +63,3 @@ export {
   type UncountedProjectReason,
 } from './reports/definition.ts';
 
-/** カスタムレポートとして保存するダイアログ（分析のアプリの公開のダイアログ。ほかのアプリの画面と AI の画面が短い名前とキーで開く。開く値は SaveReportInput） */
-export const SAVE_REPORT_DIALOG = { app: 'analytics', key: 'save-report' } as const satisfies Readonly<{ app: string; key: string }>;

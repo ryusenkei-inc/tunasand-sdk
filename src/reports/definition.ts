@@ -1,5 +1,6 @@
 import { Validator } from '@cfworker/json-schema';
 import type * as Gen from '../gen/workspace/types.gen.ts';
+import type { SaveReportInput as GenSaveReportInput } from '../gen/app/types.gen.ts';
 import {
   CountedActivitySchema,
   RecordSummarySchema,
@@ -29,7 +30,7 @@ import type { Immutable } from '../internal/immutable.ts';
    - コレクションはコレクションの ID、項目は項目の内部の id（key も受け付ける）、アクティビティはアクティビティの ID */
 
 /** カスタムレポートとして保存するダイアログに渡す値（label は名前の欄の最初の値） */
-export type SaveReportInput = Readonly<{ label: string; definition: ReportDefinition }>;
+export type SaveReportInput = Immutable<GenSaveReportInput>;
 
 /** 定義と集計の上限（定義の数と字数は文書の ReportDefinition とその部品。bucketsMax は期間の区切りの数、dayBucketDaysMax は日の区切りの期間の日数） */
 export const REPORT_LIMITS = {

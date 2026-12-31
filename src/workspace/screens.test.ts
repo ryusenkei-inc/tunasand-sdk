@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { CORE_SCREENS, screenTasksOf } from './screens.ts';
+import screens from '@tunasand/spec/definitions/screens.json' with { type: 'json' };
+import { CORE_SCREENS, corePathOf, SETTINGS_SCREENS, screenTasksOf } from './screens.ts';
 
 const row = (ref: string) => ({ ref });
 
 describe('画面の目録', () => {
+  it('文書の definitions/screens.json の行を同じ順に読むこと', () => {
+    expect(CORE_SCREENS.map((s) => s.key)).toEqual(screens.screens.map((s) => s.key));
+    expect(SETTINGS_SCREENS.every((s) => s.key.startsWith('settings:'))).toBe(true);
+    expect(corePathOf('workspace:collections')).toBe('/collections/{slug}/records');
+  });
+
+  it('目録にない画面の経路は例外にすること', () => {
+    expect(() => corePathOf('workspace:none')).toThrow('screen_unknown');
+  });
+
   it('画面のキーは重ならず、親は同じ区画の画面であること', () => {
     const keys = CORE_SCREENS.map((s) => s.key);
     expect(new Set(keys).size).toBe(keys.length);
