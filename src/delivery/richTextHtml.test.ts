@@ -45,6 +45,12 @@ describe('本文 → HTML', () => {
     );
   });
 
+  it('宣言した部品のブロックは、サイトの描画があればそれを、なければ描画しないこと', () => {
+    const body: Body = [{ type: 'component', name: 'price-table', props: { plan: 'basic', tiers: [1, 2] } }];
+    expect(html(body)).toBe('');
+    expect(html(body, { component: (b) => (b.name === 'price-table' ? `<div>${JSON.stringify(b.props)}</div>` : null) })).toBe('<div>{"plan":"basic","tiers":[1,2]}</div>');
+  });
+
   it('装飾は渡した順によらず外側から内側の順に描画すること', () => {
     const body: Body = [{ type: 'paragraph', content: [{ text: 'x', marks: ['code', 'sub', 'sup', 'mark', 'underline', 'strike', 'em', 'strong'] }] }];
     expect(html(body)).toBe('<p><strong><em><s><u><mark><sup><sub><code>x</code></sub></sup></mark></u></s></em></strong></p>');
