@@ -3,9 +3,9 @@
    - memoryRecords<C>(seed?, options?): AppRecordsPort<C>（本物の口と同じ既定の並びと上限で、保存、取得、一覧、where と q の絞り込み、作成、更新、削除、書き込みの条件、intake ほか）
    - memoryState、memoryNotify、memoryEvents、memoryFiles: state、notify、events、files の口
    - testScope(): 口の呼び出しの scope
-   - serverTestContext(app, ports?): AppServerContext<typeof app>（渡さない口はメモリの口、渡さないほかの口を読むと例外）
+   - serverTestContext(app, ports?): AppServerContext<typeof app>（渡さない口はメモリの口、口はメソッドの一部を渡せ、渡さない口とメソッドを読むと例外）
    口の ID と型は入口 app/server */
 
-export { serverTestContext, testScope } from './server-test/context.ts';
+export { serverTestContext, type ServerTestPorts, testScope } from './server-test/context.ts';
 export { memoryEvents, memoryFiles, memoryNotify, memoryState } from './server-test/ports.ts';
 export { memoryRecords, type MemoryRebuild, type MemoryRecords, type MemoryRecordsOptions, type MemoryRecordsSeed } from './server-test/records.ts';

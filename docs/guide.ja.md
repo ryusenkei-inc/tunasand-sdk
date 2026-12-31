@@ -447,7 +447,7 @@ it('レコードを読んで一覧にすること', async () => {
   - `options`の`collectionIds`（`collectionId`の値。そのIDでも同じコレクションを引ける）、`unbound`（`bound`が`false`の名前）、`intake`（`intake`の答え。なければ`null`）、`search`（`q`が当たる項目。コレクションの名前ごと）、`unique`（一意の組の一覧。`find`と書き込みの重なりの検査が使う。コレクションの名前ごと）。`rebuild`は呼び出しを`rebuilds`に残して行の数を返す（集計の行は保存しない）
   - 宣言を知らないと本物に揃えられない操作は`server_test_`で始まる例外にする。`search`のないコレクションの`q`は`server_test_search_unset`、`unique`のないコレクションの`find`は`server_test_unique_unset`（`collection`が名前）、`range`と`rollup`は`server_test_unsupported`（`port`が名前）
 - `memoryState(seed?)`、`memoryNotify(requests?)`、`memoryEvents(holds?)`、`memoryFiles(files?)`: `state`、`notify`、`events`、`files`の口。`state`は値をJSONのコピーで持ち、`hold`はほかの`client`が持つレコードを`held: false`で返す。`notify`は渡した配列に要求を足し、アカウントの宛先を`queued`、`@members`を空で返す。`files`のキーは`<コレクション>/<レコード>/<項目>`
-- `serverTestContext(app, ports?)`: `AppServerContext<typeof app>`。`ports`で渡した口と値が先で、渡さない`records`、`state`、`events`、`notify`、`files`はメモリの口、`site`は`Asia/Tokyo`の既定、`settings`は定義の設定の解釈に空の入力を通した値。ほかの口を渡さずに読むと`server_test_port_unset`の例外（`port`が名前）になる。使う口だけを`ports`に渡す
+- `serverTestContext(app, ports?)`: `AppServerContext<typeof app>`。`ports`で渡した口と値が先で、渡さない`records`、`state`、`events`、`notify`、`files`はメモリの口、`site`は`Asia/Tokyo`の既定、`settings`は定義の設定の解釈に空の入力を通した値。口はメソッドの一部を渡せる（入れ子の`mail.domains`ほかも一部。型は`ServerTestPorts<typeof app>`）。渡さないメソッドを読むと`server_test_port_unset`の例外（`port`が口、`method`が口の中の道。例: `domains.list`）、ほかの口を渡さずに読むと同じ例外（`port`が名前）になる。使う口とメソッドだけを`ports`に渡す
 - `testScope()`: 口と処理の`scope`に渡す値（メモリの口は読まない）
 
 ## 一括のインポートの命令（0.23.0から）
