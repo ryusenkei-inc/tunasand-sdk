@@ -7,7 +7,7 @@ import { appKeyClientOf, cliSessionOf, type ConsoleClient, consoleOriginOf, orga
 import { isUuid } from '../internal/wire.ts';
 import { ORGANIZATION_KEY_ALG, signOrganizationJwt } from './site.ts';
 
-/* tunasand types --app の取得: src/hosted.ts から作ったマニフェスト（登録の形）をコンソールの check_organization_app_manifests で検査し、コレクションの name ごとの値の JSON Schema を受ける
+/* tunasand types --app の取得: src/index.ts の app から作ったマニフェスト（登録の形）をコンソールの check_organization_app_manifests で検査し、コレクションの name ごとの値の JSON Schema を受ける
    - 資格: TUNASAND_PUBLISH_KEY の組織の鍵（CI。組織は ID）か tunasand login
    - 組織: --org か TUNASAND_ORG（ID かスラッグ） */
 

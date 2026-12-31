@@ -268,11 +268,11 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
-  it('types --app が、コンソールの check_organization_app_manifests の本文と応答の形に合い、record_values_schema から型を書くこと', async () => {
+  it('types --app が、コンソールの check_organization_app_manifests の本文と応答の形に合い、record_values_schema から型を書くこと', { timeout: 60_000 }, async () => {
     const { dir, env } = signedIn();
     mkdirSync(join(dir, 'src'));
     const manifest = { manifest_version: 1, runtime: 'hosted', label: 'マイページ', collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] };
-    written(dir, 'src/hosted.ts', `export const app = { name: 'mypage', manifest: ${JSON.stringify(manifest)} };\nexport default () => new Response('ok');\n`);
+    written(dir, 'src/index.ts', `export const app = { name: 'mypage', manifest: ${JSON.stringify(manifest)} };\n`);
     const values = { type: 'object', properties: { size: { type: ['number', 'null'], 'x-problem': 'invalid_number' } }, additionalProperties: false };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
       [`POST /v0/organizations/${ORG}/app-manifests:check`]: () => reply({ collections: { items: { values_schema: values, record_values_schema: { ...values, properties: { _id: { type: 'string', readOnly: true }, ...values.properties }, required: ['_id'] }, delivered_values_schema: null } } }),

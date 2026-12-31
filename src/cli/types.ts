@@ -7,7 +7,7 @@ import { API_BASE } from '../internal/apiBase.ts';
 import { apiSend } from '../internal/apiClient.ts';
 import { LoginError } from '../internal/login/session.ts';
 import { terminal } from '../internal/terminal.ts';
-import { hostedAppOf } from './app.ts';
+import { APP_ENTRIES, appOf } from './app.ts';
 import { checkedManifestOf } from './appTypes.ts';
 import { appTypesSourceOf, ConflictingDefinitionError, typesSourceOf } from './typesSource.ts';
 
@@ -16,8 +16,8 @@ import { appTypesSourceOf, ConflictingDefinitionError, typesSourceOf } from './t
    - 取得: GET /v0/schema（get_schema）の resolved_collections の delivered_values_schema
      資格は api と同じ（tunasand login と project use、CI は TUNASAND_WORKSPACE_URL と TUNASAND_ACCOUNT_TOKEN）
    tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]: アプリのコレクションのレコードの型（既定は <アプリ>/src/collections.ts）
-   - 取得: build と同じ hostedAppOf で src/hosted.ts から作ったマニフェストを、コンソールの check_organization_app_manifests で検査した応答の record_values_schema（appTypes.ts）
-     dist/ と build の成功を要らない（型の生成の前に build が通らないアプリでも作れる）
+   - 取得: build と同じ appOf で src/index.ts の app（マニフェストの宣言）から作ったマニフェストを、コンソールの check_organization_app_manifests で検査した応答の record_values_schema（appTypes.ts）
+     束ねるのは src/index.ts の読み込みだけで、サーバーと画面のコード（src/hosted.ts ほか）を読まない。dist/ と build の成功を要らない（型の生成の前に build が通らないアプリでも作れる）
    - build、check、publish はこの命令を呼ばず、ネットワークを読まない。出力はコミットする
    - --check: 書き込まず、ファイルが生成の結果と違えばずれ（CI と pre-push で、サーバーのスキーマの変更に気づく）
    - 終了の状態: TYPES_EXIT_CODES（サーバーに届かないときは unreachable で、呼ぶ側が検査を省くかを決められる） */
@@ -85,11 +85,11 @@ async function projectSourceOf(env: Env, fetcher: typeof fetch): Promise<string 
   return 'code' in schema ? schema : typesSourceOf(schema);
 }
 
-/** アプリのマニフェストの検査の応答からアプリのコレクションの型（マニフェストは build と同じ hostedAppOf で一時のディレクトリに束ねて読む。失敗は終了の状態と文。接続の失敗は unreachable） */
+/** アプリのマニフェストの検査の応答からアプリのコレクションの型（マニフェストは build と同じ appOf で src/index.ts を一時のディレクトリに束ねて読む。失敗は終了の状態と文。接続の失敗は unreachable） */
 async function appSourceOf(dir: string, args: Args, env: Env, fetcher: typeof fetch): Promise<string | Failure> {
   const server = mkdtempSync(join(tmpdir(), 'tunasand-types-'));
   try {
-    const app = await hostedAppOf(dir, server);
+    const app = await appOf(dir, APP_ENTRIES.declaration, server);
     if ('error' in app) return { code: TYPES_EXIT_CODES.failed, message: app.error };
     const checked = await checkedManifestOf(app.manifest, app.name, args, env, fetcher).catch((e: unknown): Failure => ({
       code: e instanceof LoginError ? TYPES_EXIT_CODES.failed : TYPES_EXIT_CODES.unreachable,
