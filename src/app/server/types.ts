@@ -16,7 +16,6 @@ export type AppCheckCall = Immutable<Gen.AppCheckCall>;
 export type AppCodeDeliveryRoute = Immutable<Gen.AppCodeDeliveryRoute>;
 export type AppCodeRoute = Immutable<Gen.AppCodeRoute>;
 export type AppCollectionTarget = Immutable<Gen.AppCollectionTarget>;
-export type AppDeclaredSave = Immutable<Gen.AppDeclaredSave>;
 export type AppDeliveryCaller = Immutable<Gen.AppDeliveryCaller>;
 export type AppDeliveryEndUser = Immutable<Gen.AppDeliveryEndUser>;
 export type AppDispatched = Immutable<Gen.AppDispatched>;

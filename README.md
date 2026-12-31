@@ -40,7 +40,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/site/forms` | Form definitions and submission (`createFormsClient`, `formSubmissionHandler`, bot-token helpers) |
 | `@tunasand/sdk/site/end-users` | End-user API clients (`createEndUsersClient`, `createSelfClient`) and entitlement checks (`endUserAccess`, `visibleItem`) |
 | `@tunasand/sdk/site/dev` | A local delivery API for developing and testing a site (Node) |
-| `@tunasand/sdk/app/server` | Server code of an app: `AppDefinition`, `AppServer`, route helpers, error responses, `sitePathOf` |
+| `@tunasand/sdk/app/server` | Server code of an app: `defineApp`, `AppDefinition`, `AppServer`, route helpers, error responses, `sitePathOf` |
 | `@tunasand/sdk/app/ports` | Contracts between apps that provide a port and apps that use it (payments, messaging, email, media, calendar, search, hosting, channels, connections) |
 | `@tunasand/sdk/app/manifest` | Reading the app manifest document `tunasand-app.json` (Node, build) |
 | `@tunasand/sdk/app/code` | Invocation kinds and operation types for hosted code, `defineCode`, `codeErrorOf` |

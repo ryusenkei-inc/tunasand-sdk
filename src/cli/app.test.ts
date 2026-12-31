@@ -12,16 +12,17 @@ const SDK_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 const MANIFEST = { manifest_version: 1, runtime: 'hosted', label: '見本', description: '見本のアプリ', ui: [{ slot: 'page', key: 'home', label: 'ホーム' }] };
 
-const declarationOf = (manifest: unknown) => `import { NO_SETTINGS } from '@tunasand/sdk/app/server';
-export const app = { key: 'sample', name: 'sample', manifest: ${JSON.stringify(manifest)}, settings: NO_SETTINGS };
+const ROUTES = "{ list: { method: 'GET', path: '/items', credentials: PERSON, summary: 'List items.', response: { status: 200 } } }";
+const HANDLERS = "routes: { list: async () => new Response('[]') }";
+const declarationOf = (manifest: unknown, routes?: string) => `import { defineApp, NO_SETTINGS, PERSON } from '@tunasand/sdk/app/server';
+export const app = defineApp({ key: 'sample', name: 'sample', manifest: ${JSON.stringify(manifest)}, settings: NO_SETTINGS${routes ? `, routes: ${routes}` : ''} });
 `;
-const HOSTED = `import { appServerCode, appServerManifest } from '@tunasand/sdk/app/server';
-import { app as declared } from './index.ts';
-const SERVER = { app: declared, create: () => ({ routes: [] }) };
-export const app = { ...declared, manifest: appServerManifest(SERVER) };
-export default appServerCode(SERVER);
+const hostedOf = (handlers: string) => `import { appServerCode } from '@tunasand/sdk/app/server';
+import { app } from './index.ts';
+export { app };
+export default appServerCode({ app, create: () => ({ ${handlers} }) });
 `;
-const appFiles = (manifest: unknown) => ({ 'src/index.ts': declarationOf(manifest), 'src/hosted.ts': HOSTED });
+const appFiles = (manifest: unknown, routes?: string) => ({ 'src/index.ts': declarationOf(manifest, routes), 'src/hosted.ts': hostedOf(routes ? HANDLERS : '') });
 const SCREENS = `import { startRemoteScreens } from '@tunasand/sdk/app/screen';
 void startRemoteScreens({ 'page:home': () => null });
 `;
@@ -61,6 +62,19 @@ describe('tunasand build', () => {
     expect(lines).toContain(`built: ${join(dir, 'dist')}`);
   });
 
+  it('src/index.tsの定義の経路の宣言とマニフェストから導く経路の行をdist/tunasand-app.jsonのroutesとschedulesにすること', { timeout: 60_000 }, async () => {
+    const list_values = [{ key: 'mark', route: '/list-values/mark' }];
+    const collections = [{ name: 'daily_views', label: '日別', kind: 'aggregate', fields: [] }];
+    put(appFiles({ ...MANIFEST, ui: [], list_values, collections }, ROUTES));
+    put({ 'src/hosted.ts': hostedOf(`routes: { list: async () => new Response('[]') }, recordListValues: { mark: async () => new Map() }, aggregates: { daily_views: { label: 'a', rebuild: async () => 0 } }`) });
+    expect(await build()).toBe(0);
+    expect(JSON.parse(readFileSync(dist('tunasand-app.json'), 'utf8'))).toMatchObject({
+      routes: [{ method: 'GET', path: '/items', credentials: 'person', summary: 'List items.' }, { method: 'GET', path: '/list-values/mark', credentials: 'person' }],
+      list_values,
+      schedules: [{ name: 'aggregate-daily_views', every: 'frequent' }],
+    });
+  });
+
   it('先にdist/を消すこと', { timeout: 60_000 }, async () => {
     put({ ...appFiles({ ...MANIFEST, ui: [] }), 'dist/old.txt': 'x' });
     expect(await build()).toBe(0);
@@ -79,8 +93,8 @@ describe('tunasand build', () => {
 
   it('tunasand types --appは、dist/とbuildの成功を要らず、src/index.tsのappから作ったマニフェストの検査の応答から型を書き、サーバーのコードが消えた入口を読んでいても作れること', { timeout: 60_000 }, async () => {
     const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
-    put({ ...appFiles({ ...MANIFEST, collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }) });
-    put({ 'src/hosted.ts': `import { pageHeadOf } from '@tunasand/sdk/seo';\nimport { COLLECTION_NAMES } from './collections.ts';\nexport const names = [pageHeadOf, COLLECTION_NAMES];\n${HOSTED}` });
+    put({ ...appFiles({ ...MANIFEST, collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }, ROUTES) });
+    put({ 'src/hosted.ts': `import { pageHeadOf } from '@tunasand/sdk/seo';\nimport { COLLECTION_NAMES } from './collections.ts';\nexport const names = [pageHeadOf, COLLECTION_NAMES];\n${hostedOf(HANDLERS)}` });
     expect(await build()).toBe(1);
     expect(lines.join('\n')).toContain('@tunasand/sdk/seo');
     rmSync(join(dir, 'dist'), { recursive: true, force: true });
@@ -98,7 +112,7 @@ describe('tunasand build', () => {
     expect(lines.join('\n')).toContain('org_required');
     expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
     expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([`POST /v0/organizations/${ORG}/app-manifests:check`]);
-    expect(await requests[0]!.json()).toMatchObject({ name: 'sample', manifest: { collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] } });
+    expect(await requests[0]!.json()).toMatchObject({ name: 'sample', manifest: { routes: [{ method: 'GET', path: '/items', credentials: 'person', summary: 'List items.' }], collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] } });
     expect(readFileSync(join(dir, 'src/collections.ts'), 'utf8')).toContain('export interface Items {\n_id: string\nsize?: (number | null)\n}');
     expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG, '--check'], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
     expect(existsSync(join(dir, 'dist'))).toBe(false);

@@ -12,7 +12,7 @@ import { checkCode, type CodeProblem } from './artifact/check-code.ts';
 import { manifestWithoutSchema } from './artifact/manifest.ts';
 
 /* tunasand build と tunasand check（package.json の bin tunasand のサブコマンド。--dir のアプリ1つが対象）
-   - build: <dir>/src/hosted.ts（既定のエクスポートがコード、app がマニフェスト、runtime は hosted だけ。src/index.ts の app の宣言にサーバーの routes などを足す）を束ね、<dir>/dist/ を作り直す
+   - build: <dir>/src/hosted.ts（既定のエクスポートがコード、app がマニフェスト、runtime は hosted だけ。app は src/index.ts の defineApp が作った完全なマニフェストを持つ app をそのまま出す）を束ね、<dir>/dist/ を作り直す
      dist/tunasand-app.json: 登録の形のマニフェスト
      dist/app.json: アプリの短い名前（hosted.ts の app の name。tunasand publish が登録簿のアプリを引く）
      dist/build/: コードの束（server/index.js）と tunasand-build.json

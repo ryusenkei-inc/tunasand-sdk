@@ -1,8 +1,7 @@
 import { describe, expect, expectTypeOf, test } from 'vitest';
-import { z } from 'zod';
-import { type AppContext, type AppDeliveryContext, type AppDeliveryRoute, type AppPortResult, type AppRecord, type AppRecordPage, type AppRoute, type AppScope, type AppServer, type AppServerParts, CALENDAR_PORT, checkOfSaveChecks, conditionOf, DELEGABLE, NO_SETTINGS, PERSON, SPEECH_TO_TEXT_PORT } from '../server.ts';
+import { type AppContext, type AppDeliveryContext, type AppEvent, type AppDeliveryRouteDeclaration, type AppManifest, type AppPortResult, type AppRecord, type AppRecordPage, type AppRouteDeclaration, type AppScope, type AppServer, type AppServerParts, type SaveChecksOf, CALENDAR_PORT, checkOfSaveChecks, conditionOf, declaredSaveOf, defineApp, DELEGABLE, NO_SETTINGS, PERSON, SPEECH_TO_TEXT_PORT } from '../server.ts';
 import type { CodeOperations } from '../code.ts';
-import { appServerCode, appServerManifest, idempotencyKeyOf, portValue } from './code.ts';
+import { appServerCode, idempotencyKeyOf, portValue } from './code.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
 
 const operations = {} as CodeOperations;
@@ -27,7 +26,10 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     return { ops, paths };
   };
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-  const server = (create: AppServer['create']): AppServer => ({ app: { key: 'k', name: 'k', manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' }, settings: NO_SETTINGS }, create });
+  /** 定義に足す宣言（マニフェストの宣言と、名前つきの経路の宣言） */
+  type Declared = Readonly<{ manifest?: Partial<Omit<AppManifest, 'routes' | 'delivery_routes'>>; routes?: Readonly<Record<string, AppRouteDeclaration>>; deliveryRoutes?: Readonly<Record<string, AppDeliveryRouteDeclaration>> }>;
+  const appOf = ({ manifest, routes, deliveryRoutes }: Declared = {}) => defineApp({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k', ...manifest }, ...(routes && { routes }), ...(deliveryRoutes && { deliveryRoutes }) });
+  const server = (create: AppServer['create'], declared?: Declared): AppServer => ({ app: appOf(declared), create });
 
   test('検査の呼び出しで、records の get を宣言のコレクションの環境の ID とフィールドの key で読んで名前に戻し、コレクションの名前を1回の呼び出しで1度だけ引くこと', async () => {
     const code = appServerCode(server(({ records }) => ({
@@ -99,6 +101,28 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       { ...base, data: { ...data, declared: null } },
     ]);
     await expect(code({ ...CALLS.event, name: 'record.created' }, operations)).rejects.toThrow('code_trigger_unregistered');
+  });
+
+  test('保存の検査と record.saved の値の型を AppServer のコレクションの型 C で決め、検査の値は保存の値、保存の事実は C のコレクションと項目の名前で受けること', async () => {
+    type Collections = Readonly<{ staff: Readonly<{ _id: string; name?: string | null; age?: number | null }>; tag: Readonly<{ _id: string; label?: string | null }> }>;
+    const checks = [
+      { collection: 'staff', check: (ctx) => (expectTypeOf(ctx.values).toHaveProperty('name').toEqualTypeOf<string | null | undefined>(), expectTypeOf(ctx.values).not.toHaveProperty('_id'), { values: { ...ctx.values, name: ctx.values.name?.trim() ?? null } }) },
+      { collection: 'tag', check: (ctx) => (expectTypeOf(ctx.values).toHaveProperty('label').toEqualTypeOf<string | null | undefined>(), { problems: [] }) },
+    ] satisfies readonly SaveChecksOf<Collections>[];
+    // @ts-expect-error 値の型に合わない補正
+    const mistyped: SaveChecksOf<Collections> = { collection: 'staff', check: () => ({ values: { age: 'x' } }) };
+    // @ts-expect-error C にないコレクションの検査
+    const unknownCollection: SaveChecksOf<Collections> = { collection: 'other', check: () => ({ values: {} }) };
+    void [mistyped, unknownCollection];
+    const code = appServerCode(server(({ records }) => ({ check: checkOfSaveChecks<Collections>((scope, name) => records.collectionId(scope, name), checks) })));
+    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }) });
+    expect(await code({ trigger: 'check', name: 'save_check', input: input({ name: ' a ', age: 3 }, null) }, ops)).toEqual({ issues: [], values: { name: 'a' } });
+
+    expectTypeOf<AppEvent<'record.saved', Collections>['data']['declared']>().toEqualTypeOf<Readonly<{ collection: 'staff'; changed: readonly ('name' | 'age')[] }> | Readonly<{ collection: 'tag'; changed: readonly 'label'[] }> | null>();
+    expectTypeOf<AppEvent<'record.saved'>['data']['declared']>().toEqualTypeOf<Readonly<{ collection: string; changed: readonly string[] }> | null>();
+    const happened: AppEvent<'record.saved', Collections> = { id: 'e1', seq: 0, type: 'record.saved', source: '', time: 't', subject: { kind: 'record', collection: COLLECTION, id: 'r1' }, end_user: null, correlationid: 'e1', depth: 0, data: { action: 'updated', changed: ['k1'], imported: false, declared: { collection: 'staff', changed: ['name'] } } };
+    expectTypeOf(declaredSaveOf(happened)?.collection).toEqualTypeOf<'staff' | 'tag' | undefined>();
+    expect(declaredSaveOf(happened)).toEqual({ collection: 'staff', changed: ['name'], id: 'r1', action: 'updated', imported: false });
   });
 
   test('ポートの出来事の呼び出しを AppEvent にして on に1回渡し、on のない種類は未登録の例外にすること', async () => {
@@ -206,33 +230,35 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(paths).toEqual(['/schema']);
   });
 
-  test('rules を publish_check に組み、段とコレクションが合う規則の問題をコレクションの定義と resolved_collections の事実で点検して check の答えの前に足し、マニフェストの checks に規則のコレクションを足すこと', async () => {
+  test('rules を publish_check に組み、段とコレクションが合う規則の問題をコレクションの定義と resolved_collections の事実で点検して check の答えの前に足し、マニフェストの checks に規則のコレクションの宣言のない組み立ては例外にすること', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }), '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
     const rule = (id: string, collection: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, collection, stages, check: ({ row, collection: c, resolved }: { row: Record<string, unknown>; collection: { slug: string }; resolved: { kind: string } }) => [{ path: c.slug, code: id, message: `${String(row.title)}:${resolved.kind}` }] });
     const rules = [rule('staff_publish', 'staff', ['publish']), rule('staff_submit', 'staff', ['submit']), rule('tag', 'tag', ['publish'])];
     const publish = (stage: 'submit' | 'publish') => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id: COLLECTION, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
-    const only = appServerCode(server(() => ({ rules })));
+    const checks = ['staff', 'tag'].map((collection) => ({ collection, hook: 'publish_check', on_error: 'block' }) as const);
+    const only = appServerCode(server(() => ({ rules }), { manifest: { checks } }));
     expect(await only(publish('publish'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_publish', message: 't:standard' }], values: null });
     expect(await only({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).toEqual({ issues: [], values: null });
-    const both = appServerCode(server(() => ({ rules, check: async () => ({ issues: [{ path: 'x', code: 'own', message: 'm' }], values: null }) })));
+    const both = appServerCode(server(() => ({ rules, check: async () => ({ issues: [{ path: 'x', code: 'own', message: 'm' }], values: null }) }), { manifest: { checks } }));
     expect(await both(publish('submit'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_submit', message: 't:standard' }, { path: 'x', code: 'own', message: 'm' }], values: null });
-    const declared = { collection: 'tag', hook: 'publish_check', on_error: 'pass' } as const;
-    const manifest = appServerManifest({ ...server(() => ({ rules })), app: { ...server(() => ({})).app, manifest: { ...server(() => ({})).app.manifest, checks: [declared] } } });
-    expect(manifest.checks).toEqual([declared, { collection: 'staff', hook: 'publish_check', on_error: 'block' }]);
+    const unchecked = appServerCode(server(() => ({ rules }), { manifest: { checks: [checks[0]!] } }));
+    await expect(unchecked(publish('publish'), ops)).rejects.toMatchObject({ message: 'code_rule_unchecked', target: 'tag' });
+    await expect(appServerCode(server(() => ({ rules: [rule('by_id', COLLECTION, ['publish'])] })))(publish('publish'), ops)).resolves.toBeDefined();
   });
 
-  test('publishChecks を publish_check に組み、読めるコレクションが宣言した検査の問題を返し、マニフェストの publish_checks に ID を足すこと', async () => {
+  test('publishChecks を publish_check に組み、読めるコレクションが宣言した検査の問題を返し、マニフェストの publish_checks と ID が合わない組み立ては例外にすること', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [], publish_checks: ['k.meta'] }] };
     const { ops } = apiOf({ '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
     const check = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, stages, check: ({ row }: { row: Record<string, unknown> }) => [{ path: '', code: id, message: String(row.title) }] });
     const publishChecks = [check('k.meta', ['publish']), check('k.other', ['publish']), check('k.submit', ['submit'])];
     const publish = (stage: 'submit' | 'publish', id = COLLECTION) => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
-    const code = appServerCode(server(() => ({ publishChecks })));
+    const code = appServerCode(server(() => ({ publishChecks }), { manifest: { publish_checks: ['k.meta', 'k.other', 'k.submit'] } }));
     expect(await code(publish('publish'), ops)).toEqual({ issues: [{ path: '', code: 'k.meta', message: 't' }], values: null });
     expect(await code(publish('submit'), ops)).toEqual({ issues: [], values: null });
     expect(await code(publish('publish', '01900000-0000-7000-8000-0000000000ff'), ops)).toEqual({ issues: [], values: null });
-    expect(appServerManifest(server(() => ({ publishChecks }))).publish_checks).toEqual(['k.meta', 'k.other', 'k.submit']);
+    await expect(appServerCode(server(() => ({ publishChecks }), { manifest: { publish_checks: ['k.meta', 'k.other'] } }))(publish('publish'), ops)).rejects.toMatchObject({ message: 'code_publish_check_undeclared', target: 'k.submit' });
+    await expect(appServerCode(server(() => ({ publishChecks: [publishChecks[0]!] }), { manifest: { publish_checks: ['k.meta', 'k.gone'] } }))(publish('publish'), ops)).rejects.toMatchObject({ message: 'code_publish_check_unhandled', target: 'k.gone' });
   });
 
   test('region を、プロジェクトの国、通貨、時間帯から組むこと', async () => {
@@ -384,12 +410,12 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       const res = await ctx.workspace.fetch(`${API_BASE}/collections/c1/records`, { method: 'POST', body: JSON.stringify({ v: 1 }), headers: { 'content-type': 'application/json' } });
       return Response.json({ label, params: ctx.params, api: await res.json(), egress: await (await ctx.egress('https://x.example/')).text() });
     };
-    const routes = [
-      { method: 'GET', path: '/items/:id', credentials: PERSON, summary: 's', response: { status: 200 }, handle: handle('any') },
-      { method: 'GET', path: '/items/new', credentials: DELEGABLE, summary: 's', response: { status: 200 }, handle: handle('fixed') },
-      { method: 'POST', path: '/items/:id:close', credentials: PERSON, effect: { external: [] }, summary: 's', response: { status: 200 }, handle: handle('verb') },
-    ] as const satisfies readonly AppRoute[];
-    const code = appServerCode(server(() => ({ routes })));
+    const declared = {
+      any: { method: 'GET', path: '/items/:id', credentials: PERSON, summary: 's', response: { status: 200 } },
+      fixed: { method: 'GET', path: '/items/new', credentials: DELEGABLE, summary: 's', response: { status: 200 } },
+      verb: { method: 'POST', path: '/items/:id:close', credentials: PERSON, effect: { external: [] }, summary: 's', response: { status: 200 } },
+    } as const satisfies Readonly<Record<string, AppRouteDeclaration>>;
+    const code = appServerCode(server(() => ({ routes: { any: handle('any'), fixed: handle('fixed'), verb: handle('verb') } }), { routes: declared }));
     const call = async (method: string, path: string) => (await code({ trigger: 'request', request: new Request(`https://w.example${API_BASE}/apps/k${path}`, { method }) }, ops)) as Response;
     expect(await (await call('GET', '/items/a%20b')).json()).toEqual({ label: 'any', params: { id: 'a b' }, api: { ok: 1 }, egress: 'egress' });
     expect((await (await call('GET', '/items/new')).json()).label).toBe('fixed');
@@ -399,29 +425,28 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   test('要求の caller を経路の文脈の caller に渡し、ない要求は null にすること', async () => {
-    const routes = [{ method: 'GET', path: '/me', credentials: DELEGABLE, summary: 's', response: { status: 200 }, handle: async (_req: Request, ctx: AppContext) => Response.json({ caller: ctx.caller }) }] as const satisfies readonly AppRoute[];
-    const code = appServerCode(server(() => ({ routes })));
+    const routes = { me: { method: 'GET', path: '/me', credentials: DELEGABLE, summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppRouteDeclaration>>;
+    const code = appServerCode(server(() => ({ routes: { me: async (_req: Request, ctx: AppContext) => Response.json({ caller: ctx.caller }) } }), { routes }));
     const request = () => new Request(`https://w.example${API_BASE}/apps/k/me`);
     expect(await ((await code({ trigger: 'request', request: request(), caller: { account: 'acc-1' } }, recorder().ops)) as Response).json()).toEqual({ caller: { account: 'acc-1' } });
     expect(await ((await code({ trigger: 'request', request: request() }, recorder().ops)) as Response).json()).toEqual({ caller: null });
   });
 
   test('delivery のある要求を公開の API の経路に当て、本人と区間の値を文脈に渡し、ない要求は管理のルートに当てること', async () => {
-    const deliveryRoutes = [{ method: 'GET', path: '/plans/:id', callers: ['end_user'], summary: 's', response: { status: 200 }, handle: async (_req: Request, ctx: AppDeliveryContext) => Response.json({ endUser: ctx.endUser, params: ctx.params, same: ctx.scope === ctx.appScope }) }] as const satisfies readonly AppDeliveryRoute[];
-    const code = appServerCode(server(() => ({ deliveryRoutes })));
+    const deliveryRoutes = { plan: { method: 'GET', path: '/plans/:id', callers: ['end_user'], summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
+    const code = appServerCode(server(() => ({ deliveryRoutes: { plan: async (_req: Request, ctx: AppDeliveryContext) => Response.json({ endUser: ctx.endUser, params: ctx.params, same: ctx.scope === ctx.appScope }) } }), { deliveryRoutes }));
     const request = () => new Request(`https://api.example${API_BASE}/apps/k/plans/p1`);
     const endUser = { id: 'eu-1', installationId: 'site-1' };
     expect(await ((await code({ trigger: 'request', request: request(), delivery: { endUser } }, recorder().ops)) as Response).json()).toEqual({ endUser, params: { id: 'p1' }, same: true });
     await expect(code({ trigger: 'request', request: request() }, recorder().ops)).rejects.toThrow('code_route_unknown');
   });
 
-  test('visible は GET /app/visible-records の見え方を返し、reach をマニフェストの delivery_routes に載せること', async () => {
-    const deliveryRoutes = [{ method: 'GET', path: '/seen', summary: 's', response: { status: 200 }, reach: 'visible', handle: async (_req: Request, ctx: AppDeliveryContext) => Response.json(await ctx.visible('post', ['a', 'b'])) }] as const satisfies readonly AppDeliveryRoute[];
-    const s = server(() => ({ deliveryRoutes }));
+  test('visible は GET /app/visible-records の見え方を返すこと', async () => {
+    const deliveryRoutes = { seen: { method: 'GET', path: '/seen', summary: 's', response: { status: 200 }, reach: 'visible' } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
+    const s = server(() => ({ deliveryRoutes: { seen: async (_req: Request, ctx: AppDeliveryContext) => Response.json(await ctx.visible('post', ['a', 'b'])) } }), { deliveryRoutes });
     const { ops, sent } = recorder(() => json({ visible: { collection: 'c1', ids: ['a'] } }));
     expect(await ((await appServerCode(s)({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/seen`), delivery: { endUser: null } }, ops)) as Response).json()).toEqual({ collection: 'c1', ids: ['a'] });
     expect(sent).toEqual([['GET', '/app/visible-records?collection=post&ids=a&ids=b', null]]);
-    expect(appServerManifest(s).delivery_routes).toEqual([{ method: 'GET', path: '/seen', callers: ['api_key', 'installation'], reach: 'visible' }]);
   });
 
   test('payments を公開の API の経路の本人でオファー、購読、支払い、権利、決済のルートに組み、決済の画面の応答を url、pass、expiresAt で返し、本人のない scope は forbidden にすること', async () => {
@@ -446,8 +471,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
         await payments.checkout(scope, { priceId: 'pr-1', successUrl: 'https://s.example/ok', cancelUrl: 'https://s.example/ng' }, { idempotencyKey: 'k1' }),
         await payments.portal(scope, 'https://s.example/back'),
       ];
-      return { deliveryRoutes: [{ method: 'POST', path: '/pay', callers: ['end_user'], summary: 's', response: { status: 200 }, handle }] };
-    }));
+      return { deliveryRoutes: { pay: handle } };
+    }, { deliveryRoutes: { pay: { method: 'POST', path: '/pay', callers: ['end_user'], summary: 's', response: { status: 200 } } } }));
     const call = async (endUser: AppDeliveryContext['endUser']) => (await ((await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/pay`, { method: 'POST' }), delivery: { endUser } }, ops)) as Response).json());
     expect(await call({ id: 'eu-1', installationId: 'site-1' })).toEqual([
       { ok: true, value: [{ id: 'of-1', targetCollection: 'course', prices: [{ id: 'pr-1', entitlementPeriod: null }] }] },
@@ -534,21 +559,28 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(new Uint8Array(await (out.get('f0') as Blob).arrayBuffer())).toEqual(new Uint8Array([1, 2]));
   });
 
-  test('定期の処理をマニフェストの schedules の名前で呼び、一度だけの処理は呼ばないこと', async () => {
+  test('定期の処理をマニフェストの schedules の名前で呼び、一度だけの処理は呼ばず、schedules と処理の名前の過不足は例外にすること', async () => {
     const ran: string[] = [];
     const job = (id: string, extra = {}) => ({ label: id, run: async () => (ran.push(id), 1), ...extra });
-    const code = appServerCode(server(() => ({ jobs: { 'k.daily': job('k.daily'), 'k.once': job('k.once', { oneTime: true }) } })));
+    const schedules = [{ name: 'k-daily', every: 'daily' }] as const;
+    const code = appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily'), 'k-once': job('k.once', { oneTime: true }) } }), { manifest: { schedules } }));
     expect(await code({ trigger: 'schedule', name: 'k-daily', scheduledAt: 't' }, recorder().ops)).toEqual({ ok: true });
     await expect(code({ trigger: 'schedule', name: 'k-once', scheduledAt: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
     expect(ran).toEqual(['k.daily']);
+    const call = { trigger: 'schedule', name: 'k-daily', scheduledAt: 't' } as const;
+    await expect(appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily'), 'k-gone': job('k.gone') } }), { manifest: { schedules } }))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_job_undeclared', target: 'k-gone' });
+    await expect(appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily', { oneTime: true }) } }), { manifest: { schedules } }))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_job_unhandled', target: 'k-daily' });
   });
 
-  test('部品 preview はマニフェストに event_preview を足し、要求の preview で答えを JSON で返すこと', async () => {
-    const s = server(() => ({ preview: async (_scope, preview) => [{ key: 'k', label: preview.label, count: preview.people, names: [] }] }));
-    expect([appServerManifest(s).event_preview, appServerManifest(server(() => ({}))).event_preview]).toEqual([true, undefined]);
+  test('部品 preview はマニフェストの event_preview と合い、要求の preview で答えを JSON で返すこと', async () => {
+    const preview: NonNullable<AppServerParts['preview']> = async (_scope, p) => [{ key: 'k', label: p.label, count: p.people, names: [] }];
+    const s = server(() => ({ preview }), { manifest: { event_preview: true } });
     const request = new Request(`https://app.test${API_BASE}/apps/k/.preview`, { method: 'POST', body: JSON.stringify({ type: 'label.attached', label: 'l', people: 2, segments: [] }) });
     const res = (await appServerCode(s)({ trigger: 'request', request, preview: true }, recorder().ops)) as Response;
     expect(await res.json()).toEqual([{ key: 'k', label: 'l', count: 2, names: [] }]);
+    const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
+    await expect(appServerCode(server(() => ({ preview })))(check, recorder().ops)).rejects.toThrow('code_preview_undeclared');
+    await expect(appServerCode(server(() => ({}), { manifest: { event_preview: true } }))(check, recorder().ops)).rejects.toThrow('code_preview_unhandled');
   });
 
   test('予定の時刻の呼び出し @wake で onSchedule に時刻を渡し、onSchedule のないアプリは何もしないこと', async () => {
@@ -559,12 +591,16 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(woke).toEqual([{ at: '2026-12-27T00:00:00Z' }]);
   });
 
-  test('集計はコレクションごとに間隔 frequent の schedules にし、定期の呼び出しで直近を作り直すこと', async () => {
+  test('集計はマニフェストの集計のコレクションごとの schedules の名前で、定期の呼び出しで直近を作り直し、コレクションと処理の名前の過不足は例外にすること', async () => {
     const rebuilt: unknown[] = [];
-    const s = server(() => ({ aggregates: { daily_views: { label: 'a', rebuild: async (_scope, extent, step) => (rebuilt.push(extent, await step.do('s', async () => 1)), 1) } } }));
-    expect(appServerManifest(s).schedules).toEqual([{ name: 'aggregate-daily_views', every: 'frequent' }]);
+    const aggregate = { label: 'a', rebuild: async (_scope: AppScope, extent: unknown, step: { do: (name: string, run: () => Promise<number>) => Promise<number> }) => (rebuilt.push(extent, await step.do('s', async () => 1)), 1) };
+    const collections = [{ name: 'daily_views', label: 'd', kind: 'aggregate', fields: [] }] as const;
+    const s = server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] }), { manifest: { collections } });
     expect(await appServerCode(s)({ trigger: 'schedule', name: 'aggregate-daily_views', scheduledAt: 't' }, recorder().ops)).toEqual({ ok: true });
     expect(rebuilt).toEqual(['recent', 1]);
+    const call = { trigger: 'schedule', name: 'aggregate-daily_views', scheduledAt: 't' } as const;
+    await expect(appServerCode(server(() => ({}), { manifest: { collections } }))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_aggregate_unhandled', target: 'daily_views' });
+    await expect(appServerCode(server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] })))(call, recorder().ops)).rejects.toMatchObject({ message: 'code_aggregate_undeclared', target: 'daily_views' });
   });
 
   test('組み立てで site と settings を読むアプリは、呼び出しごとにプロジェクトとインストールの設定値を引いて組み立てること', async () => {
@@ -606,63 +642,61 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     await expect(code(recorder(() => new Response(null, { status: 403 })).ops)).rejects.toThrow('code_api_failed');
   });
 
-  test('マニフェストに経路と定期の処理の宣言を足すこと', () => {
-    const job = { label: 'j', run: async () => null };
-    const manifest = appServerManifest(server(() => ({
-      routes: [
-        { method: 'GET', path: '/a', credentials: PERSON, area: 'project', summary: 's', response: { status: 200 }, handle: async () => new Response() },
-        { method: 'POST', path: '/b', credentials: DELEGABLE, effect: { external: [] }, summary: 's', response: { status: 200 }, handle: async () => new Response() },
-        { method: 'POST', path: '/c', credentials: PERSON, effect: { external: [] }, summary: 's', request: { query: z.object({ dry: z.boolean().optional() }), body: { type: 'object', properties: { n: { type: 'integer' } } } }, response: { status: 200 }, handle: async () => new Response() },
-        { method: 'POST', path: '/d', credentials: PERSON, effect: { external: [] }, summary: 's', request: { body: z.object({ n: z.int() }).optional() }, response: { status: 200 }, handle: async () => new Response() },
-        { method: 'POST', path: '/e', credentials: PERSON, effect: { external: [] }, summary: 's', request: { body: { type: 'object' }, bodyOptional: true }, response: { status: 200 }, handle: async () => new Response() },
-      ],
-      jobs: { 'k.often': { ...job, frequent: true }, 'k.daily': job, 'k.once': { ...job, oneTime: true } },
-    })));
-    expect(manifest.routes).toEqual([
-      { method: 'GET', path: '/a', credentials: 'person', area: 'project', summary: 's' },
-      { method: 'POST', path: '/b', credentials: 'delegable', effect: { external: [] }, summary: 's' },
-      { method: 'POST', path: '/c', credentials: 'person', effect: { external: [] }, summary: 's', request: { query: { type: 'object', properties: { dry: { type: 'boolean' } } }, body: { type: 'object', properties: { n: { type: 'integer' } } } } },
-      { method: 'POST', path: '/d', credentials: 'person', effect: { external: [] }, summary: 's', request: { body: { type: 'object', properties: { n: { type: 'integer', minimum: -9007199254740991, maximum: 9007199254740991 } }, required: ['n'] }, body_optional: true } },
-      { method: 'POST', path: '/e', credentials: 'person', effect: { external: [] }, summary: 's', request: { body: { type: 'object' }, body_optional: true } },
-    ]);
-    expect(manifest.schedules).toEqual([{ name: 'k-often', every: 'frequent' }, { name: 'k-daily', every: 'daily' }]);
-    const handle = async () => new Response();
-    expect(appServerManifest(server(() => ({ deliveryRoutes: [{ method: 'GET', path: '/plans', callers: ['end_user', 'anonymous'], summary: 's', response: { status: 200 }, handle }, { method: 'POST', path: '/notes', summary: 's', response: { status: 200 }, handle }] }))).delivery_routes).toEqual([
-      { method: 'GET', path: '/plans', callers: ['end_user', 'anonymous'] },
-      { method: 'POST', path: '/notes', callers: ['api_key', 'installation'] },
-    ]);
-    expect(appServerManifest(server(() => ({})))).toEqual(server(() => ({})).app.manifest);
-    expect(appServerManifest(server(({ site }) => ({ routes: [{ method: 'GET', path: `/${site.timeZone}`, credentials: PERSON, summary: 's', response: { status: 200 }, handle: async () => new Response() }] }))).routes).toEqual([{ method: 'GET', path: '/Asia/Tokyo', credentials: 'person', summary: 's' }]);
-  });
-
-  test('一覧の行の値はキーごとの人のログインの GET のルートにし、呼んだ人の資格で読んだ行と viewer_can で値を返すこと', async () => {
+  test('一覧の行の値はマニフェストの list_values の key ごとの処理で、呼んだ人の資格で読んだ行と viewer_can で値を返し、key と処理の名前の過不足は例外にすること', async () => {
     const values = { mark: async (_ctx: AppContext, list: Readonly<{ collection: string; records: readonly Readonly<{ _id: string }>[]; can: readonly string[] }>) => new Map(list.records.map((r) => [r._id, [list.collection, list.can]])) };
-    const manifest = appServerManifest(server(() => ({ recordListValues: values })));
-    expect([manifest.routes, manifest.list_values]).toEqual([[{ method: 'GET', path: '/list-values/mark', credentials: 'person', summary: 'Values of mark for listed records.' }], [{ key: 'mark', route: '/list-values/mark' }]]);
+    const list_values = [{ key: 'mark', route: '/list-values/mark' }] as const;
     const { ops, paths } = apiOf({ [`/collections/${COLLECTION}/records?ids=a&ids=b&limit=2&perspective=latest`]: json({ data: [{ _id: 'a' }] }), '/schema': json({ viewer_can: { [COLLECTION]: ['record.list'] } }) });
-    const code = appServerCode(server(() => ({ recordListValues: values })));
+    const code = appServerCode(server(() => ({ recordListValues: values }), { manifest: { list_values } }));
     const res = await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/list-values/mark?collection=${COLLECTION}&ids=a&ids=b`) }, ops);
     expect(await (res as Response).json()).toEqual({ values: { a: [COLLECTION, ['record.list']] } });
     expect(paths).toHaveLength(2);
+    const call = { trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/list-values/mark`) } as const;
+    await expect(appServerCode(server(() => ({}), { manifest: { list_values } }))(call, operations)).rejects.toMatchObject({ message: 'code_list_values_unhandled', target: 'mark' });
+    await expect(appServerCode(server(() => ({ recordListValues: values })))(call, operations)).rejects.toMatchObject({ message: 'code_list_values_undeclared', target: 'mark' });
   });
 
-  test('route の指標はマニフェストの宣言ごとに代理にも開く GET のルートにし、宣言のない処理と処理のない宣言を例外にすること', async () => {
+  test('route の指標はマニフェストの宣言の名前の処理で、代理にも開く GET のルートに当て、宣言のない処理と処理のない宣言を例外にすること', async () => {
     const indicators = { visits: { label: 'v', unit: 'count', better: 'up', source: { kind: 'route', route: '/indicators/visits', over: 'sum' } } } as const;
-    const declared = (create: AppServer['create']): AppServer => ({ ...server(create), app: { ...server(create).app, manifest: { ...server(create).app.manifest, indicators } } });
+    const declared = (create: AppServer['create']) => server(create, { manifest: { indicators } });
     const visits = async (_ctx: AppContext, ranges: readonly Readonly<{ from: string }>[]) => ranges.map((r) => r.from);
-    expect(appServerManifest(declared(() => ({ indicators: { visits } }))).routes).toEqual([{ method: 'GET', path: '/indicators/visits', credentials: 'delegable', summary: 'Value of the indicator visits for each range.' }]);
-    expect(() => appServerManifest(declared(() => ({})))).toThrow('code_indicator_unhandled');
-    expect(() => appServerManifest(server(() => ({ indicators: { visits } })))).toThrow('code_indicator_undeclared');
+    const call = async (code: ReturnType<typeof appServerCode>, query: string) => (await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/indicators/visits?${query}`) }, operations)) as Response;
+    await expect(call(appServerCode(declared(() => ({}))), 'range=x')).rejects.toMatchObject({ message: 'code_indicator_unhandled', target: 'visits' });
+    await expect(call(appServerCode(server(() => ({ indicators: { visits } }))), 'range=x')).rejects.toMatchObject({ message: 'code_indicator_undeclared', target: 'visits' });
     const code = appServerCode(declared(() => ({ indicators: { visits } })));
-    const call = async (query: string) => (await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/indicators/visits?${query}`) }, operations)) as Response;
-    expect(await (await call('range=2026-11-01T00:00:00%2B09:00/2026-12-01T00:00:00%2B09:00')).json()).toEqual({ values: ['2026-11-01'] });
-    expect((await call('range=2026-12-01T00:00:00Z/2026-11-01T00:00:00Z')).status).toBe(400);
+    expect(await (await call(code, 'range=2026-11-01T00:00:00%2B09:00/2026-12-01T00:00:00%2B09:00')).json()).toEqual({ values: ['2026-11-01'] });
+    expect((await call(code, 'range=2026-12-01T00:00:00Z/2026-11-01T00:00:00Z')).status).toBe(400);
   });
 
-  test('編集中の版を受け付けるコレクションの宣言は、drafts の設定のないマニフェストで例外にすること', () => {
-    const drafts = server(() => ({ draftCollections: async () => [] }));
-    expect(() => appServerManifest(drafts)).toThrow('code_drafts_undeclared');
-    const declared = { ...drafts, app: { ...drafts.app, manifest: { ...drafts.app.manifest, settings: [{ key: 'drafts', label: 'd', type: 'collections', drafts: true }] } } } satisfies AppServer;
-    expect(appServerManifest(declared).settings).toEqual(declared.app.manifest.settings);
+  test('編集中の版を受け付けるコレクションの宣言は、drafts の設定のないマニフェストで例外にすること', async () => {
+    const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
+    const create = () => ({ draftCollections: async () => [] });
+    await expect(appServerCode(server(create))(check, operations)).rejects.toThrow('code_drafts_undeclared');
+    const settings = [{ key: 'drafts', label: 'd', type: 'collections', drafts: true }] as const;
+    await expect(appServerCode(server(create, { manifest: { settings } }))(check, operations)).rejects.toThrow('code_trigger_unregistered');
+  });
+
+  test('宣言の名前の処理がない組み立ては型を通らず、宣言と処理の名前の過不足は経路と公開の API の経路の組み立てで例外にすること', async () => {
+    const handle = async () => new Response();
+    const routes = { list: { method: 'GET', path: '/items', credentials: PERSON, summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppRouteDeclaration>>;
+    const deliveryRoutes = { plans: { method: 'GET', path: '/plans', summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
+    const app = defineApp({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' }, routes, deliveryRoutes });
+    const typed = (create: AppServer<unknown, Record<never, never>, typeof app>['create']): AppServer<unknown, Record<never, never>, typeof app> => ({ app, create });
+    const ok = typed(() => ({ routes: { list: handle }, deliveryRoutes: { plans: handle } }));
+    const call = { trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/items`) } as const;
+    expect(await ((await appServerCode(ok)(call, operations)) as Response).text()).toBe('');
+    // @ts-expect-error 宣言の名前の処理がない
+    const missing = typed(() => ({ routes: {}, deliveryRoutes: { plans: handle } }));
+    const extra = typed(() => ({ routes: { list: handle, other: handle }, deliveryRoutes: { plans: handle } }));
+    // @ts-expect-error 宣言のある経路の処理を持たない
+    const absent = typed(() => ({ deliveryRoutes: { plans: handle } }));
+    const surplus = typed(() => ({ routes: { list: handle }, deliveryRoutes: { plans: handle, more: handle } }));
+    await expect(appServerCode(missing)(call, operations)).rejects.toMatchObject({ message: 'code_route_unhandled', target: 'list' });
+    await expect(appServerCode(extra)(call, operations)).rejects.toMatchObject({ message: 'code_route_undeclared', target: 'other' });
+    await expect(appServerCode(absent)(call, operations)).rejects.toMatchObject({ message: 'code_route_unhandled', target: 'list' });
+    await expect(appServerCode(surplus)(call, operations)).rejects.toMatchObject({ message: 'code_delivery_route_undeclared', target: 'more' });
+    const bare = defineApp({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' } });
+    // @ts-expect-error 宣言のない経路の処理がある
+    const bareServer: AppServer<unknown, Record<never, never>, typeof bare> = { app: bare, create: () => ({ routes: { list: handle } }) };
+    await expect(appServerCode(bareServer)(call, operations)).rejects.toMatchObject({ message: 'code_route_undeclared', target: 'list' });
   });
 });

@@ -217,7 +217,6 @@ type AppRouteBody = Readonly<{
    */
   request?: AppRouteRequest;
   list?: ListSpec;
-  handle: (request: Request, ctx: AppContext) => Promise<Response>;
 }>;
 
 /** 管理の API と公開の API を呼ぶクライアント（path は /api か /v0 から、呼んだ人の資格のまま） */
@@ -236,12 +235,15 @@ export type AppContext = Readonly<{
 }>;
 
 /**
- * アプリの経路（path は /v0/apps/<短い名前> からの経路、`:<名前>` は1つの区間。組み立ての後は appRoutePathOf のパス）
+ * アプリの経路の宣言（定義の routes の値。path は /v0/apps/<短い名前> からの経路、`:<名前>` は1つの区間。組み立ての後は appRoutePathOf のパス）
  * - credentials・summary・response・list はマスタの経路の宣言と同じ意味
  * - list: 応答は { data, next_cursor }。アプリのコレクションを読む一覧の索引の表は c_{<マニフェストのコレクションの名前>}、索引の名前は i_c_{<名前>}_<列>
  * - effect: 書き込みの経路の外部への影響（必須）。後で送る処理を始める経路（一斉配信の開始、シナリオの公開と登録）も send。MCP の除く操作と注釈はここから導く
  */
-export type AppRoute = (Readonly<{ method: 'GET'; effect?: undefined }> | Readonly<{ method: Exclude<AppRouteMethod, 'GET'>; effect: RouteEffect }>) & AppRouteBody;
+export type AppRouteDeclaration = (Readonly<{ method: 'GET'; effect?: undefined }> | Readonly<{ method: Exclude<AppRouteMethod, 'GET'>; effect: RouteEffect }>) & AppRouteBody;
+
+/** アプリの経路の処理（サーバーの routes の値。宣言の名前に結ぶ） */
+export type AppRouteHandler = (request: Request, ctx: AppContext) => Promise<Response>;
 
 /** 規則（C は点検の材料） */
 export type Rule<C> = Readonly<{ id: string; label: string; stages: readonly RuleStage[]; check: (ctx: C) => Promise<readonly Problem[]> | readonly Problem[] }>;
@@ -252,29 +254,53 @@ export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: App
 /** コレクションの規則（collection はコレクションの id かマニフェストのコレクションの名前、提出・公開の前にコアの規則の後で点検。名前は作ったか当てたコレクションに掛かる） */
 export type CollectionRule = Rule<RecordRuleContext> & Readonly<{ collection: string }>;
 
-/** 定期の処理（run の戻り値は件数、null は設定なしで未実行） */
+/**
+ * 定期の処理（run の戻り値は件数、null は設定なしで未実行）
+ * - 間隔はマニフェストの schedules の every。oneTime でない処理は、キーと同じ名前の schedules の宣言に結ぶ
+ */
 export type AppJob = Readonly<{
   label: string;
   run: (scope: AppScope) => Promise<number | null>;
   /** 未実行のときの理由（履歴の画面の表示） */
   skipped?: string;
-  /** 閲覧数の集計と同じ間隔で実行するか（その間隔のない環境と、なしは毎日3時） */
-  frequent?: boolean;
   /**
-   * Cron で流さず、デプロイの一度だけの移行と手動の実行だけで流すか
+   * Cron で流さず、デプロイの一度だけの移行と手動の実行だけで流すか（schedules に宣言しない）
    * - 流す前に、同梱のアプリのコレクションを今のマニフェストに揃える
    */
   oneTime?: boolean;
 }>;
 
-/** 保存の前の検査の引数（values は外部の検査の本文の値で、参照は受け手が読めるコレクションだけ { id, slug }、id は作成なら null、imported は取り込みの保存） */
-export type SaveCheckContext = Readonly<{ scope: AppScope; values: Readonly<Record<string, unknown>>; id: string | null; imported: boolean }>;
+/**
+ * 保存の値（R はコレクションのレコードの型 AppRecordOf<C, K>。_ で始まるシステムの値を除いた項目で、保存は一部の項目だけのことがある）
+ * - 本体が保存の検査の前に項目の型を検査するので、値は R の項目の型で受ける
+ */
+export type AppSavedValues<R> = Partial<{ [F in keyof R as F extends `_${string}` ? never : F]: R[F] }>;
+
+/** 保存の前の検査の引数（R はコレクションのレコードの型。values は保存の値、id は作成なら null、imported は取り込みの保存） */
+export type SaveCheckContext<R = AppRecord> = Readonly<{ scope: AppScope; values: AppSavedValues<R>; id: string | null; imported: boolean }>;
 
 /** 保存の前の検査の結果（values は補正した値、problems は拒否の理由） */
-export type SaveCheckResult = Immutable<Gen.SaveCheckResult>;
+export type SaveCheckResult<R = AppRecord> = Extract<Immutable<Gen.SaveCheckResult>, Readonly<{ problems: unknown }>> | Readonly<{ values: AppSavedValues<R> }>;
 
-/** コレクションの保存の前の検査（collection はマニフェストのコレクションの名前。マニフェストの checks に save_check の宣言が要る） */
-export type SaveCheck = Readonly<{ collection: string; check: (ctx: SaveCheckContext) => Promise<SaveCheckResult> | SaveCheckResult }>;
+/** コレクション K の保存の前の検査（C は tunasand types --app の AppCollections。collection はマニフェストのコレクションの名前。マニフェストの checks に save_check の宣言が要る） */
+export type SaveCheck<C = Record<never, never>, K extends string = string> = Readonly<{
+  collection: K;
+  check: (ctx: SaveCheckContext<AppRecordOf<C, K>>) => Promise<SaveCheckResult<AppRecordOf<C, K>>> | SaveCheckResult<AppRecordOf<C, K>>;
+}>;
+
+/** C のコレクションごとの保存の前の検査の和（collection の名前で、検査の引数と結果の型が決まる。C にコレクションの型がなければ名前を絞らない） */
+export type SaveChecksOf<C = Record<never, never>> = [keyof C] extends [never] ? SaveCheck<C> : { [K in keyof C & string]: SaveCheck<C, K> }[keyof C & string];
+
+/** 宣言のコレクションの保存のコレクションと変わった項目（C のコレクションごとに、項目の名前の型を絞る。C にコレクションの型がなければ名前を絞らない） */
+type DeclaredSavedOf<C> = [keyof C] extends [never]
+  ? Readonly<{ collection: string; changed: readonly string[] }>
+  : { [K in keyof C & string]: Readonly<{ collection: K; changed: readonly (keyof AppSavedValues<C[K]> & string)[] }> }[keyof C & string];
+
+/** record.saved の data（C は tunasand types --app の AppCollections。declared のコレクションと変わった項目を C で絞る） */
+export type AppRecordSavedOf<C = Record<never, never>> = Omit<AppRecordSaved, 'declared'> & Readonly<{ declared: DeclaredSavedOf<C> | null }>;
+
+/** 宣言のコレクションの保存（collection と changed はマニフェストのコレクションの名前とフィールドの key、id はレコードの ID） */
+export type AppDeclaredSave<C = Record<never, never>> = Readonly<{ action: AppRecordSaved['action']; id: string; imported: boolean }> & DeclaredSavedOf<C>;
 
 /**
  * 配信 API の経路の処理に渡す文脈（defer は応答の後へ回す処理、実行の文脈がない呼び出しではなし）
@@ -293,7 +319,7 @@ export type AppDeliveryContext = Readonly<{
 }>;
 
 /**
- * 公開の API の経路（path は /v0/apps/<短い名前> からの経路、ログインなし）
+ * 公開の API の経路の宣言（定義の deliveryRoutes の値。path は /v0/apps/<短い名前> からの経路、ログインなし）
  * - summary・response・list はマスタの経路の宣言と同じ意味
  * - callers: 受ける主体（なしはエンドユーザーの代理のほかのすべての呼び出しで、鍵なしと読み取りのトークンを含む）。宣言にない主体は forbidden
  *   api_key と installation の鍵の判定はすべてのコレクションの read。end_user はほかの主体と混ぜられない
@@ -302,7 +328,10 @@ export type AppDeliveryContext = Readonly<{
  * - reach: 資格の範囲（なしはすべてのコレクションに届く資格か、同意が @app:<アプリの ID> の call を名指しした資格）
  *   visible は応答を ctx.visible（呼んだ資格の見え方）で絞る経路で、どれかのコレクションに届く資格を受ける。すべてに届かない資格の応答は資格の範囲ごとにキャッシュする
  */
-export type AppDeliveryRoute = Readonly<{ method: AppRouteMethod; path: `/${string}`; summary: string; response: AppRouteResponse; list?: ListSpec; callers?: readonly AppDeliveryCaller[]; reach?: 'visible'; handle: (request: Request, ctx: AppDeliveryContext) => Promise<Response> }>;
+export type AppDeliveryRouteDeclaration = Readonly<{ method: AppRouteMethod; path: `/${string}`; summary: string; response: AppRouteResponse; list?: ListSpec; callers?: readonly AppDeliveryCaller[]; reach?: 'visible' }>;
+
+/** 公開の API の経路の処理（サーバーの deliveryRoutes の値。宣言の名前に結ぶ） */
+export type AppDeliveryRouteHandler = (request: Request, ctx: AppDeliveryContext) => Promise<Response>;
 
 /**
  * アプリのサイトのページの処理に渡す文脈
@@ -346,15 +375,23 @@ export type AppInboundHandler = Readonly<{
   process(scope: AppScope, event: AppInboundEvent, receipt: AppInboundReceipt): Promise<AppInboundOutcome | void>;
 }>;
 
-/** サーバーの側の内容 */
-export type AppServerParts = Readonly<{
-  /** 管理の API の経路（/api の下） */
-  routes?: readonly AppRoute[];
-  /** 配信 API の経路 */
-  deliveryRoutes?: readonly AppDeliveryRoute[];
+/**
+ * 宣言の名前ごとの処理の持ち方（名前を絞らない型は任意の名前、宣言がなければ持たず、宣言があれば全部を持つ）
+ * - 名前の過不足は型で落ち、型を通らない組み立てもコードの入口の組み立てで例外にする
+ */
+type NamedHandlers<Field extends string, Name extends string, Handler> = string extends Name
+  ? Readonly<{ [F in Field]?: Readonly<Record<string, Handler>> }>
+  : [Name] extends [never]
+    ? Readonly<{ [F in Field]?: never }>
+    : Readonly<{ [F in Field]: Readonly<Record<Name, Handler>> }>;
+
+/** サーバーの側の内容（R は定義の routes の名前、D は deliveryRoutes の名前、C は tunasand types --app の AppCollections） */
+export type AppServerParts<R extends string = string, D extends string = string, C = Record<never, never>> = NamedHandlers<'routes', R, AppRouteHandler> & NamedHandlers<'deliveryRoutes', D, AppDeliveryRouteHandler> & AppServerOtherParts<C>;
+
+type AppServerOtherParts<C> = Readonly<{
   /** サイトのページの処理（マニフェストの site_pages で定義したパスだけ。runtime が bundled のアプリだけ） */
   sitePages?: readonly AppSitePageRoute[];
-  /** 定期の処理（キーは処理の ID、アプリをまたいで一意） */
+  /** 定期の処理（キーはマニフェストの schedules の名前。一度だけの処理は schedules にない名前） */
   jobs?: Readonly<Record<string, AppJob>>;
   /** 集計の作り直し（キーはマニフェストの集計のコレクションの名前） */
   aggregates?: Readonly<Record<string, AggregateRebuild>>;
@@ -374,9 +411,9 @@ export type AppServerParts = Readonly<{
   publishChecks?: readonly Rule<RecordRuleContext>[];
   /** 編集中の版を受け付けるコレクションの id（公開が承認の人に、公開中のレコードの保存と変更の破棄を許す） */
   draftCollections?: (scope: AppScope) => Promise<readonly string[]>;
-  /** route の指標の値（キーはマニフェストの route の指標の名前。コアが宣言の route の経路として出す、AppIndicatorHandler） */
+  /** route の指標の値（キーはマニフェストの route の指標の名前。経路の宣言は定義がマニフェストの route から作る、AppIndicatorHandler） */
   indicators?: Readonly<Record<string, AppIndicatorHandler>>;
-  /** 管理の API のレコードの一覧の行に付ける値（キーの前に_を付けた名前で行に付ける、AppRecordListValues） */
+  /** 管理の API のレコードの一覧の行に付ける値（キーはマニフェストの list_values の key。キーの前に_を付けた名前で行に付ける、AppRecordListValues） */
   recordListValues?: Readonly<Record<string, AppRecordListValues>>;
   /** 提供するポートの処理（マニフェストの provides で route を持たないポート） */
   provides?: Readonly<{
@@ -404,7 +441,7 @@ export type AppServerParts = Readonly<{
    * - 一括のインポートの中の出来事は record.saved のほかは届かない
    * - ポートの出来事（message.*、calendar.*、search.*）は、購読に加えてマニフェストの uses でそのポートを宣言したアプリだけ
    */
-  on?: AppEventHandlers;
+  on?: AppEventHandlers<C>;
   /** アプリの予定の時刻に呼ぶ処理（AppSchedulePort の wakeAt。取りこぼしても毎日の定期の処理が呼ぶので、何度呼ばれても同じ結果にする） */
   onSchedule?: (scope: AppScope, call: AppScheduleCall) => Promise<void>;
 }>;
@@ -422,8 +459,8 @@ export type AppIndicatorHandler = (ctx: AppContext, ranges: readonly IndicatorRa
  */
 export type AppRecordListValues = (ctx: AppContext, list: Readonly<{ collection: string; records: readonly AppListedRecord[]; can: readonly string[] }>) => Promise<ReadonlyMap<string, unknown>>;
 
-/** AppServerParts の on の種類ごとの受け手 */
-export type AppEventHandlers = { readonly [T in AppEventName]?: (scope: AppScope, event: AppEvent<T>) => Promise<void> };
+/** AppServerParts の on の種類ごとの受け手（C は tunasand types --app の AppCollections） */
+export type AppEventHandlers<C = Record<never, never>> = { readonly [T in AppEventName]?: (scope: AppScope, event: AppEvent<T, C>) => Promise<void> };
 
 /**
  * メッセージのポートのプロバイダーの処理
@@ -880,10 +917,14 @@ export type AppServerContext<S, C = Record<never, never>> = AppSetupContext<S> &
     region: (scope: AppScope) => Promise<AppRegion>;
   }>;
 
-/** アプリのサーバーの側（S はアプリの設定値、C は tunasand types --app の AppCollections、create は組み立ての時点で1回） */
-export type AppServer<S = unknown, C = Record<never, never>> = Readonly<{
-  app: AppDefinition<S>;
-  create(ctx: AppServerContext<S, C>): AppServerParts;
+/** 定義の宣言の名前（routes と deliveryRoutes のキー） */
+type RouteNamesOf<A extends Readonly<{ routes?: object }>> = keyof NonNullable<A['routes']> & string;
+type DeliveryRouteNamesOf<A extends Readonly<{ deliveryRoutes?: object }>> = keyof NonNullable<A['deliveryRoutes']> & string;
+
+/** アプリのサーバーの側（S はアプリの設定値、C は tunasand types --app の AppCollections、A は定義の型で、サーバーの routes と deliveryRoutes の名前を定義の宣言に揃える、create は組み立ての時点で1回） */
+export type AppServer<S = unknown, C = Record<never, never>, A extends AppDefinition<S> = AppDefinition<S>> = Readonly<{
+  app: A;
+  create(ctx: AppServerContext<S, C>): AppServerParts<RouteNamesOf<A>, DeliveryRouteNamesOf<A>, C>;
   /**
    * アプリの単位の受信の振り分け（キーは dispatch: 'app' の inbound の name。運営の組織のアプリだけ。ホスティングするアプリは今のバージョンのコードで呼ぶ）
    * プロジェクトの文脈の外で呼ぶので create の外に置く。署名の検証は持ち主の秘密値（publisher）で行う
@@ -919,11 +960,31 @@ export type AppSettings<S> = Readonly<{
 export type StoredSettingsContext = Readonly<{ schema: CollectionSchema; collections: Readonly<Record<string, string>>; channels: readonly string[] }>;
 
 /**
- * コードを持つアプリの定義（同梱のアプリ）
+ * コードを持つアプリの定義（同梱のアプリ。defineApp が作る）
  * - key: 同梱のアプリのキー（レジストリの行を指す、変えない名前。ほかの同梱のアプリの参照もキーで書く）
  * - name: 短い名前（URL、MCP のツール、外向きの表記。配信がレジストリの短い名前をこれに揃える）
+ * - manifest: 登録と build と tunasand types --app が読む完全なマニフェスト（routes と delivery_routes は routes と deliveryRoutes から、list_values と route の指標の経路の行と集計の schedules はマニフェストから導く）
+ * - routes と deliveryRoutes: 経路の宣言（キーは宣言の名前で、サーバーの routes と deliveryRoutes の処理に結ぶ。名前は線に出ない）
+ * - R と D は routes と deliveryRoutes の名前
  */
-export type AppDefinition<S = Readonly<Record<string, never>>> = Readonly<{ key: string; name: string; manifest: AppManifest; settings: AppSettings<S> }>;
+export type AppDefinition<S = Readonly<Record<string, never>>, R extends string = string, D extends string = string> = Readonly<{
+  key: string;
+  name: string;
+  manifest: AppManifest;
+  settings: AppSettings<S>;
+  routes?: Readonly<Record<R, AppRouteDeclaration>>;
+  deliveryRoutes?: Readonly<Record<D, AppDeliveryRouteDeclaration>>;
+}>;
+
+/** defineApp の入力（マニフェストの routes と delivery_routes は routes と deliveryRoutes から作るので書かない） */
+export type AppDefinitionInput<S, R extends string, D extends string> = Readonly<{
+  key: string;
+  name: string;
+  manifest: Omit<AppManifest, 'routes' | 'delivery_routes'>;
+  settings: AppSettings<S>;
+  routes?: Readonly<Record<R, AppRouteDeclaration>>;
+  deliveryRoutes?: Readonly<Record<D, AppDeliveryRouteDeclaration>>;
+}>;
 
 /**
  * 各側の create の引数
@@ -1007,8 +1068,11 @@ export type AppEventDataMap = {
   'entitlement.saved': EntitlementSavedData;
 };
 
-/** アプリが受けるイベント（形は TunasandEvent） */
-export type AppEvent<T extends AppEventName = AppEventName> = TunasandEvent<T, AppEventDataMap[T]>;
+/** 種類の data（record.saved は C で絞る） */
+type AppEventData<T extends AppEventName, C> = T extends 'record.saved' ? AppRecordSavedOf<C> : AppEventDataMap[T];
+
+/** アプリが受けるイベント（形は TunasandEvent。C は tunasand types --app の AppCollections） */
+export type AppEvent<T extends AppEventName = AppEventName, C = Record<never, never>> = TunasandEvent<T, AppEventData<T, C>>;
 
 /**
  * イベントの形
