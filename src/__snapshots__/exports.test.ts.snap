@@ -3718,6 +3718,7 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "PORT_OPERATIONS",
     "PUBLISHER_OPERATIONS",
     "Problem",
+    "ReadableSchema",
     "RecordRuleContext",
     "RenderOptions",
     "RenderedImage",

@@ -175,10 +175,11 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(await inCheck(({ organization }, scope) => organization(scope), ops)).toEqual({ id: 'o1', name: '組織', contactEmail: null, business: { businessName: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extraFees: null, contactOnRequest: true, disclosureUrl: null, taxStatus: 'taxable', taxRegistrationNumber: 'T1' } });
   });
 
-  test('readableSchema をインストールが読めるコレクションだけのスキーマから組むこと', async () => {
+  test('readableSchema をインストールが読めるコレクションだけのスキーマと、スキーマから決まる事実から組むこと', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
-    const { ops, paths } = apiOf({ '/schema': json({ schema }) });
-    expect(await inCheck(({ readableSchema }, scope) => readableSchema(scope), ops)).toEqual(schema);
+    const resolved_collections = { [COLLECTION]: { kind: 'standard', title_field: null, publishable: false } };
+    const { ops, paths } = apiOf({ '/schema': json({ schema, revision: 1, resolved_collections }) });
+    expect(await inCheck(({ readableSchema }, scope) => readableSchema(scope), ops)).toEqual({ schema, resolved_collections });
     expect(paths).toEqual(['/schema']);
   });
 

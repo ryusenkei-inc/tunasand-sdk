@@ -1,10 +1,10 @@
 import { Temporal } from 'temporal-polyfill';
 import type { z } from 'zod';
-import type { CollectionSchema } from '../../internal/schemaDocument.ts';
+import type { CollectionSchema, ResolvedCollection } from '../../internal/schemaDocument.ts';
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';
 import type { AccountPayment, AccountSubscription, PlatformFeeTerms } from '../ports/types.ts';
 import type { AppChannel, AppChannelFollow, AppMailDomain, AppMailSendResult, AppSiteOrigin, ChannelMode, OutgoingMail, PaymentAccount, PaymentNavigation, SaleOffer, SubscriptionChangeTiming } from '../ports.ts';
-import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDeliveryContext, AppDeliveryRoute, AppEndUsersPort, AppEvent, AppFilesPort, AppIndicatorHandler, AppJob, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, AppRecordsPort, AppResolveNoticesPort, AppRoute, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, CollectionRule, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent, AppInputSchema, AppRouteRequest } from './declarations.ts';
+import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDeliveryContext, AppDeliveryRoute, AppEndUsersPort, AppEvent, AppFilesPort, AppIndicatorHandler, AppJob, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppRoute, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, CollectionRule, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent, AppInputSchema, AppRouteRequest } from './declarations.ts';
 import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCodeDeliveryRoute, AppCodeRoute, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppSchedule, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
 import { codeKeysOf, wireKeysOf } from '../../internal/wireKeys.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
@@ -29,7 +29,7 @@ import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency
      channels（/channels。egress と connectionEgress は操作 channels.egress と channels.connection_egress）、channelFollows（/channels の follow）、siteOrigins（GET /sites）
      提供者だけの sandboxEgress（操作 publisher.sandbox_egress）、channelMode（/app/channel-mode）、publisherPublicValue（/app/publisher-secrets）
      messages、calendar、search と payments の反映の3つ（ポートの口 /app/messages、/app/calendar、/app/search、/app/payments。本体と答えはポートの値のまま）
-   - 組み立ての時点の値（site、settings、schema）: 読むアプリは呼び出しごとに組み立てる。site は GET /settings/general、settings は GET /app の設定値を settings.parse した値、schema は GET /schema
+   - 組み立ての時点の値（site、settings、schema）: 読むアプリは呼び出しごとに組み立てる。site は GET /settings/general、settings は GET /app の設定値を settings.parse した値、schema は GET /schema の schema と resolved_collections
      組み立てで読まないアプリは1回だけ組み立てる。組み立ての後に初めて読んだ呼び出しは code_setup_unread で失敗し、次の呼び出しから呼び出しごとに組み立てる
      ルートの形に合わない指定（query の q と range、where の null）は口の未対応と同じ例外にする
    - 組んだ部品: check（種類 check）、rules（種類 check の publish_check。段とコレクションが合う規則の問題を check の答えの前に足す。マニフェストの checks に規則のコレクションの publish_check を足す）、
@@ -829,7 +829,7 @@ async function visibleOf(scope: AppScope, collection: string, ids: readonly stri
 
 /** 配信するコレクション（スラッグか ID）のレコードのスラッグの id（配信の一覧の filter[_slug][in]。配信しないコレクションは null） */
 async function resolveSlugsOf(scope: AppScope, collection: string, slugs: readonly string[]): Promise<ResolvedSlugs | null> {
-  const id = COLLECTION_ID.test(collection) ? collection : (await schemaOf(callOf(scope))).collections.find((c) => c.slug === collection)?.id;
+  const id = COLLECTION_ID.test(collection) ? collection : (await schemaOf(callOf(scope))).schema.collections.find((c) => c.slug === collection)?.id;
   if (id === undefined) return null;
   const ids: Record<string, string> = {};
   const unique = [...new Set(slugs)];
@@ -876,13 +876,15 @@ async function organizationOf(scope: AppScope): Promise<AppOrganization> {
   return { id, name, contactEmail: null, business };
 }
 
-/** 今のコンテンツスキーマのうち、インストールが読めるコレクション */
-async function schemaOf(call: Call): Promise<CollectionSchema> {
+/** 今のコンテンツスキーマのうち、インストールが読めるコレクションと、スキーマから決まる事実（get_schema の応答の schema と resolved_collections） */
+async function schemaOf(call: Call): Promise<ReadableSchema> {
   const res = await api(call, 'GET', '/schema');
-  return res.ok ? (await jsonOf<{ schema: CollectionSchema }>(res)).schema : apiFailed(res);
+  if (!res.ok) return apiFailed(res);
+  const { schema, resolved_collections } = await jsonOf<{ schema: CollectionSchema; resolved_collections: Readonly<Record<string, ResolvedCollection>> }>(res);
+  return { schema, resolved_collections };
 }
 
-const readableSchemaOf = (scope: AppScope): Promise<CollectionSchema> => schemaOf(callOf(scope));
+const readableSchemaOf = (scope: AppScope): Promise<ReadableSchema> => schemaOf(callOf(scope));
 
 async function regionOf(scope: AppScope): Promise<AppRegion> {
   const { country, currency, time_zone } = await projectOf(callOf(scope));
@@ -895,8 +897,8 @@ async function settingsOf<S>(server: AppServer<S>, call: Call): Promise<S> {
   return server.app.settings.parse((await jsonOf<{ settings: Readonly<Record<string, unknown>> }>(res)).settings);
 }
 
-/** 組み立ての時点の値（schema はインストールが読めるコレクションのスキーマ） */
-type SetupValues<S> = AppSetupContext<S> & Readonly<{ schema: CollectionSchema }>;
+/** 組み立ての時点の値（schema はインストールが読めるコレクションのスキーマとスキーマから決まる事実） */
+type SetupValues<S> = AppSetupContext<S> & Readonly<{ schema: ReadableSchema }>;
 /** 組み立ての時点の値のうち、引いたもの */
 type Setup<S> = Partial<SetupValues<S>>;
 /** 組み立てで読んだ値 */
@@ -1018,7 +1020,7 @@ async function ruleProblemsOf(scope: AppScope, parts: AppServerParts, input: Pub
   const ruled = rules.filter((r, i) => r.stages.includes(input.stage) && targets[i] === input.collection.id);
   const provided = (parts.publishChecks ?? []).filter((r) => r.stages.includes(input.stage));
   if (!ruled.length && !provided.length) return [];
-  const collection = (await readableSchemaOf(scope)).collections.find((c) => c.id === input.collection.id);
+  const collection = (await readableSchemaOf(scope)).schema.collections.find((c) => c.id === input.collection.id);
   if (!collection) return [];
   const matching = [...ruled, ...provided.filter((r) => collection.publish_checks?.includes(r.id))];
   const ctx = { scope, id: input.record?.id ?? '', row: input.values as AppRow, collection };
@@ -1186,7 +1188,7 @@ function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, pa
  * - 設定で足す規則は既定の組み立てに出ないので、そのコレクションの publish_check はマニフェストの checks に書く
  */
 export function appServerManifest<S>(server: AppServer<S>): AppManifest {
-  const parts = partsOf(server, { site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { collections: [] } }, { site: false, settings: false, schema: false });
+  const parts = partsOf(server, { site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { schema: { collections: [] }, resolved_collections: {} } }, { site: false, settings: false, schema: false });
   if (parts.draftCollections && !(server.app.manifest.settings ?? []).some((s) => s.drafts === true)) throw new Error('code_drafts_undeclared');
   const routes = codeRoutesOf(server.app.manifest, parts).map(codeRouteOf);
   const listValues = Object.keys(parts.recordListValues ?? {}).map((key) => ({ key, route: listValuesPath(key) }));

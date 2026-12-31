@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import type { ParamValue } from '../../internal/messages.ts';
 import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
 import type { Country, Currency } from '@tunasand/spec/tax';
-import type { Collection, CollectionSchema } from '../../internal/schemaDocument.ts';
+import type { Collection, CollectionSchema, ResolvedCollection } from '../../internal/schemaDocument.ts';
 import type {
   AppChannel,
   AppChannelFollow,
@@ -801,15 +801,18 @@ export type AppConnections = Readonly<{
   'analytics-engine': Readonly<{ daily: (since: string) => Promise<readonly DailyViews[]> }>;
 }>;
 
+/** インストールが読めるコンテンツスキーマ（get_schema の応答の schema と、コレクションの id ごとのスキーマから決まる事実 resolved_collections） */
+export type ReadableSchema = Readonly<{ schema: CollectionSchema; resolved_collections: Readonly<Record<string, ResolvedCollection>> }>;
+
 /**
- * サーバーの側の組み立ての引数（settingsOf は画面で保存した値を含む設定値、schema は組み立ての時点のコンテンツスキーマ）
+ * サーバーの側の組み立ての引数（settingsOf は画面で保存した値を含む設定値、schema は組み立ての時点のコンテンツスキーマとスキーマから決まる事実の ReadableSchema）
  * - collections: マニフェストのコレクションの名前の解決。当てていない、コレクションかフィールドが今のスキーマにない、この環境に入っていなければ null
  * - boundCollectionOf: ほかの同梱のアプリ（app はアプリの id）がマニフェストのコレクションの名前に結んだコレクションの id
  *   入っていない、結んでいない、今のスキーマにない、プロジェクトの文脈の外（規則の scope）なら null。値は読めず、読むのは能力の範囲だけ
  * - resolveSlugs: 配信するコレクションのスラッグか id と、レコードのスラッグを id に
  *   配信の API が出す値だけを返し、配信しないコレクションは null
  * - connection: 外部の接続の読み込み元（この環境で接続していなければ null。接続の状態はコアがこの環境の読み込み元の有無で決める）
- * - readableSchema: 今のコンテンツスキーマのうち、アプリが読めるコレクション（結び付いたコレクションと、マニフェストの capabilities の能力で読むコレクション）
+ * - readableSchema: 今のコンテンツスキーマのうち、アプリが読めるコレクションと、その resolved_collections（ReadableSchema。結び付いたコレクションと、マニフェストの capabilities の能力で読むコレクション）
  *   能力で読むコレクションは、records の口に名前の代わりにコレクションの id を渡して読む
  * - channelFollows: プロジェクトの動いているチャネルのうち、種類が follow_url を宣言し、設定で URL を解決できたもの（どのアプリのチャネルも。値は公開の値）
  * - siteOrigins: プロジェクトのサイトのうち、公開のオリジンを持つもの（既定のサイトが先）
@@ -818,7 +821,7 @@ export type AppConnections = Readonly<{
 export type AppServerContext<S> = AppSetupContext<S> &
   Readonly<{
     settingsOf: (scope: AppScope) => Promise<S>;
-    schema: CollectionSchema;
+    schema: ReadableSchema;
     state: AppStatePort;
     secrets: AppSecretsPort;
     messages: AppMessagesPort;
@@ -845,7 +848,7 @@ export type AppServerContext<S> = AppSetupContext<S> &
     collections: (scope: AppScope, name: string) => Promise<AppCollectionTarget | null>;
     boundCollectionOf: (scope: AppScope, app: string, name: string) => Promise<string | null>;
     resolveSlugs: (scope: AppScope, collection: string, slugs: readonly string[]) => Promise<ResolvedSlugs | null>;
-    readableSchema: (scope: AppScope) => Promise<CollectionSchema>;
+    readableSchema: (scope: AppScope) => Promise<ReadableSchema>;
     connection: <K extends keyof AppConnections>(scope: AppScope, id: K) => Promise<AppConnections[K] | null>;
     /** 閲覧の記録（AppViewsPort） */
     views: AppViewsPort;
