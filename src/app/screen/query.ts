@@ -30,6 +30,10 @@ export type Read<T> = Readonly<{
   set: (update: T | ((current: T | undefined) => T)) => void;
 }>;
 
+/** 複数の読みをまとめた status（1つでも失敗なら error、なければ1つでも loading なら loading、なければ ready。読みがなければ ready） */
+export const readsStatusOf = (reads: readonly Readonly<{ status: ScreenStatus }>[]): ScreenStatus =>
+  reads.some((read) => read.status === 'error') ? 'error' : reads.some((read) => read.status === 'loading') ? 'loading' : 'ready';
+
 /** 読みの指定（enabled が false の間は読まない。keepPrevious は key を変えた後も読めるまで前の値を出す。refetchInterval はミリ秒の周期の読み直し） */
 export type ReadOptions = Readonly<{ enabled?: boolean; keepPrevious?: boolean; refetchInterval?: number }>;
 

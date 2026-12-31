@@ -6,7 +6,7 @@ import { DataApiError } from '../../internal/apiClient.ts';
 import { BRIDGE_NAMESPACE, BRIDGE_VERSION, type BridgeContext } from '../bridge/protocol.ts';
 import { type Bridge, type BridgeWindow, connectBridgePort } from '../bridge/port.ts';
 import { screenElement } from './bridge.ts';
-import { apiQueryOf, apiReadKey, apiWriteOf, screenQueryClient, useApiRead, useApiWrite, useCan, useDisplayNames, type Write } from './query.ts';
+import { apiQueryOf, apiReadKey, apiWriteOf, readsStatusOf, screenQueryClient, useApiRead, useApiWrite, useCan, useDisplayNames, type ScreenStatus, type Write } from './query.ts';
 
 const context: BridgeContext = { version: 2, project: 'p', embed: { id: 'e', label: 'e' }, slot: 'page', collection: null, record: null, path: '', account: { id: 'a' }, locale: 'ja', region: { currency: 'jpy', timeZone: 'Asia/Tokyo' }, theme: { scheme: 'light', tokens: {} }, dialog: null, records: [] };
 
@@ -215,6 +215,20 @@ describe('書き込みのpending', () => {
     await running;
     client.clear();
     close();
+  });
+});
+
+describe('複数の読みの状態', () => {
+  const of = (...statuses: readonly ScreenStatus[]) => readsStatusOf(statuses.map((status) => ({ status })));
+
+  it('1つでも失敗ならerror、なければ1つでも読み込み中ならloading、なければreadyであること', () => {
+    expect(of('ready', 'loading', 'error')).toBe('error');
+    expect(of('loading', 'ready')).toBe('loading');
+    expect(of('ready', 'ready')).toBe('ready');
+  });
+
+  it('読みがなければreadyであること', () => {
+    expect(of()).toBe('ready');
   });
 });
 
