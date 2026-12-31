@@ -1,0 +1,138 @@
+/* 画面の読みと書き込みの口（中は TanStack Query。公開の名前と型に TanStack を出さない）
+   - QueryClient は画面のセッションごとに1つ（mountScreen が作り、screenElement が渡し、知らせ end で clear する）
+   - 橋渡しの読みの key は ['tunasand.api', ...パスの区切り, { method, query, body }]。key が 'tunasand.' で始まる読みは SDK のもの
+   - 読みは key の変化と画面の終わりで signal を取り消し、古い応答を捨てる */
+import { keepPreviousData, QueryClient, type QueryKey, useMutation, useQueries, useQuery, useQueryClient, type UseMutationOptions, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { DataApiError } from '../../internal/apiClient.ts';
+import type { Bridge } from '../bridge/port.ts';
+import type { BridgeApiMethod, BridgeCanArea, BridgeDisplayNameKind } from '../bridge/protocol.ts';
+import { useBridge } from './bridge.ts';
+
+/** 画面のセッションの QueryClient（再試行なし、見えない iframe なので画面の焦点で読み直さない） */
+export const screenQueryClient = (): QueryClient => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+
+/** 部品の status の値 */
+export type ScreenStatus = 'loading' | 'ready' | 'error';
+
+/**
+ * 読みの結果
+ * - data: 最後に読めた値（失敗の後も前の値が残る）。error: 最後の失敗（2xx 以外の応答は DataApiError）
+ * - status: 部品の status に渡す値。失敗は error、読む前と key を変えて前の値を出している間は loading。同じ key の読み直しは ready のまま fetching
+ * - refetch: 読み直す。set: 値を書き換える（楽観的な更新。次の読みで読んだ値に戻る）
+ */
+export type Read<T> = Readonly<{
+  data: T | undefined;
+  error: Error | null;
+  status: ScreenStatus;
+  fetching: boolean;
+  refetch: () => void;
+  set: (update: T | ((current: T | undefined) => T)) => void;
+}>;
+
+/** 読みの指定（enabled が false の間は読まない。keepPrevious は key を変えた後も読めるまで前の値を出す。refetchInterval はミリ秒の周期の読み直し） */
+export type ReadOptions = Readonly<{ enabled?: boolean; keepPrevious?: boolean; refetchInterval?: number }>;
+
+/** 問い合わせの値（配列は同じ名前を並べる。undefined は送らない） */
+export type ApiQuery = Readonly<Record<string, string | number | boolean | readonly (string | number | boolean)[] | undefined>>;
+
+/** 橋渡しの API の読み（path は /api/ の下で ? を含めない。POST は :query、:count、検索などの読み取り） */
+export type ApiReadOptions = ReadOptions & Readonly<{ method?: 'GET' | 'POST'; path: string; query?: ApiQuery; body?: unknown }>;
+
+/** 書き込みの指定（path は入力から作ってよい。本文は body、なければ入力。invalidates は成功の後に読み直すパスの前方一致で、なければセッションのすべての読み） */
+export type ApiWriteOptions<I> = Readonly<{ method: Exclude<BridgeApiMethod, 'GET'>; path: string | ((input: I) => string); body?: (input: I) => unknown; invalidates?: readonly string[] }>;
+
+/** 書き込み（run は応答の本文を返し、失敗は DataApiError で拒む。pending は書いている間） */
+export type Write<I, T> = Readonly<{ run: (input: I) => Promise<T>; pending: boolean; error: Error | null }>;
+
+/** パスの key の区切り（最後の区切りの :verb は分け、区切りごとに復号する） */
+function pathKeyOf(path: string): string[] {
+  const segments = path.split('/').filter(Boolean);
+  const last = segments.pop();
+  if (last === undefined) return [];
+  const verb = last.indexOf(':');
+  return [...segments, ...(verb > 0 ? [last.slice(0, verb), last.slice(verb)] : [last])].map(decodeURIComponent);
+}
+
+/** 橋渡しの読みの key */
+export const apiReadKey = ({ method = 'GET', path, query, body }: ApiReadOptions): QueryKey => ['tunasand.api', ...pathKeyOf(path), { method, query, body }];
+
+function searchOf(query: ApiQuery): string {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(name, String(v));
+  return params.size ? `?${params}` : '';
+}
+
+/** 橋渡しの API の依頼の本文（2xx 以外は DataApiError） */
+async function apiBodyOf<T>(bridge: Bridge, method: BridgeApiMethod, path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await bridge.request({ method, path, ...(body !== undefined && { body }), ...(signal && { signal }) });
+  if (res.status < 200 || res.status >= 300) throw new DataApiError(`${method} ${path}`, res.status, res.body === undefined ? '' : JSON.stringify(res.body));
+  return res.body as T;
+}
+
+const queryOf = <T>(queryKey: QueryKey, load: (signal: AbortSignal) => Promise<T>, { enabled = true, keepPrevious = false, refetchInterval }: ReadOptions): UseQueryOptions<T, Error, T, QueryKey> => ({
+  queryKey,
+  queryFn: ({ signal }) => load(signal),
+  enabled,
+  ...(keepPrevious && { placeholderData: keepPreviousData }),
+  ...(refetchInterval !== undefined && { refetchInterval }),
+});
+
+/** 橋渡しの API の読みの指定 */
+export const apiQueryOf = <T>(bridge: Bridge, read: ApiReadOptions): UseQueryOptions<T, Error, T, QueryKey> => queryOf<T>(apiReadKey(read), (signal) => apiBodyOf<T>(bridge, read.method ?? 'GET', `${read.path}${searchOf(read.query ?? {})}`, read.body, signal), read);
+
+const readOf = <T>(result: UseQueryResult<T, Error>, client: QueryClient, queryKey: QueryKey): Read<T> => ({
+  data: result.data,
+  error: result.error,
+  status: result.isError ? 'error' : result.isPending || result.isPlaceholderData ? 'loading' : 'ready',
+  fetching: result.isFetching,
+  refetch: () => void result.refetch(),
+  set: (update) => void client.setQueryData<T>(queryKey, update),
+});
+
+/** 関数の読み（橋渡しの API の外の読み。key はアプリの '[資源の名前, ...引数]'、load は signal を依頼に渡す） */
+export function useRead<T>(key: readonly unknown[], load: (signal: AbortSignal) => Promise<T>, options: ReadOptions = {}): Read<T> {
+  const query = queryOf(key, load, options);
+  return readOf(useQuery(query), useQueryClient(), key);
+}
+
+/** 橋渡しの API の読み */
+export function useApiRead<T = unknown>(read: ApiReadOptions): Read<T> {
+  const query = apiQueryOf<T>(useBridge(), read);
+  return readOf(useQuery(query), useQueryClient(), query.queryKey);
+}
+
+/** 橋渡しの API の読みを並べる（レコードごとの GET など。結果は reads と同じ順） */
+export function useApiReads<T = unknown>(reads: readonly ApiReadOptions[]): readonly Read<T>[] {
+  const bridge = useBridge();
+  const client = useQueryClient();
+  const queries = reads.map((read) => apiQueryOf<T>(bridge, read));
+  return useQueries({ queries }).map((result, i) => readOf(result, client, queries[i]!.queryKey));
+}
+
+/** 橋渡しの API の書き込みの指定（成功の後に invalidates の読みを読み直し、読み直すまで終わらない） */
+export const apiWriteOf = <I, T>(bridge: Bridge, client: QueryClient, { method, path, body, invalidates }: ApiWriteOptions<I>): UseMutationOptions<T, Error, I> => ({
+  mutationFn: (input) => apiBodyOf<T>(bridge, method, typeof path === 'string' ? path : path(input), body ? body(input) : input),
+  onSuccess: () => (invalidates ? Promise.all(invalidates.map((p) => client.invalidateQueries({ queryKey: ['tunasand.api', ...pathKeyOf(p)] }))) : client.invalidateQueries()),
+});
+
+/** 橋渡しの API の書き込み */
+export function useApiWrite<I = void, T = unknown>(options: ApiWriteOptions<I>): Write<I, T> {
+  const mutation = useMutation(apiWriteOf<I, T>(useBridge(), useQueryClient(), options));
+  return { run: mutation.mutateAsync, pending: mutation.isPending, error: mutation.error };
+}
+
+const sorted = <T extends string>(values: readonly T[]): T[] => [...new Set(values)].sort();
+
+/** ID の表示名（ids が空なら読まない。key は ['tunasand.displayNames', kind, 並べた ids]。ids が変わる間は前の名前を出す） */
+export function useDisplayNames(ids: readonly string[], { kind = 'end_user' }: Readonly<{ kind?: BridgeDisplayNameKind }> = {}): Read<Readonly<Record<string, string>>> {
+  const bridge = useBridge();
+  const unique = sorted(ids);
+  return useRead(['tunasand.displayNames', kind, unique], (signal) => bridge.displayNames(unique, { kind, signal }), { enabled: unique.length > 0, keepPrevious: true });
+}
+
+/** 見ている人が操作できる領域（key は ['tunasand.can', 並べた areas]） */
+export function useCan(areas: readonly BridgeCanArea[]): Read<readonly BridgeCanArea[]> {
+  const bridge = useBridge();
+  const unique = sorted(areas);
+  return useRead(['tunasand.can', unique], (signal) => bridge.can(unique, { signal }));
+}

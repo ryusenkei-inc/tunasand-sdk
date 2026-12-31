@@ -1,0 +1,194 @@
+import { hashKey, MutationObserver, QueryObserver } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { DataApiError } from '../../internal/apiClient.ts';
+import { BRIDGE_NAMESPACE, BRIDGE_VERSION, type BridgeContext } from '../bridge/protocol.ts';
+import { type Bridge, type BridgeWindow, connectBridgePort } from '../bridge/port.ts';
+import { screenElement } from './bridge.ts';
+import { apiQueryOf, apiReadKey, apiWriteOf, screenQueryClient, useApiRead, useCan, useDisplayNames } from './query.ts';
+
+const context: BridgeContext = { version: 2, project: 'p', embed: { id: 'e', label: 'e' }, slot: 'page', collection: null, record: null, path: '', account: { id: 'a' }, locale: 'ja', region: { currency: 'jpy', timeZone: 'Asia/Tokyo' }, theme: { scheme: 'light', tokens: {} }, dialog: null, records: [] };
+
+type Sent = Readonly<{ id: number; kind: string; payload: Readonly<{ method?: string; path?: string; body?: unknown }> }>;
+
+/** ワークスペースの代わり（受けた依頼を記録し、応答は reply で返す）と、つないだ橋渡し */
+async function connectedBridge() {
+  const listeners = new Set<(e: MessageEvent) => void>();
+  const hellos: Readonly<Record<string, unknown>>[] = [];
+  const parent = { postMessage: (message: unknown) => void hellos.push(message as Record<string, unknown>) };
+  const win: BridgeWindow = { parent, addEventListener: (_t, l) => void listeners.add(l), removeEventListener: (_t, l) => void listeners.delete(l) };
+  const connecting = connectBridgePort({ window: win, autoResize: false });
+  const channel = new MessageChannel();
+  for (const l of [...listeners]) l({ origin: 'https://workspace.example.jp', source: parent, data: { ns: BRIDGE_NAMESPACE, v: BRIDGE_VERSION, kind: 'init', nonce: hellos[0]?.nonce, context }, ports: [channel.port2] } as unknown as MessageEvent);
+  const bridge = await connecting;
+  const received: Sent[] = [];
+  channel.port1.onmessage = (e: MessageEvent<Sent>) => void received.push(e.data);
+  const reply = (path: string, body: unknown, status = 200) => {
+    const sent = received.findLast((m) => m.payload.path === path)!;
+    channel.port1.postMessage({ ns: BRIDGE_NAMESPACE, v: BRIDGE_VERSION, id: sent.id, ok: true, result: { status, body } });
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+  const close = () => {
+    bridge.close();
+    channel.port1.close();
+  };
+  return { bridge, received, reply, settled, close };
+}
+
+describe('橋渡しの API の読み', () => {
+  it('keyを変えた後に古い応答が来ても新しい値のままであること', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const observer = new QueryObserver(client, apiQueryOf(bridge, { path: '/a' }));
+    const unsubscribe = observer.subscribe(() => undefined);
+    await settled();
+    observer.setOptions(apiQueryOf(bridge, { path: '/b' }));
+    await settled();
+    reply('/b', 'b');
+    await settled();
+    reply('/a', 'a');
+    await settled();
+    expect(observer.getCurrentResult()).toMatchObject({ status: 'success', data: 'b' });
+    expect(client.getQueryData(apiReadKey({ path: '/a' }))).toBeUndefined();
+    unsubscribe();
+    client.clear();
+    close();
+  });
+
+  it('queryの並びを変えても同じkeyで、問い合わせをパスに付けて頼むこと', async () => {
+    expect(hashKey(apiReadKey({ path: '/x', query: { a: '1', b: ['2', '3'] } }))).toBe(hashKey(apiReadKey({ path: '/x', query: { b: ['2', '3'], a: '1' } })));
+    const { bridge, received, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const unsubscribe = new QueryObserver(client, apiQueryOf(bridge, { path: '/x', query: { a: '1', b: ['2', '3'], c: undefined } })).subscribe(() => undefined);
+    await settled();
+    expect(received.map((m) => m.payload.path)).toEqual(['/x?a=1&b=2&b=3']);
+    unsubscribe();
+    client.clear();
+    close();
+  });
+
+  it('keyがパスの区切りごとで、最後の:verbを分け、区切りの後に復号すること', () => {
+    expect(apiReadKey({ path: '/apps/booking/views/a%2Fb' })).toEqual(['tunasand.api', 'apps', 'booking', 'views', 'a/b', { method: 'GET' }]);
+    expect(apiReadKey({ method: 'POST', path: '/end-users:query', body: { limit: 10 } })).toEqual(['tunasand.api', 'end-users', ':query', { method: 'POST', body: { limit: 10 } }]);
+  });
+
+  it('2xx以外の応答をstatusとcodeを持つDataApiErrorにすること', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    const observer = new QueryObserver(client, apiQueryOf(bridge, { path: '/secret' }));
+    const unsubscribe = observer.subscribe(() => undefined);
+    await settled();
+    reply('/secret', { code: 'forbidden', message: 'no' }, 403);
+    await settled();
+    const { error } = observer.getCurrentResult();
+    expect(error).toBeInstanceOf(DataApiError);
+    expect(error).toMatchObject({ status: 403, code: 'forbidden' });
+    unsubscribe();
+    client.clear();
+    close();
+  });
+
+  it('QueryClientの既定は再試行せず、画面の焦点で読み直さないこと', async () => {
+    expect(screenQueryClient().getDefaultOptions().queries).toMatchObject({ retry: false, refetchOnWindowFocus: false });
+    const client = screenQueryClient();
+    let calls = 0;
+    const observer = new QueryObserver(client, { queryKey: ['failing'], queryFn: () => Promise.reject(new Error(`failed ${++calls}`)) });
+    const failed = new Promise<Error | null>((resolve) => observer.subscribe((result) => result.isError && resolve(result.error)));
+    expect((await failed)?.message).toBe('failed 1');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toBe(1);
+    client.clear();
+  });
+});
+
+describe('橋渡しの API の書き込み', () => {
+  /** GET と POST の読みを1回ずつ読み終えた画面のセッション */
+  async function readSession() {
+    const session = await connectedBridge();
+    const client = screenQueryClient();
+    const reads = [apiQueryOf(session.bridge, { path: '/apps/booking/views/upcoming' }), apiQueryOf(session.bridge, { path: '/apps/forms/answers' }), apiQueryOf(session.bridge, { method: 'POST', path: '/end-users:count', body: {} })];
+    const unsubscribes = reads.map((read) => new QueryObserver(client, read).subscribe(() => undefined));
+    await session.settled();
+    for (const path of ['/apps/booking/views/upcoming', '/apps/forms/answers', '/end-users:count']) session.reply(path, { ok: true });
+    await session.settled();
+    const readPaths = () => session.received.filter((m) => m.kind === 'request' && m.payload.method !== 'PATCH').map((m) => m.payload.path);
+    const done = () => {
+      for (const u of unsubscribes) u();
+      client.clear();
+      session.close();
+    };
+    return { ...session, client, readPaths, done };
+  }
+
+  it('POSTの読み取りではほかの読みを読み直さないこと', async () => {
+    const { client, bridge, readPaths, settled, done } = await readSession();
+    const counted = new QueryObserver(client, apiQueryOf(bridge, { method: 'POST', path: '/end-users:count', body: { segment_id: 's' } }));
+    const unsubscribe = counted.subscribe(() => undefined);
+    await settled();
+    expect(readPaths()).toEqual(['/apps/booking/views/upcoming', '/apps/forms/answers', '/end-users:count', '/end-users:count']);
+    unsubscribe();
+    done();
+  });
+
+  it('成功の後にinvalidatesの区切りの前方一致の読みだけを読み直し、なければすべてを読み直すこと', async () => {
+    const { client, bridge, received, reply, readPaths, settled, done } = await readSession();
+    const narrow = new MutationObserver(client, apiWriteOf<Readonly<{ id: string }>, unknown>(bridge, client, { method: 'PATCH', path: ({ id }) => `/apps/booking/bookings/${id}`, body: () => ({ status: 'attended' }), invalidates: ['/apps/booking'] }));
+    const writing = narrow.mutate({ id: 'b1' });
+    await settled();
+    expect(received.at(-1)?.payload).toEqual({ method: 'PATCH', path: '/apps/booking/bookings/b1', body: { status: 'attended' } });
+    reply('/apps/booking/bookings/b1', { id: 'b1' });
+    await settled();
+    expect(readPaths().slice(3)).toEqual(['/apps/booking/views/upcoming']);
+    reply('/apps/booking/views/upcoming', { ok: true });
+    await writing;
+    const all = new MutationObserver(client, apiWriteOf<void, unknown>(bridge, client, { method: 'PATCH', path: '/apps/forms/settings' }));
+    const wroteAll = all.mutate();
+    await settled();
+    reply('/apps/forms/settings', {});
+    await settled();
+    expect(readPaths().slice(4).sort()).toEqual(['/apps/booking/views/upcoming', '/apps/forms/answers', '/end-users:count']);
+    for (const path of ['/apps/booking/views/upcoming', '/apps/forms/answers', '/end-users:count']) reply(path, { ok: true });
+    await wroteAll;
+    done();
+  });
+});
+
+describe('読みの結果', () => {
+  const bridge = { request: () => Promise.reject(new Error('unused')), displayNames: () => Promise.reject(new Error('unused')), can: () => Promise.reject(new Error('unused')) } as unknown as Bridge;
+
+  it('読めた値はready、読む前はloadingであること', () => {
+    const client = screenQueryClient();
+    client.setQueryData(apiReadKey({ path: '/a' }), 'A');
+    const Show = ({ path }: Readonly<{ path: string }>) => {
+      const read = useApiRead<string>({ path });
+      return createElement('p', null, `${read.status}:${read.data ?? ''}`);
+    };
+    expect(renderToStaticMarkup(screenElement(bridge, () => createElement(Show, { path: '/a' }), client))).toBe('<p>ready:A</p>');
+    expect(renderToStaticMarkup(screenElement(bridge, () => createElement(Show, { path: '/b' }), client))).toBe('<p>loading:</p>');
+  });
+
+  it('idsを重複なく並べ、kindの既定をend_userにしたkeyで表示名を読むこと', () => {
+    const client = screenQueryClient();
+    client.setQueryData(['tunasand.displayNames', 'end_user', ['a', 'b']], { a: 'A', b: 'B' });
+    client.setQueryData(['tunasand.displayNames', 'account', ['x']], { x: 'X' });
+    const Names = ({ ids, kind }: Readonly<{ ids: string[]; kind?: 'account' }>) => {
+      const names = useDisplayNames(ids, kind ? { kind } : {});
+      return createElement('p', null, `${names.status}:${JSON.stringify(names.data)}`);
+    };
+    expect(renderToStaticMarkup(screenElement(bridge, () => createElement(Names, { ids: ['b', 'a', 'b'] }), client))).toBe('<p>ready:{&quot;a&quot;:&quot;A&quot;,&quot;b&quot;:&quot;B&quot;}</p>');
+    expect(renderToStaticMarkup(screenElement(bridge, () => createElement(Names, { ids: ['x'], kind: 'account' }), client))).toBe('<p>ready:{&quot;x&quot;:&quot;X&quot;}</p>');
+  });
+
+  it('idsが空のときは表示名を読まず、loadingのままであること', () => {
+    const Names = () => createElement('p', null, useDisplayNames([]).status);
+    expect(renderToStaticMarkup(screenElement(bridge, Names, screenQueryClient()))).toBe('<p>loading</p>');
+  });
+
+  it('areasを並べたkeyで操作できる領域を読むこと', () => {
+    const client = screenQueryClient();
+    client.setQueryData(['tunasand.can', ['admin', 'settings:apps']], ['admin']);
+    const Can = () => createElement('p', null, (useCan(['settings:apps', 'admin']).data ?? []).join());
+    expect(renderToStaticMarkup(screenElement(bridge, Can, client))).toBe('<p>admin</p>');
+  });
+});

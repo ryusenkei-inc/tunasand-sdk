@@ -81,3 +81,66 @@ describe('編集の画面の状態と操作', () => {
     port.close();
   });
 });
+
+describe('依頼の取り消し（signal）', () => {
+  const connected = async () => {
+    const host = fakeParent();
+    const connecting = connectBridgePort({ window: host.win, autoResize: false });
+    const port = host.init('page:a');
+    const bridge = await connecting;
+    const received: { id: number; kind: string; payload: Record<string, unknown> }[] = [];
+    port.onmessage = (e: MessageEvent<(typeof received)[number]>) => void received.push(e.data);
+    const reply = (id: number, result: unknown) => port.postMessage({ ns: BRIDGE_NAMESPACE, v: BRIDGE_VERSION, id, ok: true, result });
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+    return { bridge, port, received, reply, settled };
+  };
+
+  it('取り消すと依頼がAbortErrorで拒まれ、後の応答を捨てること', async () => {
+    const { bridge, port, received, reply, settled } = await connected();
+    const controller = new AbortController();
+    const aborted = bridge.request({ method: 'GET', path: '/api/a', signal: controller.signal });
+    await settled();
+    controller.abort();
+    await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+    const next = bridge.request({ method: 'GET', path: '/api/b' });
+    await settled();
+    reply(received[0]!.id, { status: 200, body: 'old' });
+    reply(received[1]!.id, { status: 200, body: 'new' });
+    expect(await next).toEqual({ status: 200, body: 'new' });
+    bridge.close();
+    port.close();
+  });
+
+  it('取り消し済みのsignalでは送らないこと', async () => {
+    const { bridge, port, received, reply, settled } = await connected();
+    const controller = new AbortController();
+    controller.abort(new Error('stop'));
+    await expect(bridge.can(['admin'], { signal: controller.signal })).rejects.toThrow('stop');
+    await expect(bridge.displayNames(['u1'], { signal: controller.signal })).rejects.toThrow('stop');
+    const next = bridge.can(['admin']);
+    await settled();
+    expect(received.map((m) => m.kind)).toEqual(['can']);
+    reply(received[0]!.id, { allowed: ['admin'] });
+    expect(await next).toEqual(['admin']);
+    bridge.close();
+    port.close();
+  });
+
+  it('signalを規約の本文に入れないこと', async () => {
+    const { bridge, port, received, reply, settled } = await connected();
+    const { signal } = new AbortController();
+    const requests = [bridge.request({ method: 'POST', path: '/api/a', body: { x: 1 }, signal }), bridge.displayNames(['u1'], { kind: 'account', signal }), bridge.can(['admin'], { signal })];
+    await settled();
+    expect(received.map((m) => [m.kind, m.payload])).toEqual([
+      ['request', { method: 'POST', path: '/api/a', body: { x: 1 } }],
+      ['displayNames', { ids: ['u1'], kind: 'account' }],
+      ['can', { areas: ['admin'] }],
+    ]);
+    reply(received[0]!.id, { status: 200, body: null });
+    reply(received[1]!.id, { names: {} });
+    reply(received[2]!.id, { allowed: [] });
+    await Promise.all(requests);
+    bridge.close();
+    port.close();
+  });
+});

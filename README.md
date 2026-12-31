@@ -31,7 +31,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 
 | Entry point | Contents |
 | --- | --- |
-| `@tunasand/sdk/api` | Typed functions and types for the public API operations, `createApiClient`, wire names and values. Failures are `DataApiError` |
+| `@tunasand/sdk/api` | Typed functions and types for the public API operations, `createApiClient`, wire names and values, the list page `ListPage` and cursor paging (`LIST_START`, `listCursorOf`, `listPagingOf`). Failures are `DataApiError` |
 | `@tunasand/sdk/site/delivery` | Delivery API reads: filtered lists, `/bundle`, ETag, GraphQL, image URL parameters (`withImageParams`), body HTML (`richTextToHtml`) |
 | `@tunasand/sdk/site/operations` | `scopedValue` and helpers for the operations of the call being handled |
 | `@tunasand/sdk/site/resources` | Site resources for hosted site code (`database`, `storage`, `expiringValues`, `tokenBuckets`) and static files of the deployment |
@@ -40,12 +40,12 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/site/forms` | Form definitions and submission (`createFormsClient`, `formSubmissionHandler`, bot-token helpers) |
 | `@tunasand/sdk/site/end-users` | End-user API clients (`createEndUsersClient`, `createSelfClient`) and entitlement checks (`endUserAccess`, `visibleItem`) |
 | `@tunasand/sdk/site/dev` | A local delivery API for developing and testing a site (Node) |
-| `@tunasand/sdk/app/server` | Server code of an app: `AppDefinition`, `AppServer`, route helpers, error responses, `sitePathOf` |
+| `@tunasand/sdk/app/server` | Server code of an app: `defineApp`, `AppDefinition`, `AppServer`, route helpers, error responses, `sitePathOf` |
 | `@tunasand/sdk/app/ports` | Contracts between apps that provide a port and apps that use it (payments, messaging, email, media, calendar, search, hosting, channels, connections) |
 | `@tunasand/sdk/app/manifest` | Reading the app manifest document `tunasand-app.json` (Node, build) |
 | `@tunasand/sdk/app/code` | Invocation kinds and operation types for hosted code, `defineCode`, `codeErrorOf` |
 | `@tunasand/sdk/app/end-user-screen` | Loader and page mounting for end-user screens of apps placed on a site, and the screen-side connection |
-| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge` and the public components (React, browser) |
+| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads and writes (`useApiRead`, `useApiReads`, `useApiWrite`, `useRead`, `useDisplayNames`, `useCan`), list pages and cursor paging (`ListPage`, `listPagingOf`, the same as `api`) and the public components (React, browser) |
 | `@tunasand/sdk/app/bridge` | Bridge between an embedded screen and the workspace: request, result and event types, limits, message guards |
 | `@tunasand/sdk/app/integrations` | Payload types and signature verification for external functions and webhooks |
 | `@tunasand/sdk/app/build` | The shape of `tunasand-build.json`, the build output location, and `sitePathOf`, the canonical site page path (segments decoded) |
@@ -68,6 +68,29 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations are `@tunasand/sdk/tax`.
 
 The detailed guide (Japanese) is [docs/guide.ja.md](docs/guide.ja.md).
+
+## Screen reads
+
+Hosted app screens read and write through the bridge with the hooks of `@tunasand/sdk/app/screen`. TanStack Query runs inside the SDK; its names and types are not exported. Each screen session has its own cache, cleared when the screen ends.
+
+- A read returns `Read<T>`: `data` (the last value read, kept after a failure), `error` (`DataApiError` for a non-2xx response), `status` (`loading`, `ready`, `error`; pass it to the component's `status`), `fetching`, `refetch` and `set` (optimistic update).
+- The SDK builds the key of a bridge read from the path segments, the method, `query` and `body`. A changed key cancels the old request and drops its late response.
+- `useApiWrite` re-reads every read of the session after a success, or only the reads under `invalidates` paths, and stays `pending` until they are read again.
+
+| Read shape | How to write it |
+| --- | --- |
+| A load re-run on a key change and on `reload`, keeping the previous value | `useApiRead({ path, query, keepPrevious: true })`; writes re-read with `useApiWrite` |
+| A load skipped while its input is missing | `useApiRead({ ..., enabled })` |
+| A `forbidden` failure state | `read.error instanceof DataApiError && read.error.code === 'forbidden'` |
+| Display names and allowed areas | `useDisplayNames(ids, { kind })`, `useCan(areas)` |
+| A read that depends on another read | `enabled` from the other read |
+| One read per record (`Promise.all`) | `useApiReads(ids.map((id) => ({ path })))` |
+| A read outside the bridge API | `useRead([resource, ...args], (signal) => load(signal))` |
+| Polling with `setTimeout` or `setInterval` | `refetchInterval` (milliseconds) |
+| Cursor paging | `useState(LIST_START)`, `query: { cursor: listCursorOf(position) ?? undefined }`, `paging={listPagingOf(position, read.data, setPosition)}` |
+| Optimistic update | `read.set((current) => next)` before `write.run(input)`; `read.refetch()` on failure |
+| Appending older messages | `useApiReads` over the cursors read, joining the pages' `data` |
+| `pending` or `busy` state of a write | `write.pending` |
 
 ## Development
 

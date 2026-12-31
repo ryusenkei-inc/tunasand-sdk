@@ -12,7 +12,7 @@
 
 | エントリポイント | 内容 |
 | --- | --- |
-| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型`AppServer`、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`、`appInvalid`）、ホスティングするアプリのコードへの変換`appServerCode`と`appServerManifest`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
+| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型（`AppServer`、`AppServerParts`、`AppServerContext`、別のモジュールの部品の型`AppPartOf`）、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`）、アプリの定義を作る`defineApp`、ホスティングするアプリのコードへの変換`appServerCode`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
 | `@tunasand/sdk/app/ports` | 口を提供するアプリと使うアプリの約束（決済、メッセージ、メール、メディア、カレンダー、検索、ホスティング、チャネル、接続、表示名の要求と応答の型と上限） |
 | `@tunasand/sdk/app/manifest` | マニフェストの文書（`tunasand-app.json`）の読み取り`manifestDocumentOf`（Node、ビルド） |
 | `@tunasand/sdk/app/code` | ホスティングするコード（サイト、アプリのサーバー）の呼び出しの種類と操作の型、`defineCode`、`codeErrorOf` |
@@ -23,7 +23,7 @@
 | `@tunasand/sdk/site/forms` | フォームの受付の定義の取得と送信`createFormsClient`、Tunasandに中継する受け取りの処理`formSubmissionHandler`、ボット対策のトークンの読み取り`botTokenOf`、web/formの届け先`formDestination`、ウィジェットのスクリプトとCSPの送り元`BOT_CHALLENGE_WIDGETS` |
 | `@tunasand/sdk/site/end-users` | サイトのサーバーのエンドユーザーのAPIの呼び出し（`createEndUsersClient`、`createSelfClient`）と、権利からエンドユーザーだけの項目を見せてよいかの判定（`endUserAccess`、`visibleItem`） |
 | `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（ブラウザ） |
-| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
+| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
@@ -34,7 +34,7 @@
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
 | `@tunasand/sdk/skill` | スキルの形`SkillContent`と検査（`skillContentProblems`、`skillWarnings`）、入口のファイル`SKILL_ENTRY`と上限 |
 | `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
-| `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値。失敗は`DataApiError` |
+| `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値、一覧のページ`ListPage`とカーソルの送り（`LIST_START`、`listCursorOf`、`listPagingOf`）。失敗は`DataApiError` |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
 | `@tunasand/sdk/tax` | 金額の値と税の計算（`Money`、通貨と国、`documentTax`、`withholdingTax`、`consumerPriceOf`）。`@tunasand/spec`の`./tax`をそのまま出す |
 | `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME`、ロゴの形`BRAND_MARK`と`BRAND_WORDMARK` |
@@ -329,11 +329,11 @@ npx tunasand logout
 アプリのテンプレート（1つのアプリの1つのリポ）を複製して作る。命令はどれも1つのアプリ（`--dir`、既定は今のディレクトリ）を対象とし、複数のアプリは`pnpm -r`で流す。
 
 ```sh
-# src/hosted.ts（既定のエクスポートがコード、app は src/index.ts の app の宣言にサーバーの経路などを足したマニフェスト）と src/screens.tsx を束ね、dist/ を作り直す
+# src/hosted.ts（既定のエクスポートがコード、app は src/index.ts の app をそのまま出す）と src/screens.tsx を束ね、dist/ を作り直す
 npx tunasand build [--dir <アプリ>] [--env-dir <dir>]
 # コレクションのあるアプリ: src/index.ts の app のマニフェストのコレクションの型を src/collections.ts に書く（build は要らない。--check はずれの検査）
 npx tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]
-# dist/ のマニフェストを JSON Schema に当て、画面の束の読み込みを確かめる（--manifest はそのファイルだけ）
+# dist/ のマニフェストを JSON Schema に当て、画面の束とコードの束の読み込みを確かめる（--manifest はそのファイルだけ）
 npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
 # dist/ を1つのバージョンで公開する。アプリは --app（ID か短い名前）か dist/app.json の名前で引き、なければ登録してから公開する
 npx tunasand publish [--org <組織>] [--app <ID か短い名前>] [--dir <アプリ>] [--json]
@@ -342,8 +342,8 @@ pnpm -r --no-bail exec tunasand publish --json
 ```
 
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
-- `build`と`check`はネットワークとTunasandの資格を使わない
-- コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。`AppServer<S, AppCollections>`にすると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`name`と`manifest`を持つ`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
+- `build`と`check`はネットワークとTunasandの資格を使わない（`check`は`dist/build/server/index.js`を読み込む）
+- コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。定義を`defineApp<AppCollections>()({ … })`で作ると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`defineApp`が作る`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`
@@ -351,6 +351,72 @@ pnpm -r --no-bail exec tunasand publish --json
 - 設定は読むだけにする。`tsconfig.json`は`"extends": "@tunasand/sdk/app/tsconfig.json"`、`eslint.config.js`は`tunasandApp`（`@tunasand/sdk/app/eslint`）を`typescript-eslint`の構文の設定に広げる
 - 画面の確かめは`screenProblems(browser, { dist, fixtures, paths, sources })`で、画面のコードで描く画面を新しいレコードと保存したレコードの文脈で開き、ボタンを押す。問題の行の配列を返す（空なら通る）
 - 終了の状態（`APP_EXIT_CODES`）: 成功は`0`、引数とビルドの失敗は`1`、検査の拒否は`2`
+
+### アプリの定義（0.57.0から）
+
+マニフェストの宣言（経路、公開のAPIの経路、`schedules`、`checks`、`list_values`、`event_preview`、`publish_checks`ほか）は、`src/index.ts`の`app`に1回だけ書く。サーバーの部品は、宣言の名前のキーに結び付く処理だけを持つ。`tunasand types --app`と`build`は、同じ完全なマニフェスト（`app.manifest`）を読む。型は定義から流れ、処理は型引数と入力の手の解析を書かない。
+
+```ts
+// src/index.ts（zodを読むので、画面の束（src/screens.tsx）から読まない）
+import { defineApp, NO_SETTINGS, PERSON } from '@tunasand/sdk/app/server';
+import { z } from 'zod';
+import type { AppCollections } from './collections.ts';
+
+export const app = defineApp<AppCollections>()({
+  key: 'notes',
+  name: 'notes',
+  settings: NO_SETTINGS,
+  manifest: {
+    manifest_version: 1,
+    runtime: 'hosted',
+    label: 'ノート',
+    collections: [/* note ほか */],
+    schedules: [{ name: 'notes-sweep', every: 'daily' }],
+    checks: [{ collection: 'note', hook: 'save_check', on_error: 'block' }],
+    publish_checks: ['notes.meta'],
+  },
+  routes: {
+    list: { method: 'GET', path: '/notes', credentials: PERSON, summary: 'List notes.', request: { query: z.object({ ids: z.array(z.string()).max(100).optional(), limit: z.int().max(100).default(20) }) }, response: { status: 200 } },
+    apply: { method: 'POST', path: '/notes/:id:apply', credentials: PERSON, effect: { external: [] }, summary: 'Apply a note.', request: { body: z.object({ kind: z.enum(['title', 'body']), reason: z.string().default('') }) }, response: { status: 200 } },
+  },
+  deliveryRoutes: { plans: { method: 'GET', path: '/plans', callers: ['end_user'], summary: 'List plans.', response: { status: 200 } } },
+});
+
+// src/hosted.ts
+export { app };
+export default appServerCode({
+  app,
+  create: (ctx) => ({
+    routes: {
+      list: async (request, { scope, query }) => Response.json(await listNotes(ctx, scope, query.ids, query.limit)), // query は { ids?: string[]; limit: number }
+      apply: applyNote(ctx), // 別のモジュール
+    },
+    deliveryRoutes: { plans: listPlans },
+    jobs: { 'notes-sweep': { label: '掃除', run: (scope) => sweep(ctx, scope) } },
+    saveChecks: { note: ({ values }) => ({ values: { ...values, title: values.title?.trim() ?? null } }) }, // values は AppCollections の note の値
+    publishChecks: { 'notes.meta': metaCheck },
+  }),
+});
+
+// src/server/apply.ts（別のモジュールの処理は、typeof app と名前から型を引く）
+import { type AppPartOf, appPortResponse, type AppServerContext } from '@tunasand/sdk/app/server';
+import type { app } from '../index.ts';
+
+export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof app, 'routes', 'apply'> => async (request, { scope, params, body }) => {
+  const note = await ctx.records.get(scope, 'note', params.id); // params は { id: string }、レコードは AppCollections の note
+  if (!note.ok) return appPortResponse(request, note);
+  return Response.json({ id: params.id, kind: body.kind }); // body は { kind: 'title' | 'body'; reason: string }
+};
+```
+
+- `defineApp`はサーバーの`create`を呼ばずに完全な`manifest`を作る。`routes`と`delivery_routes`は`routes`と`deliveryRoutes`（名前→宣言）の並びで作り、名前は線に出ない。`manifest`に書かない`routes`と`delivery_routes`は、書くと型で止まる
+- コレクションの型: `defineApp<AppCollections>()(…)`が`tunasand types --app`の`AppCollections`を定義に1回だけ結ぶ（`src/collections.ts`は`import type`で読む）。サーバーの部品の型（`records`の口、`saveChecks`、`on`の`record.saved`）は定義から引くので、部品と別のモジュールに型引数を書かない。型を結ばない定義は`defineApp(…)`
+- 経路の入力: 宣言の`request`の`query`と`body`は zod で書く。SDKが処理の前に1か所で検査し、処理は`ctx.params`（パスの`:<名前>`の区間、`:<名前>:<操作>`は`<名前>`）、`ctx.query`、`ctx.body`で検査した値（`z.output`）を受ける。宣言のない入力は`undefined`。検査の誤りは処理を呼ばずに`invalid_input`の400（`issues`の`path`は`query.<名前>`か`body.<名前>`、壊れたJSONは`body`の`body_not_json`）。`query`の値は宣言のJSON Schemaの型で読む（`z.array`は繰り返しの値の並び、`z.int`と`z.number`は数、`z.boolean`は`true`と`false`、ほかは文字列）。本文を省けるのは zod の`optional`。公開のAPIの経路の`request`も同じ検査をする（マニフェストには載らない）。処理は`request`の本文も読める
+- マニフェストだけから導く行: `list_values`の`route`と、`kind: 'route'`の指標の`route`は、`routes`に足す（`list_values`は人のログインの、指標は代理にも開くGET）。集計のコレクション（`kind: 'aggregate'`）は`schedules`に`aggregate-<名前>`（`every: 'frequent'`）を足す
+- サーバーの部品の結び付きは、すべて宣言の名前のキー: `routes`と`deliveryRoutes`は宣言の名前、`jobs`は`schedules`の`name`（`oneTime`の処理は`schedules`にない名前）、`aggregates`は集計のコレクションの名前、`saveChecks`は`checks`の`save_check`のコレクション、`rules`は`checks`の`publish_check`のコレクション（設定で選んだコレクションはIDのキー）、`publishChecks`は`publish_checks`のID、`recordListValues`は`list_values`の`key`、`indicators`は`route`の指標の名前、`sitePages`は`site_pages`の`path`（値はメソッドごとの処理、ないメソッドは405）、`inbound`は`inbound`の`name`、`preview`は`event_preview: true`。間隔は`schedules`の`every`で、`AppJob`に`frequent`はない
+- 別のモジュールの部品の型: `AppPartOf<typeof app, '<部品>', '<名前>'>`（例: `AppPartOf<typeof app, 'routes', 'apply'>`、`AppPartOf<typeof app, 'saveChecks', 'note'>`）、`create`の引数は`AppServerContext<typeof app>`、部品の全体は`AppServerParts<typeof app>`、別に宣言するサーバーは`AppServer<typeof app>`
+- 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`saveChecks`、`rules`、`publishChecks`、`recordListValues`、`indicators`、`sitePages`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
+- 保存の値の型: `saveChecks`のキーは`AppCollections`の名前で、`values`は`AppSavedValues`（レコードの型から`_`で始まるシステムの値を除いた項目の`Partial`）。答えの`values`は検査が変えた項目だけを返す。`record.saved`の`data.declared`と`declaredSaveOf`の結果は`collection`と`changed`の名前が`AppCollections`の名前になる。`AppCollections`に名前のないコレクションと、型を結ばない定義は、値を絞らない
 
 ## 一括のインポートの命令（0.23.0から）
 
@@ -680,6 +746,7 @@ void startRemoteScreens({ 'list.action:review': Review });
 - 公開は`tunasand build`の後の`npx tunasand publish`で行う（[アプリの道具](#アプリの道具)）。公開の後のバージョンのコードは変えられない
 - パネルと項目の入力の画面は、編集中のレコードの値を`useValues()`で読む（最後に受けた値。描画の前に届いた値も最初の描画で読め、値の変更のたびに描き直す。受ける前は`null`）。橋渡しの`values`も同じ値を返す
 - APIの依頼は`bridge.request`だけで行い、インストールの能力（マニフェストの`capabilities`）の範囲に限る。`fetch`はCSPで止まる。知らせと確認は`bridge.toast`と`bridge.confirm`で行う
+- 画面の読みと書き込みは`@tunasand/sdk/app/screen`の口で行う（中はTanStack Queryで、その名前と型は出さない）。SDKが画面のセッション（`init`ごと）に読みの置き場を1つ持ち、知らせ`end`で片付ける。失敗の再試行と画面の焦点での読み直しはしない。書き方は[画面の読みと書き込み](#画面の読みと書き込み0570から)
 - 部品の属性はJSONの値と関数（イベント）だけで、`style`、`className`、HTMLの要素は描かれない。部品の木の検査に通らない木は描かれず、ワークスペースは画面を表示できないことを示す
 - 大きな一覧は部品の側でページ送りにし、行は1つの親に100件までとする
 - 部品の選び方はワークスペースが属性から決める。`Select`は候補が10件を超えるか`onQuery`があればCombobox、`ShareChart`は5項目まではドーナツ、`Stat`は`delta`か`trend`があれば増減つき、`ListScreen`の中の`Table`は一覧の表で描く
@@ -729,16 +796,88 @@ void startRemoteScreens({ 'list.action:review': Review });
 - `channel.detail`の画面は、チャネルの詳細のタブに根の`Section`を描く。文脈の`channel`は開いたチャネルのID。`SecretField`はこの画面だけに置ける秘密値の入力で、`secret`はチャネルの種類の`secrets`のキー。値は画面のコードに渡らず、ワークスペースがチャネルの秘密値へ直に保存し、入れたかどうかを`onChange`の真偽の値で返す。`channel.tab`の画面は、`key`の種類（ほかのアプリの種類でもよい）のチャネルの詳細に足すタブで、`channel.detail`と同じ文脈で根の`Section`を描く（`SecretField`は置けない）。ワークスペースは種類の画面のタブの後に、`channel_kinds`の宣言から名前、既定、設定（文字、数、真偽、選択）、接続、秘密値の標準の設定のタブを描く。`channel.create`の画面はダイアログで開き（`channel`は`null`）、根の`Form`を描いて、作ったチャネルのIDを`bridge.closeDialog({ id })`で返す
 - `CalendarView`は日、週、月、リストのカレンダー。移動の行の題、今日、前と次はワークスペースが描き、日付を`onDateChange`に返す。予定は`items`で、終日の`date`と`endDate`か、時刻つきの`at`と`endAt`（UTCの時刻）を持ち、400件まで。`category`は`categories`の`id`、`description`は札の補足。`empty`は予定のないときに本文の代わりに描く空の状態
 
+## 画面の読みと書き込み（0.57.0から）
+
+ホスティングするアプリの画面は、橋渡しのAPIの読みと書き込みを`@tunasand/sdk/app/screen`の口で行う。
+
+```tsx
+import { Button, Cell, DataApiError, LIST_START, listCursorOf, type ListPage, listPagingOf, ListScreen, Row, Table, useApiRead, useApiWrite, useBridge } from '@tunasand/sdk/app/screen';
+import { useState } from 'react';
+
+type Booking = Readonly<{ id: string; label: string; status: string }>;
+
+function Bookings({ view }: Readonly<{ view: string }>) {
+  const bridge = useBridge();
+  const [position, setPosition] = useState(LIST_START);
+  const list = useApiRead<ListPage<Booking>>({ path: `/apps/booking/views/${encodeURIComponent(view)}`, query: { cursor: listCursorOf(position) ?? undefined }, keepPrevious: true });
+  const attendance = useApiWrite<Readonly<{ id: string; status: 'attended' | 'no_show' }>>({ method: 'POST', path: ({ id }) => `/apps/booking/bookings/${encodeURIComponent(id)}:attendance`, body: ({ status }) => ({ status }) });
+  const forbidden = list.error instanceof DataApiError && list.error.code === 'forbidden';
+  return (
+    <ListScreen label="予約" status={list.status} empty={{ label: forbidden ? '見る権限がありません' : '予約はありません' }} paging={listPagingOf(position, list.data, setPosition)}>
+      <Table label="予約" columns={[{ id: 'label', label: '予約' }, { id: 'attendance', label: '出欠' }]}>
+        {list.data?.data.map((b) => (
+          <Row key={b.id} id={b.id}>
+            <Cell>{b.label}</Cell>
+            <Cell>
+              <Button label="来店" pending={attendance.pending} onPress={() => void attendance.run({ id: b.id, status: 'attended' }).catch(() => bridge.toast('記録できませんでした', 'danger'))} />
+            </Cell>
+          </Row>
+        ))}
+      </Table>
+    </ListScreen>
+  );
+}
+```
+
+- 読みの結果は`Read<T>`（`data`、`error`、`status`、`fetching`、`refetch`、`set`）
+  - `status`は部品の`status`に渡す。失敗は`error`、読む前と`keepPrevious`で前の値を出している間は`loading`、同じkeyの読み直しは`ready`のまま`fetching`が`true`
+  - `data`は最後に読めた値で、失敗の後も残る。`error`は最後の失敗で、2xx以外の応答は`DataApiError`（`status`、`code`、`params`、`issues`。`@tunasand/sdk/api`と同じ型）
+  - `set(value)`と`set((current) => next)`は読んだ値を書き換える（楽観的な更新）。次の読みで読んだ値に戻る
+- `useApiRead({ method?, path, query?, body?, enabled?, keepPrevious?, refetchInterval? })`は橋渡しのAPIの読み。`path`は`/api/`の下で`?`を含めず、問い合わせは`query`（配列は同じ名前を並べ、`undefined`は送らない）で渡す
+  - keyはSDKが`['tunasand.api', ...パスの区切り, { method, query, body }]`で作る。最後の区切りの`:verb`は別の区切りにし、区切りは復号する。`query`の並びは問わない
+  - keyの変化と画面の終わりで依頼を取り消し、古い応答を捨てる（ワークスペースの側の実行は止まらない）
+  - POSTの読み取り（`:query`、`:count`、検索）は`method: 'POST'`で読む。読みはほかの読みを読み直さない
+  - `enabled: false`の間は読まず`loading`のまま、`keepPrevious`はkeyを変えた後も読めるまで前の値を出す、`refetchInterval`はミリ秒の周期で読み直す
+- `useApiReads([...])`は`useApiRead`の指定の並びを読み、同じ順の`Read`の並びを返す
+- `useRead(key, load, options?)`は橋渡しのAPIの外の読み。keyは`[資源の名前, ...引数]`（`'tunasand.'`で始まるkeyはSDKの読み）で、`load(signal)`は`signal`を依頼に渡す
+- `useApiWrite({ method, path, body?, invalidates? })`は書き込みで、`{ run, pending, error }`を返す
+  - `path`は入力から作る関数でもよい。本文は`body(input)`、`body`がなければ入力
+  - `run(input)`は応答の本文を返し、失敗は`DataApiError`で拒む
+  - 成功の後にセッションのすべての読みを読み直す。`invalidates: [path, ...]`はそのパスの区切りの前方一致の読みだけにする。読み直すまで`pending`が`true`
+  - `reload`をpropsで渡さない。`openDialog`の結果を受けた側は自分の読みの`refetch`で読み直す（ダイアログは別のセッション）
+- `useDisplayNames(ids, { kind })`はIDの表示名（`ids`が空なら読まず、変わる間は前の名前を出す）、`useCan(areas)`は見ている人が操作できる領域。どちらも`Read`を返す
+- 一覧のページは`ListPage<T>`（`{ data, next_cursor }`）、送りは`LIST_START`、`listCursorOf`、`listPagingOf`で、`@tunasand/sdk/api`と同じもの
+  - 位置`ListPosition`は読んだページごとの`{ cursor, offset }`の並び。`listCursorOf(position)`が今のページを読む`cursor`で、`listPagingOf(position, page, setPosition)`が部品の`paging`の値（`start`と`end`は1から数えた行の位置、空のページは0。前と次のページがあるときだけ`onPrevious`と`onNext`）
+  - 始めの位置は前のページの行の数から決まるので、最後のページが短くてもずれない。絞り込みと検索を変えたら`setPosition(LIST_START)`で始めに戻す
+
+読みの形ごとの書き方:
+
+| 今の読み | 書き方 |
+| --- | --- |
+| keyと`reload`で`load`を流す`useLoad`（前の値を出して`loading`にする） | `useApiRead({ path, query, keepPrevious: true })`。読み直しは書き込みの`useApiWrite`が行う |
+| `load`が`null`なら流さない`useLoad` | `useApiRead({ ..., enabled: 条件 })` |
+| 失敗の`forbidden`の印を持つ`useLoad` | `read.error instanceof DataApiError && read.error.code === 'forbidden'` |
+| 表示名と権限の読み（`bridge.displayNames`、`bridge.can`） | `useDisplayNames(ids, { kind })`、`useCan(areas)` |
+| 前の読みに依る読み（一覧にない回答の`get`） | `useApiRead({ path, enabled: 前の読みから決まる条件 })` |
+| レコードごとの読みの並び（`Promise.all`） | `useApiReads(ids.map((id) => ({ path: … })))` |
+| 橋渡しのAPIの外の読み（関数） | `useRead([資源の名前, ...引数], (signal) => load(signal))` |
+| 周期の読み直し（`setTimeout`、`setInterval`の`reload`） | `refetchInterval`（ミリ秒。止めるときは`undefined`） |
+| カーソルの並びのページ送り（`cursors`の`useState`） | `useState(LIST_START)`、`query: { cursor: listCursorOf(position) ?? undefined }`、`paging={listPagingOf(position, read.data, setPosition)}` |
+| 楽観的な更新 | `read.set((current) => …)`の後に`write.run(input)`。失敗したら`read.refetch()` |
+| 古いメッセージを足す所（`MessageLog`の`onOlder`） | 読んだカーソルの並びを`useApiReads`で読み、ページの`data`をつなぐ |
+| 書き込みの`pending`と`busy`の`useState` | `useApiWrite`の`pending` |
+| 書き込みの成功の後の`reload` | なし（`useApiWrite`がセッションの読みを読み直す） |
+
 ## 公開のAPIの呼び出し（0.49.0から）
 
 アプリのサーバーと画面、アカウントの資格のトークンのツールが、公開のAPI（`/v0`）を呼ぶ。関数と型は`openapi/workspace.json`の`/v0`の操作から生成し、名前は操作のIDとする。
 
 ```ts
-import { createApiClient, getCollectionRecord, listCollectionRecords, type RecordsPage, updateCollectionRecord } from '@tunasand/sdk/api';
+import { createApiClient, getCollectionRecord, listCollectionRecords, type ListPage, updateCollectionRecord } from '@tunasand/sdk/api';
 
 // 接続はアプリのサーバーの ctx.workspace か、ワークスペースが画面に渡すクライアント
 const client = createApiClient(ctx.workspace);
-const page = (await listCollectionRecords({ client, path: { collection: 'post' }, query: { perspective: 'latest', filter: { status: 'open' }, limit: 20 } })) as RecordsPage;
+const page = (await listCollectionRecords({ client, path: { collection: 'post' }, query: { perspective: 'latest', filter: { status: 'open' }, limit: 20 } })) as ListPage;
 const record = await getCollectionRecord({ client, path: { collection: 'post', id: page.data[0]!._id } });
 await updateCollectionRecord({ client, path: { collection: 'post', id: record._id as string }, body: { title: '新しい件名', _version: record._version } });
 ```

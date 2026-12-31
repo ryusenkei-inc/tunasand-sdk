@@ -1,18 +1,20 @@
 import { Temporal } from 'temporal-polyfill';
-import type { z } from 'zod';
 import type { CollectionSchema, ResolvedCollection } from '../../internal/schemaDocument.ts';
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';
 import type { AccountPayment, AccountSubscription, PlatformFeeTerms } from '../ports/types.ts';
 import type { AppChannel, AppChannelFollow, AppMailDomain, AppMailSendResult, AppSiteOrigin, ChannelMode, OutgoingMail, PaymentAccount, PaymentNavigation, SaleOffer, SubscriptionChangeTiming } from '../ports.ts';
-import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDeliveryContext, AppDeliveryRoute, AppEndUsersPort, AppEvent, AppFilesPort, AppIndicatorHandler, AppJob, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppRoute, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, CollectionRule, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent, AppInputSchema, AppRouteRequest } from './declarations.ts';
-import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCodeDeliveryRoute, AppCodeRoute, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppSchedule, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
+import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppDeliveryContext, AppEndUsersPort, UnexpectedHandlers, AppEvent, AppRouteRequest, SaveCheck, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
+import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
 import { codeKeysOf, wireKeysOf } from '../../internal/wireKeys.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
 import { appCallResponse } from './appCalls.ts';
 import { inboundCallResponse } from './inboundCalls.ts';
 import { portArgsOf, portInputOf, portResultResponse } from './portOperations.ts';
-import { CALENDAR_PORT, DELEGABLE, MAIL_TRANSPORT_PORT, MESSAGE_PORT, PAYMENT_PORT, PERSON, SEARCH_PORT } from './values.ts';
+import { aggregateCollectionsOf, aggregateScheduleNameOf, inputSchemaOf } from './define.ts';
+import { appFailure, appInvalid, appIssue } from './failure.ts';
+import { CALENDAR_PORT, MAIL_TRANSPORT_PORT, MESSAGE_PORT, PAYMENT_PORT, SEARCH_PORT } from './values.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
+import type { ListPage } from '../../api/pages.ts';
 import { plainDateOf, utcTextOf } from '../../internal/temporal.ts';
 import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency.ts';
 
@@ -32,24 +34,28 @@ import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency
    - 組み立ての時点の値（site、settings、schema）: 読むアプリは呼び出しごとに組み立てる。site は GET /settings/general、settings は GET /app の設定値を settings.parse した値、schema は GET /schema の schema と resolved_collections
      組み立てで読まないアプリは1回だけ組み立てる。組み立ての後に初めて読んだ呼び出しは code_setup_unread で失敗し、次の呼び出しから呼び出しごとに組み立てる
      ルートの形に合わない指定（query の q と range、where の null）は口の未対応と同じ例外にする
-   - 組んだ部品: check（種類 check）、rules（種類 check の publish_check。段とコレクションが合う規則の問題を check の答えの前に足す。マニフェストの checks に規則のコレクションの publish_check を足す）、
-     publishChecks（種類 check の publish_check。マニフェストの publish_checks に ID を足す。段が合い、読めるコレクションが publish_checks に宣言した検査の問題を rules の問題に続ける）、routes（種類 request。マニフェストの routes）、deliveryRoutes（種類 request の delivery。マニフェストの delivery_routes）、jobs（種類 schedule。マニフェストの schedules、名前は jobScheduleNameOf）
+   - 組んだ部品: saveChecks（種類 check の save_check。キーはマニフェストの checks の save_check のコレクションの名前。答えの values は検査が変えた項目だけ）、
+     rules（種類 check の publish_check。キーはコレクション。段とコレクションが合う規則の問題。名前のキーはマニフェストの checks にそのコレクションの publish_check の宣言が要る）、
+     publishChecks（種類 check の publish_check。キーはマニフェストの publish_checks の ID。段が合い、読めるコレクションが publish_checks に宣言した検査の問題を rules の問題に続ける）、
+     routes（種類 request。定義の routes の名前の処理）、deliveryRoutes（種類 request の delivery。定義の deliveryRoutes の名前の処理）、jobs（種類 schedule。キーはマニフェストの schedules の名前）
+     経路の入力（routes と deliveryRoutes）: 処理の前に宣言の query と本文の zod で検査し、誤りは invalid_input の400（issues の path は query か body から）。壊れた JSON の本文は body_not_json
      on の record.saved（種類 event。HostedRecordSaved を AppEvent にし、declared の1件ごとに呼ぶ。空なら declared を null で1回）と entitlement.saved（HostedEntitlementSaved を AppEvent に）
      on のほかの種類（種類 event。HOSTED_EVENT_SHAPES。HostedAppEvent を AppEvent にして1回呼ぶ）
      deliveryRoutes の文脈の scope と appScope はどちらもインストール。visible は GET /app/visible-records（見え方はコアが経路の要求から決める）、reach はマニフェストの delivery_routes の reach
      endUserScreen（種類 request の screen。組み立てを通さずに呼ぶ）
      inboundDispatch と externalKeyCheck（種類 request の publisher。組み立てを通さずに呼ぶ。形は appCalls.ts）
-     sitePages（種類 request の page。宣言の path とメソッドの処理を呼び、メソッドがなければ405。appScope はインストールで、defer は渡さない）
-     recordListValues（種類 request。キーごとに人のログインの GET のルート /list-values/<キー> をマニフェストの routes と list_values に足す。行は呼んだ人の資格で読み直す）
-     aggregates（種類 schedule。集計のコレクションごとに間隔 frequent の schedules aggregate-<名前> を足し、直近 recent を作り直す。全体 full の作り直しは呼び出しの種類にないので組まない）
+     sitePages（種類 request の page。キーはマニフェストの site_pages の path で、メソッドの処理を呼び、メソッドがなければ405。appScope はインストールで、defer は渡さない）
+     recordListValues（種類 request。キーはマニフェストの list_values の key で、そのルートの処理。行は呼んだ人の資格で読み直す）
+     aggregates（種類 schedule。キーはマニフェストの集計のコレクションの名前で、schedules の aggregate-<名前>（定義が足す）の呼び出しで直近 recent を作り直す。全体 full の作り直しは呼び出しの種類にないので組まない）
      onSchedule（種類 schedule の名前 @wake。コアが schedule.wakeAt の予定の時刻に呼ぶ）
-     preview（種類 request の preview。マニフェストの event_preview を足す。コアは読み取りだけで呼び、答えは AppEventEffect の配列）
-     indicators（種類 request。マニフェストの route の指標ごとに、代理にも開く GET のルートをマニフェストの routes に足す。期間の受け方は同梱の指標の経路と同じ）
+     preview（種類 request の preview。マニフェストの event_preview と一致する。コアは読み取りだけで呼び、答えは AppEventEffect の配列）
+     indicators（種類 request。キーはマニフェストの route の指標の名前で、そのルートの処理。期間の受け方は同梱の指標の経路と同じ）
      draftCollections（コアがマニフェストの drafts の設定の値から導くので、コードは呼ばない。drafts の設定のないマニフェストは例外）
      provides のポートの操作（種類 request の provide。入力と結果の形は portOperations.ts、scope はインストール）
      mailTransport（provide の MAIL_TRANSPORT_PORT の send。egress は操作 fetch で、コアはこの呼び出しにだけ送信の部品の印の宛先を渡す）
      inbound と inboundMail（種類 request の inbound。形は inboundCalls.ts、scope はインストール）
    - 組んでいない口と部品は、使う時点で code_port_unsupported と code_part_unsupported の例外にする
+   マニフェストの宣言（routes、delivery_routes、schedules、checks、list_values、event_preview、publish_checks）は定義（define.ts の defineApp）が持ち、組み立てで宣言と処理の名前を結んで過不足を例外にする
    束に入るモジュールなので、検証の定義（zod）を引くモジュールを読まない */
 
 /**
@@ -198,8 +204,6 @@ function listQueryOf(target: RecordsTarget, query: AppRecordQuery & Readonly<{ l
   return `?${params}`;
 }
 
-type ListBody = Readonly<{ data: readonly AppRecord[]; next_cursor: string | null }>;
-
 /** 一覧の1ページ（where の値の一覧が空なら0件） */
 async function pageOf(scope: AppScope, collection: string, query: AppRecordQuery & Readonly<{ limit?: number; cursor?: string }>): Promise<AppPortResult<AppRecordPage>> {
   if (Object.values(query.where ?? {}).some((v) => Array.isArray(v) && v.length === 0)) return { ok: true, value: { records: [], next: null } };
@@ -207,7 +211,7 @@ async function pageOf(scope: AppScope, collection: string, query: AppRecordQuery
   const res = await api(callOf(scope), 'GET', recordsPath(target, listQueryOf(target, query)));
   if (target.fields === null && (res.status === 403 || res.status === 404)) throw new Error('app_collection_undeclared');
   return resultOf(res, async (r) => {
-    const { data, next_cursor } = await jsonOf<ListBody>(r);
+    const { data, next_cursor } = await jsonOf<ListPage<AppRecord>>(r);
     return { records: data.map((record) => namedValuesOf(target, record)), next: next_cursor };
   });
 }
@@ -333,7 +337,7 @@ async function allPagesOf<T>(scope: AppScope, path: string, query: Readonly<Reco
     const params = new URLSearchParams({ ...query, ...(cursor !== null && { cursor }) });
     const res = await api(callOf(scope), 'GET', params.size ? `${path}?${params}` : path);
     if (!res.ok) return failureOf(res);
-    const page = await jsonOf<Readonly<{ data: readonly T[]; next_cursor: string | null }>>(res);
+    const page = await jsonOf<ListPage<T>>(res);
     rows.push(...page.data);
     cursor = page.next_cursor ?? null;
   } while (cursor !== null);
@@ -407,7 +411,7 @@ const endUsers: AppEndUsersPort = {
   detachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'detach'), (detached) => ({ detached })),
   segmentPeople: async (scope, segmentId, { after, limit }) =>
     resultOf(await api(callOf(scope), 'POST', '/end-users:query', { segment_id: segmentId, limit, ...(after !== null && { cursor: after }) }), async (r) => {
-      const { data, next_cursor } = await jsonOf<Readonly<{ data: readonly Readonly<{ id: string }>[]; next_cursor: string | null }>>(r);
+      const { data, next_cursor } = await jsonOf<ListPage<Readonly<{ id: string }>>>(r);
       return { ids: data.map((p) => p.id), next: next_cursor };
     }),
   segmentCount: async (scope, segmentId) => resultOf(await api(callOf(scope), 'POST', '/end-users:count', { segment_id: segmentId }), fieldOf<number>('count')),
@@ -843,7 +847,7 @@ async function resolveSlugsOf(scope: AppScope, collection: string, slugs: readon
     const res = await api(callOf(scope), 'GET', `/collections/${encodeURIComponent(id)}/records?${query}`);
     if (res.status === 403 || res.status === 404) return null;
     if (!res.ok) return apiFailed(res);
-    for (const r of (await jsonOf<ListBody>(res)).data) if (typeof r._slug === 'string' && chunk.includes(r._slug)) ids[r._slug] = r._id;
+    for (const r of (await jsonOf<ListPage<AppRecord>>(res)).data) if (typeof r._slug === 'string' && chunk.includes(r._slug)) ids[r._slug] = r._id;
   }
   return { collection: id, ids };
 }
@@ -895,7 +899,10 @@ async function regionOf(scope: AppScope): Promise<AppRegion> {
   return { country, currency, timeZone: time_zone };
 }
 
-async function settingsOf<S, C>(server: AppServer<S, C>, call: Call): Promise<S> {
+/** 組み立てで扱うサーバー（設定値の型 S のほかは広げた型） */
+type Server<S = unknown> = AppServer<AppDefinition<S>>;
+
+async function settingsOf<S>(server: Server<S>, call: Call): Promise<S> {
   const res = await api(call, 'GET', '/app');
   if (!res.ok) return apiFailed(res);
   return server.app.settings.parse((await jsonOf<{ settings: Readonly<Record<string, unknown>> }>(res)).settings);
@@ -912,7 +919,10 @@ const SETUP_KEYS: readonly (keyof SetupReads)[] = ['site', 'settings', 'schema']
 
 const SETUP_UNREAD = new Error('code_setup_unread');
 
-const PARTS: readonly (keyof AppServerParts)[] = ['check', 'routes', 'deliveryRoutes', 'sitePages', 'jobs', 'on', 'provides', 'mailTransport', 'inbound', 'inboundMail', 'rules', 'publishChecks', 'recordListValues', 'draftCollections', 'indicators', 'aggregates', 'onSchedule', 'preview'];
+/** 組み立ての時点の値の既定（宣言と処理の名前の確かめだけに使う） */
+const SETUP_DEFAULTS = <S>(server: Server<S>): SetupValues<S> => ({ site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { schema: { collections: [] }, resolved_collections: {} } });
+
+const PARTS: readonly (keyof AppServerParts)[] = ['saveChecks', 'routes', 'deliveryRoutes', 'sitePages', 'jobs', 'on', 'provides', 'mailTransport', 'inbound', 'inboundMail', 'rules', 'publishChecks', 'recordListValues', 'draftCollections', 'indicators', 'aggregates', 'onSchedule', 'preview'];
 
 /** 予定の時刻（schedule.wakeAt）に onSchedule を呼ぶ種類 schedule の名前（コアの APP_WAKE_SCHEDULE。定期の処理の名前の形の外） */
 const APP_WAKE_SCHEDULE = '@wake';
@@ -923,16 +933,25 @@ const HOSTED_EVENT_SHAPES: readonly AppEventName[] = ['form.submitted', 'end_use
 /** on で組んだ出来事（コアの受け手 hosted-app.on と apps.on が配る種類） */
 const EVENTS: readonly string[] = ['record.saved', 'entitlement.saved', ...HOSTED_EVENT_SHAPES];
 
-/** 組み立ての結果（組んでいない部品があれば例外。引いていない組み立ての時点の値を読むと、reads に印を付けて SETUP_UNREAD を投げる） */
-function partsOf<S, C>(server: AppServer<S, C>, setup: Setup<S>, reads: SetupReads): AppServerParts {
+/** 組み立ての結果（部品と、宣言に結んだ経路と定期の処理） */
+type Assembled = Readonly<{
+  parts: AppServerParts;
+  routes: readonly BoundRoute<AppContext>[];
+  deliveryRoutes: readonly BoundRoute<AppDeliveryContext>[];
+  runs: readonly ScheduledRun[];
+  saveChecks: readonly Readonly<{ collection: string; check: SaveCheck }>[];
+}>;
+
+/** 組み立ての結果（組んでいない部品、宣言と処理の名前の過不足があれば例外。引いていない組み立ての時点の値を読むと、reads に印を付けて SETUP_UNREAD を投げる） */
+function partsOf<S>(server: Server<S>, setup: Setup<S>, reads: SetupReads): Assembled {
   const read = <K extends keyof SetupReads>(key: K): SetupValues<S>[K] => {
     if (key in setup) return setup[key] as SetupValues<S>[K];
     reads[key] = true;
     throw SETUP_UNREAD;
   };
-  const context: Partial<AppServerContext<S, C>> = {
-    // サーバーはレコードを record_values_schema の形で返し、C はその文書から生成した型
-    records: records as AppRecordsPort<C>,
+  const context: Partial<AppServerContext<AppDefinition<S>>> = {
+    // サーバーはレコードを record_values_schema の形で返し、定義のコレクションの型はその文書から生成した型
+    records: records as AppRecordsPort,
     collections: collectionTargetOf,
     region: regionOf,
     organization: organizationOf,
@@ -965,10 +984,10 @@ function partsOf<S, C>(server: AppServer<S, C>, setup: Setup<S>, reads: SetupRea
     get settings() { return read('settings'); },
     get schema() { return read('schema'); },
   };
-  const parts = server.create(partialPort<AppServerContext<S, C>>('context', context));
+  const parts = server.create(partialPort<AppServerContext<AppDefinition<S>>>('context', context));
   const other = Object.keys(parts).find((k) => !PARTS.includes(k as keyof AppServerParts)) ?? Object.keys(parts.on ?? {}).filter((k) => !EVENTS.includes(k)).map((k) => `on.${k}`)[0];
   if (other !== undefined) throw Object.assign(new Error('code_part_unsupported'), { part: other });
-  return parts;
+  return assembledOf(server.app, parts);
 }
 
 /** ホスティングするアプリのコードへの record.saved の data（コアの受け手 hosted-app.on。changed はコレクションのフィールドの key） */
@@ -999,31 +1018,18 @@ function entitlementSavedEventOf({ id, occurredAt, data }: CodeEvent): AppEvent<
   return { id, seq: 0, type: 'entitlement.saved', source: '', time: occurredAt, subject: { kind: 'entitlement', id: entitlement.id }, end_user: { id: end_user_id }, correlationid: id, depth: 0, data: { action, targetCollection: target_collection, targetId: target_id } };
 }
 
-/** 定期の処理の ID のマニフェストの schedules の名前（区切りの . を - に） */
-const jobScheduleNameOf = (job: string): string => job.replaceAll('.', '-');
-
-/** 集計のコレクションの名前のマニフェストの schedules の名前 */
-const aggregateScheduleNameOf = (collection: string): string => `aggregate-${collection}`;
-
 /** 手順をその場で進める（集計の作り直しの手順。定期の呼び出しの中で終える） */
 const directStep: AppStep = { do: (_name, run) => run(), sleep: (_name, ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
 
-/** 定期で流す処理（一度だけの移行の処理は流さない。集計は直近の作り直しを集計の間隔で流す） */
-const scheduledRunsOf = (parts: AppServerParts): readonly Readonly<{ name: string; every: AppSchedule['every']; run: (scope: AppScope) => Promise<unknown> }>[] => [
-  ...Object.entries(parts.jobs ?? {}).flatMap(([id, job]: readonly [string, AppJob]) => (job.oneTime ? [] : [{ name: jobScheduleNameOf(id), every: job.frequent ? 'frequent' : 'daily', run: (scope: AppScope) => job.run(scope) } as const])),
-  ...Object.entries(parts.aggregates ?? {}).map(([collection, a]) => ({ name: aggregateScheduleNameOf(collection), every: 'frequent', run: (scope: AppScope) => a.rebuild(scope, 'recent', directStep) }) as const),
-];
-
-/** 規則の公開の前の検査の宣言（マニフェストのコレクションの名前の規則だけ。コレクションの ID の規則はマニフェストに書けない） */
-const ruleChecksOf = (rules: readonly CollectionRule[]): NonNullable<AppManifest['checks']> =>
-  [...new Set(rules.map((r) => r.collection).filter((c) => !COLLECTION_ID.test(c)))].map((collection) => ({ collection, hook: 'publish_check', on_error: 'block' }));
+/** 定期で流す処理（マニフェストの schedules の名前ごと。一度だけの移行の処理は流さない。集計は直近の作り直しを流す） */
+type ScheduledRun = Readonly<{ name: string; run: (scope: AppScope) => Promise<unknown> }>;
 
 /** 公開の前の検査で、段とコレクションが合う規則の問題（コレクションはインストールが読めるスキーマの定義と、その resolved_collections） */
 async function ruleProblemsOf(scope: AppScope, parts: AppServerParts, input: PublishCheckRequest): Promise<readonly Problem[]> {
-  const rules = parts.rules ?? [];
-  const targets = await Promise.all(rules.map(async (r) => (COLLECTION_ID.test(r.collection) ? r.collection : (await collectionTargetOf(scope, r.collection))?.collection)));
-  const ruled = rules.filter((r, i) => r.stages.includes(input.stage) && targets[i] === input.collection.id);
-  const provided = (parts.publishChecks ?? []).filter((r) => r.stages.includes(input.stage));
+  const ruleSets = Object.entries(parts.rules ?? {});
+  const targets = await Promise.all(ruleSets.map(async ([collection]) => (COLLECTION_ID.test(collection) ? collection : (await collectionTargetOf(scope, collection))?.collection)));
+  const ruled = ruleSets.flatMap(([, rules], i) => (targets[i] === input.collection.id ? rules.filter((r) => r.stages.includes(input.stage)) : []));
+  const provided = Object.entries(parts.publishChecks ?? {}).flatMap(([id, check]) => (check.stages.includes(input.stage) ? [{ id, ...check }] : []));
   if (!ruled.length && !provided.length) return [];
   const readable = await readableSchemaOf(scope);
   const collection = readable.schema.collections.find((c) => c.id === input.collection.id);
@@ -1034,20 +1040,27 @@ async function ruleProblemsOf(scope: AppScope, parts: AppServerParts, input: Pub
   return (await Promise.all(matching.map((r) => r.check(ctx)))).flat();
 }
 
-/** 検査の答え（規則と提供する公開の前の検査の問題を、組んだ check の答えの前に足す） */
-async function checkAnswerOf(parts: AppServerParts, scope: AppScope, call: Readonly<{ name: CheckHook; input: SaveCheckRequest | PublishCheckRequest }>): Promise<AppCheckAnswer> {
-  const ruled = call.input.hook === 'publish_check' ? await ruleProblemsOf(scope, parts, call.input) : [];
-  if (!parts.check) {
-    if (!parts.rules && !parts.publishChecks) throw new Error('code_trigger_unregistered');
-    return { issues: ruled, values: null };
+/** 保存の前の検査の答え（呼び出しのコレクションに当たる検査を、本体の検査の済んだ値で呼ぶ。答えの values は検査が変えた項目だけ） */
+async function saveCheckAnswerOf(scope: AppScope, checks: Assembled['saveChecks'], input: SaveCheckRequest): Promise<AppCheckAnswer> {
+  for (const { collection, check } of checks) {
+    if ((await collectionIdOf(scope, collection)) !== input.collection.id) continue;
+    const result = await check({ scope, values: input.values, id: input.record?.id ?? null, imported: input.imported === true });
+    if ('problems' in result) return { issues: result.problems, values: null };
+    const changed = Object.entries(result.values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(input.values[k]));
+    return { issues: [], values: changed.length ? Object.fromEntries(changed) : null };
   }
-  const answer = await parts.check(scope, call);
-  return ruled.length ? { ...answer, issues: [...ruled, ...answer.issues] } : answer;
+  return { issues: [], values: null };
 }
 
-/** 一覧の行の値のルートのパス（キーごと） */
-const listValuesPath = (key: string): `/${string}` => `/list-values/${key}`;
-
+/** 検査の答え（save_check は saveChecks、publish_check は規則と提供する公開の前の検査の問題） */
+async function checkAnswerOf({ parts, saveChecks }: Assembled, scope: AppScope, call: Readonly<{ name: CheckHook; input: SaveCheckRequest | PublishCheckRequest }>): Promise<AppCheckAnswer> {
+  if (call.input.hook === 'save_check') {
+    if (!saveChecks.length) throw new Error('code_trigger_unregistered');
+    return saveCheckAnswerOf(scope, saveChecks, call.input);
+  }
+  if (!parts.rules && !parts.publishChecks) throw new Error('code_trigger_unregistered');
+  return { issues: await ruleProblemsOf(scope, parts, call.input), values: null };
+}
 
 /**
  * 一覧の行の値のルートの処理（query の collection と ids。行と viewer_can は呼んだ人の資格で読み直す）
@@ -1093,47 +1106,122 @@ async function indicatorResponse(handler: AppIndicatorHandler, request: Request,
   return Response.json({ values });
 }
 
-/** 部品から導くルート（一覧の行の値と、マニフェストの route の指標。宣言のない指標と処理のない宣言は例外） */
-function derivedRoutesOf(manifest: AppManifest, parts: AppServerParts): readonly AppRoute[] {
-  const lists = Object.entries(parts.recordListValues ?? {}).map(([key, values]): AppRoute => ({ method: 'GET', path: listValuesPath(key), credentials: PERSON, summary: `Values of ${key} for listed records.`, response: { status: 200 }, handle: (request, ctx) => listValuesResponse(values, request, ctx) }));
-  const declared = Object.entries(manifest.indicators ?? {}).flatMap(([name, d]) => (d.source.kind === 'route' ? [{ name, path: d.source.route }] : []));
-  const handlers = parts.indicators ?? {};
-  const undeclared = Object.keys(handlers).find((name) => !declared.some((d) => d.name === name));
-  if (undeclared !== undefined) throw Object.assign(new Error('code_indicator_undeclared'), { indicator: undeclared });
-  const indicators = declared.map(({ name, path }): AppRoute => {
-    const handler = handlers[name];
-    if (!handler) throw Object.assign(new Error('code_indicator_unhandled'), { indicator: name });
-    return { method: 'GET', path: path as `/${string}`, credentials: DELEGABLE, summary: `Value of the indicator ${name} for each range.`, response: { status: 200 }, handle: (request, ctx) => indicatorResponse(handler, request, ctx) };
-  });
-  return [...lists, ...indicators];
+/** 処理に渡す入力（区間の値と、宣言の zod で検査した query と本文） */
+type RouteInputValues = Readonly<{ params: Readonly<Record<string, string>>; query: unknown; body: unknown }>;
+
+/** 宣言に結んだ経路（path は宣言のパス、input は宣言の入力の読み方。宣言のない経路の行は入力を持たない） */
+type BoundRoute<Ctx> = Readonly<{ method: string; path: `/${string}`; input: RouteInputReader | null; handle: (request: Request, ctx: Ctx & RouteInputValues) => Promise<Response> }>;
+
+/** query の値の読み方（宣言の JSON Schema の型） */
+type QueryValueKind = 'number' | 'boolean' | 'text';
+type QueryKey = Readonly<{ many: boolean; kind: QueryValueKind }>;
+
+const queryValueKindOf = (schema: unknown): QueryValueKind => {
+  const type = (schema as { type?: unknown } | undefined)?.type;
+  return type === 'integer' || type === 'number' ? 'number' : type === 'boolean' ? 'boolean' : 'text';
+};
+
+/** 宣言の query の JSON Schema の項目ごとの読み方（array は繰り返しの値で、型は items の型） */
+function queryKeysOf(query: NonNullable<AppRouteRequest['query']>): Readonly<Record<string, QueryKey>> {
+  const properties = (inputSchemaOf(query).properties ?? {}) as Readonly<Record<string, { type?: unknown; items?: unknown }>>;
+  return Object.fromEntries(Object.entries(properties).map(([key, p]) => [key, p.type === 'array' ? { many: true, kind: queryValueKindOf(p.items) } : { many: false, kind: queryValueKindOf(p) }]));
 }
 
-/** 部品の routes と、部品から導くルート */
-const codeRoutesOf = (manifest: AppManifest, parts: AppServerParts): readonly AppRoute[] => [...(parts.routes ?? []), ...derivedRoutesOf(manifest, parts)];
-
-/** 入力の宣言の JSON Schema（zod は入力の側で、$schema を除く。JSON Schema はそのまま） */
-function inputSchemaOf(schema: z.ZodType | AppInputSchema): AppInputSchema {
-  if (!('_zod' in schema)) return schema;
-  const { $schema: _, ...rest } = (schema as z.ZodType).toJSONSchema({ io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
-  return rest;
+/** query の1つの値（数と真偽の形でない値は文字列のまま、宣言の検査で落ちる） */
+function queryValueOf(kind: QueryValueKind, text: string): unknown {
+  if (kind === 'number') return text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text;
+  if (kind === 'boolean') return text === 'true' ? true : text === 'false' ? false : text;
+  return text;
 }
 
-/** 本文を省ける宣言か（zod の optional か、JSON Schema の bodyOptional） */
-const bodyOptionalOf = ({ body, bodyOptional }: AppRouteRequest): boolean => bodyOptional === true || (body !== undefined && '_zod' in body && (body as z.ZodType).safeParse(undefined).success);
+/** 要求の query の値（宣言にない名前は1つ目の値の文字列） */
+function queryValuesOf(params: URLSearchParams, keys: Readonly<Record<string, QueryKey>>): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(
+    [...new Set(params.keys())].map((name) => {
+      const key = keys[name] ?? { many: false, kind: 'text' };
+      return [name, key.many ? params.getAll(name).map((v) => queryValueOf(key.kind, v)) : queryValueOf(key.kind, params.get(name)!)];
+    }),
+  );
+}
 
-/** 経路の宣言のマニフェストの形（資格は人のログインか、代理にも開くか。説明と入力は MCP の操作の一覧と、コアの受け付けの検査に使う） */
-const codeRouteOf = ({ method, path, credentials, area, effect, summary, request }: AppRoute): AppCodeRoute => ({
-  method,
-  path,
-  credentials: (credentials as readonly string[]).includes('account_token') ? 'delegable' : 'person',
-  ...(area !== undefined && { area }),
-  ...(effect !== undefined && { effect }),
-  summary,
-  ...((request?.query || request?.body) && { request: { ...(request.query && { query: inputSchemaOf(request.query) }), ...(request.body && { body: inputSchemaOf(request.body), ...(bodyOptionalOf(request) && { body_optional: true as const }) }) } }),
-});
+/** 宣言の入力を要求から読んで検査する（誤りは invalid_input の応答） */
+type RouteInputReader = (request: Request) => Promise<Omit<RouteInputValues, 'params'> | Response>;
 
-/** 公開の API の経路の宣言のマニフェストの形（受ける主体のない経路は API の鍵とインストール） */
-const codeDeliveryRouteOf = ({ method, path, callers, reach }: AppDeliveryRoute): AppCodeDeliveryRoute => ({ method, path, callers: callers ?? ['api_key', 'installation'], ...(reach && { reach }) });
+/** 宣言の入力の読み方（query は JSON Schema の型で読み、本文は JSON。どちらも zod で検査した値。要求の本文は処理が読めるように残す） */
+function routeInputReaderOf(declared: AppRouteRequest | undefined): RouteInputReader | null {
+  const { query, body } = declared ?? {};
+  if (!query && !body) return null;
+  const keys = query ? queryKeysOf(query) : {};
+  return async (request) => {
+    let parsedQuery: unknown;
+    if (query) {
+      const parsed = query.safeParse(queryValuesOf(new URL(request.url).searchParams, keys));
+      if (!parsed.success) return appInvalid(request, parsed.error, 'query');
+      parsedQuery = parsed.data;
+    }
+    let parsedBody: unknown;
+    if (body) {
+      const text = await request.clone().text();
+      let json: unknown;
+      try {
+        json = text.trim() ? JSON.parse(text) : undefined;
+      } catch {
+        return appFailure(request, 'invalid_input', undefined, { issues: [appIssue({ path: 'body', message: 'body_not_json' })] });
+      }
+      const parsed = body.safeParse(json);
+      if (!parsed.success) return appInvalid(request, parsed.error, 'body');
+      parsedBody = parsed.data;
+    }
+    return { query: parsedQuery, body: parsedBody };
+  };
+}
+
+/** 宣言の名前と処理の名前を結ぶ（宣言に処理がなければ code_<種類>_unhandled: <名前>、処理に宣言がなければ code_<種類>_undeclared: <名前> の例外で、target は名前） */
+function handlersOf<H>(kind: string, declared: readonly string[], handlers: Readonly<Record<string, H>> = {}): Readonly<Record<string, H>> {
+  const unhandled = declared.find((name) => !Object.hasOwn(handlers, name));
+  if (unhandled !== undefined) throw Object.assign(new Error(`code_${kind}_unhandled: ${unhandled}`), { target: unhandled });
+  const undeclared = Object.keys(handlers).find((name) => !declared.includes(name));
+  if (undeclared !== undefined) throw Object.assign(new Error(`code_${kind}_undeclared: ${undeclared}`), { target: undeclared });
+  return handlers;
+}
+
+/** 定義の宣言に部品の処理を結ぶ（マニフェストの routes、delivery_routes、site_pages、schedules、checks、list_values、indicators、event_preview、publish_checks と部品の過不足は例外） */
+function assembledOf<S>(app: AppDefinition<S>, parts: AppServerParts): Assembled {
+  const { manifest } = app;
+  if (parts.draftCollections && !(manifest.settings ?? []).some((s) => s.drafts === true)) throw new Error('code_drafts_undeclared');
+  const routes = handlersOf('route', Object.keys(app.routes), parts.routes);
+  const deliveryRoutes = handlersOf('delivery_route', Object.keys(app.deliveryRoutes), parts.deliveryRoutes);
+  handlersOf('site_page', (manifest.site_pages ?? []).map(({ path }) => path), parts.sitePages);
+  const declaredChecks = (hook: CheckHook) => (manifest.checks ?? []).filter((c) => c.hook === hook).map((c) => c.collection);
+  const saveChecks = handlersOf('save_check', declaredChecks('save_check'), parts.saveChecks);
+  const listValues = handlersOf('list_values', (manifest.list_values ?? []).map(({ key }) => key), parts.recordListValues);
+  const routeIndicators = Object.entries(manifest.indicators ?? {}).flatMap(([name, { source }]) => (source.kind === 'route' ? [{ name, path: source.route }] : []));
+  const indicators = handlersOf('indicator', routeIndicators.map(({ name }) => name), parts.indicators);
+  const aggregateCollections = aggregateCollectionsOf(manifest);
+  const aggregateNames = aggregateCollections.map(aggregateScheduleNameOf);
+  const jobSchedules = (manifest.schedules ?? []).map(({ name }) => name).filter((name) => !aggregateNames.includes(name));
+  const jobs = handlersOf('job', jobSchedules, Object.fromEntries(Object.entries(parts.jobs ?? {}).filter(([, job]) => !job.oneTime)));
+  const aggregates = handlersOf('aggregate', aggregateCollections, parts.aggregates);
+  handlersOf('publish_check', manifest.publish_checks ?? [], parts.publishChecks);
+  const unchecked = Object.keys(parts.rules ?? {}).find((collection) => !COLLECTION_ID.test(collection) && !declaredChecks('publish_check').includes(collection));
+  if (unchecked !== undefined) throw Object.assign(new Error(`code_rule_unchecked: ${unchecked}`), { target: unchecked });
+  if (manifest.event_preview === true && !parts.preview) throw new Error('code_preview_unhandled');
+  if (manifest.event_preview !== true && parts.preview) throw new Error('code_preview_undeclared');
+  return {
+    parts,
+    routes: [
+      ...Object.entries(app.routes).map(([name, { method, path, request }]): BoundRoute<AppContext> => ({ method, path, input: routeInputReaderOf(request), handle: routes[name]! })),
+      ...(manifest.list_values ?? []).map(({ key, route }): BoundRoute<AppContext> => ({ method: 'GET', path: route, input: null, handle: (request, ctx) => listValuesResponse(listValues[key]!, request, ctx) })),
+      ...routeIndicators.map(({ name, path }): BoundRoute<AppContext> => ({ method: 'GET', path, input: null, handle: (request, ctx) => indicatorResponse(indicators[name]!, request, ctx) })),
+    ],
+    deliveryRoutes: Object.entries(app.deliveryRoutes).map(([name, { method, path, request }]): BoundRoute<AppDeliveryContext> => ({ method, path, input: routeInputReaderOf(request), handle: deliveryRoutes[name]! })),
+    saveChecks: Object.entries(saveChecks).map(([collection, check]) => ({ collection, check })),
+    runs: [
+      ...jobSchedules.map((name): ScheduledRun => ({ name, run: (scope) => jobs[name]!.run(scope) })),
+      ...aggregateCollections.map((collection): ScheduledRun => ({ name: aggregateScheduleNameOf(collection), run: (scope) => aggregates[collection]!.rebuild(scope, 'recent', directStep) })),
+    ],
+  };
+}
 
 /** 区間の値（`:<名前>` はコロンのない空でない値、`:<名前>:<操作>` は値の後に `:<操作>`。合わなければ null） */
 function segmentValue(want: string, got: string): string | null {
@@ -1143,7 +1231,7 @@ function segmentValue(want: string, got: string): string | null {
 }
 
 /** 要求のパス（/v0/apps/<短い名前> からの相対）に合う経路と区間の値（固定の区間の多いものを先に） */
-function routeOf<R extends Pick<AppRoute, 'method' | 'path'>>(routes: readonly R[], method: string, path: string): Readonly<{ route: R; params: Readonly<Record<string, string>> }> | null {
+function routeOf<R extends Readonly<{ method: string; path: `/${string}` }>>(routes: readonly R[], method: string, path: string): Readonly<{ route: R; params: Readonly<Record<string, string>> }> | null {
   const got = path.slice(1).split('/');
   let best: Readonly<{ route: R; params: Record<string, string>; fixed: number }> | null = null;
   for (const route of routes) {
@@ -1165,11 +1253,10 @@ function routeOf<R extends Pick<AppRoute, 'method' | 'path'>>(routes: readonly R
 }
 
 /** 経路の処理の文脈（workspace は操作 api、egress は操作 fetch） */
-function routeContextOf(manifest: AppManifest, operations: CodeOperations, params: Readonly<Record<string, string>>, caller: AppCaller | null): AppContext {
+function routeContextOf(manifest: AppManifest, operations: CodeOperations, caller: AppCaller | null): AppContext {
   return {
     scope: scopeOf(manifest, operations),
     caller,
-    params,
     egress: operations.fetch,
     workspace: {
       fetch: async (path, init) => {
@@ -1185,35 +1272,34 @@ function routeContextOf(manifest: AppManifest, operations: CodeOperations, param
 }
 
 /** 公開の API の経路の処理の文脈（scope と appScope はインストール） */
-function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, params: Readonly<Record<string, string>>, endUser: AppDeliveryEndUser | null): AppDeliveryContext {
+function deliveryContextOf(manifest: AppManifest, operations: CodeOperations, endUser: AppDeliveryEndUser | null): AppDeliveryContext {
   const scope = scopeOf(manifest, operations, endUser?.id ?? null);
-  return { scope, appScope: scope, endUser, params, visible: (collection, ids) => visibleOf(scope, collection, ids) };
+  return { scope, appScope: scope, endUser, visible: (collection, ids) => visibleOf(scope, collection, ids) };
 }
 
-/**
- * マニフェストの routes、schedules、checks、list_values、event_preview、publish_checks を、サーバーの routes、jobs、rules、recordListValues、preview、publishChecks から足す（組み立ての時点の値は、時間帯と週の始まりと設定値の既定で組む）
- * - 設定で足す規則は既定の組み立てに出ないので、そのコレクションの publish_check はマニフェストの checks に書く
- */
-export function appServerManifest<S, C>(server: AppServer<S, C>): AppManifest {
-  const parts = partsOf(server, { site: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 }, settings: server.app.settings.parse({}), schema: { schema: { collections: [] }, resolved_collections: {} } }, { site: false, settings: false, schema: false });
-  if (parts.draftCollections && !(server.app.manifest.settings ?? []).some((s) => s.drafts === true)) throw new Error('code_drafts_undeclared');
-  const routes = codeRoutesOf(server.app.manifest, parts).map(codeRouteOf);
-  const listValues = Object.keys(parts.recordListValues ?? {}).map((key) => ({ key, route: listValuesPath(key) }));
-  const deliveryRoutes = (parts.deliveryRoutes ?? []).map(codeDeliveryRouteOf);
-  const schedules = scheduledRunsOf(parts).map(({ name, every }): AppSchedule => ({ name, every }));
-  const declared = server.app.manifest.checks ?? [];
-  const ruled = ruleChecksOf(parts.rules ?? []).filter((c) => !declared.some((d) => d.collection === c.collection && d.hook === c.hook));
-  const checks = [...declared, ...ruled];
-  return { ...server.app.manifest, ...(routes.length > 0 && { routes }), ...(deliveryRoutes.length > 0 && { delivery_routes: deliveryRoutes }), ...(schedules.length > 0 && { schedules }), ...(checks.length > 0 && { checks }), ...(listValues.length > 0 && { list_values: listValues }), ...(parts.preview && { event_preview: true }), ...(parts.publishChecks?.length && { publish_checks: parts.publishChecks.map((r) => r.id) }) };
+/** 経路の処理を、区間の値と宣言の入力を読んだ文脈で呼ぶ（入力の誤りは処理を呼ばずにその応答） */
+async function routeResponse<Ctx>(found: Readonly<{ route: BoundRoute<Ctx>; params: Readonly<Record<string, string>> }>, request: Request, ctx: Ctx): Promise<Response> {
+  const input = found.route.input ? await found.route.input(request) : { query: undefined, body: undefined };
+  if (input instanceof Response) return input;
+  return found.route.handle(request, { ...ctx, params: found.params, ...input });
 }
 
 /** 同梱のアプリの形のサーバーを、ホスティングするアプリのコードの入口にする（モジュールの既定の export にする） */
-export function appServerCode<S, C>(server: AppServer<S, C>): CodeHandler {
+export function appServerCode<A extends AppDefinition, P extends AppServerParts<A>>(given: Omit<AppServer<A>, 'create'> & Readonly<{ create(ctx: AppServerContext<A>): P & UnexpectedHandlers<P, A> }>): CodeHandler {
+  // 部品の型は定義 A の宣言とコレクションの型で決まり、組み立ては宣言の名前で結ぶので、広げた型で扱う
+  const server = given as Server;
   const { manifest } = server.app;
   const reads: SetupReads = { site: false, settings: false, schema: false };
-  let shared: AppServerParts | null = null;
+  let shared: Assembled | null = null;
+  // 宣言と処理の名前の過不足は、build が束を読むときに見つける（名前は組み立ての時点の値で変わらないので、既定の値で組んで確かめる）
+  try {
+    shared = partsOf(server, {}, reads);
+  } catch (error) {
+    if (error !== SETUP_UNREAD) throw error;
+    partsOf(server, SETUP_DEFAULTS(server), { site: false, settings: false, schema: false });
+  }
   /** 呼び出しの組み立て（組み立ての時点の値を読むアプリは、読んだ値を引いて組み立てる。読む値が増えれば引き足す） */
-  const parts = async (operations: CodeOperations): Promise<AppServerParts> => {
+  const parts = async (operations: CodeOperations): Promise<Assembled> => {
     if (!SETUP_KEYS.some((key) => reads[key])) {
       try {
         return (shared ??= partsOf(server, {}, reads));
@@ -1222,11 +1308,11 @@ export function appServerCode<S, C>(server: AppServer<S, C>): CodeHandler {
       }
     }
     const call: Call = { operations, manifest, collections: new Map(), endUser: null, idempotencyKey: null };
-    let setup: Setup<S> = {};
-    const fetched: Readonly<{ [K in keyof SetupReads]: () => Promise<SetupValues<S>[K]> }> = { site: () => siteOf(call), settings: () => settingsOf(server, call), schema: () => schemaOf(call) };
+    let setup: Setup<unknown> = {};
+    const fetched: Readonly<{ [K in keyof SetupReads]: () => Promise<SetupValues<unknown>[K]> }> = { site: () => siteOf(call), settings: () => settingsOf(server, call), schema: () => schemaOf(call) };
     for (;;) {
       const read = SETUP_KEYS.filter((key) => reads[key]);
-      setup = Object.fromEntries(await Promise.all(read.map(async (key) => [key, key in setup ? setup[key] : await fetched[key]()] as const))) as Setup<S>;
+      setup = Object.fromEntries(await Promise.all(read.map(async (key) => [key, key in setup ? setup[key] : await fetched[key]()] as const))) as Setup<unknown>;
       try {
         return partsOf(server, setup, reads);
       } catch (error) {
@@ -1239,18 +1325,18 @@ export function appServerCode<S, C>(server: AppServer<S, C>): CodeHandler {
     request: async ({ request, caller, delivery, screen, provide, publisher, inbound, page, preview }, operations) => {
       if (publisher) return appCallResponse(server, publisher, request, operations);
       if (preview) {
-        const answer = (await parts(operations)).preview;
+        const answer = (await parts(operations)).parts.preview;
         if (!answer) throw new Error('code_route_unknown');
         return Response.json(await answer(scopeOf(manifest, operations), (await request.json()) as AppEventPreview));
       }
-      if (inbound) return inboundCallResponse(await parts(operations), inbound, request, scopeOf(manifest, operations));
+      if (inbound) return inboundCallResponse((await parts(operations)).parts, inbound, request, scopeOf(manifest, operations));
       if (screen) {
         if (!server.endUserScreen) throw new Error('code_route_unknown');
         return server.endUserScreen(request, { apiOrigin: screen.apiOrigin, apiBase: `${screen.apiOrigin}${API_BASE}` });
       }
       if (provide) {
         const args = portArgsOf(provide.port, provide.method);
-        const built = await parts(operations);
+        const built = (await parts(operations)).parts;
         const transport = built.mailTransport;
         const methods = built.provides as Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>> | undefined;
         const fn: unknown = provide.port === MAIL_TRANSPORT_PORT ? transport && ((scope: AppScope, sent: OutgoingMail) => transport(scope, sent, operations.fetch)) : args && methods?.[provide.port]?.[provide.method];
@@ -1259,27 +1345,28 @@ export function appServerCode<S, C>(server: AppServer<S, C>): CodeHandler {
         return portResultResponse(await fn(scopeOf(manifest, operations, null, request.headers.get(IDEMPOTENCY_KEY_HEADER)), ...args.map((key) => input[key])));
       }
       if (page) {
-        const pages = ((await parts(operations)).sitePages ?? []).filter((p) => p.path === page.path);
-        if (!pages.length) throw new Error('code_route_unknown');
-        const hit = pages.find((p) => p.method === request.method);
-        if (!hit) return new Response('method_not_allowed', { status: 405, headers: { allow: [...new Set(pages.map((p) => p.method))].join(', '), 'content-type': 'text/plain; charset=utf-8' } });
-        return hit.handle(request, { appScope: scopeOf(manifest, operations), site: page.site, params: page.params });
+        const pages = (await parts(operations)).parts.sitePages ?? {};
+        const methods = Object.hasOwn(pages, page.path) ? pages[page.path as `/${string}`] : undefined;
+        if (!methods) throw new Error('code_route_unknown');
+        const handle = Object.hasOwn(methods, request.method) ? methods[request.method as keyof typeof methods] : undefined;
+        if (!handle) return new Response('method_not_allowed', { status: 405, headers: { allow: Object.keys(methods).join(', '), 'content-type': 'text/plain; charset=utf-8' } });
+        return handle(request, { appScope: scopeOf(manifest, operations), site: page.site, params: page.params });
       }
       const path = new URL(request.url).pathname;
       if (!path.startsWith(`${prefix}/`)) throw new Error('code_route_unknown');
       const built = await parts(operations);
       const relative = path.slice(prefix.length);
       if (delivery) {
-        const found = routeOf(built.deliveryRoutes ?? [], request.method, relative);
+        const found = routeOf(built.deliveryRoutes, request.method, relative);
         if (!found) throw new Error('code_route_unknown');
-        return found.route.handle(request, deliveryContextOf(manifest, operations, found.params, delivery.endUser));
+        return routeResponse(found, request, deliveryContextOf(manifest, operations, delivery.endUser));
       }
-      const found = routeOf(codeRoutesOf(server.app.manifest, built), request.method, relative);
+      const found = routeOf(built.routes, request.method, relative);
       if (!found) throw new Error('code_route_unknown');
-      return found.route.handle(request, routeContextOf(manifest, operations, found.params, caller ?? null));
+      return routeResponse(found, request, routeContextOf(manifest, operations, caller ?? null));
     },
     event: async (call, operations) => {
-      const on = EVENTS.includes(call.name) ? (await parts(operations)).on : undefined;
+      const on = EVENTS.includes(call.name) ? (await parts(operations)).parts.on : undefined;
       const scope = scopeOf(manifest, operations);
       if (call.name === 'record.saved' && on?.['record.saved']) {
         for (const event of recordSavedEventsOf(call)) await on['record.saved'](scope, event);
@@ -1293,10 +1380,10 @@ export function appServerCode<S, C>(server: AppServer<S, C>): CodeHandler {
     },
     schedule: async ({ name, scheduledAt }, operations) => {
       if (name === APP_WAKE_SCHEDULE) {
-        await (await parts(operations)).onSchedule?.(scopeOf(manifest, operations), { at: scheduledAt });
+        await (await parts(operations)).parts.onSchedule?.(scopeOf(manifest, operations), { at: scheduledAt });
         return { ok: true };
       }
-      const run = scheduledRunsOf(await parts(operations)).find((r) => r.name === name);
+      const run = (await parts(operations)).runs.find((r) => r.name === name);
       if (!run) throw new Error('code_trigger_unregistered');
       await run.run(scopeOf(manifest, operations));
       return { ok: true };

@@ -1,10 +1,11 @@
 /* アプリのサーバーの側の定数と小さな関数（コアの契約と同じ値） */
 
-import type { AppCheckAnswer, AppCheckCall, AppDeclaredSave, AppPageRequest, AppPortErrorCode, AppRecord, AppRecordCondition, AppRecordPage, AppSettingRowField, CalendarField, ListSpec } from './types.ts';
-import type { AppEvent, AppPortResult, AppScope, AppSettings, AppRouteRequest, SaveCheck, SettingRow, WorkspaceClient, WorkspaceRecordPage } from './declarations.ts';
+import type { AppPageRequest, AppPortErrorCode, AppRecord, AppRecordCondition, AppRecordPage, AppSettingRowField, CalendarField, ListSpec } from './types.ts';
+import type { AppDeclaredSave, AppEvent, AppPortResult, AppScope, AppSettings, AppRouteRequest, SettingRow, WorkspaceClient, WorkspaceRecordPage } from './declarations.ts';
 import { formatMessage, type ParamsArg, type ParamValue, problemOf, problemText } from '../../internal/messages.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
+import type { ListPage } from '../../api/pages.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
 /** 口の ID（マニフェストの requires と provides に書く名前） */
@@ -61,7 +62,7 @@ async function workspaceListAll<T>(workspace: WorkspaceClient, path: `/api/${str
   do {
     const res = await workspace.fetch(next === null ? path : `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}`);
     if (!res.ok) return res;
-    const page = (await res.json()) as { data: T[]; next_cursor: string | null };
+    const page = (await res.json()) as ListPage<T>;
     items.push(...page.data);
     next = page.next_cursor;
   } while (next !== null);
@@ -98,25 +99,9 @@ const APP_USAGE_ERRORS = ['app_collection_undeclared', 'app_secret_undeclared', 
 /** 集計の作り直しの処理の ID（実行の記録と、運営者の経路の名指し） */
 const aggregateJobIdOf = (app: string, collection: string): string => `${app}.${collection}`;
 
-/** レコードの保存のイベントを宣言のコレクションの保存に読み替える（宣言の外の保存は null） */
-export const declaredSaveOf = ({ subject, data }: AppEvent<'record.saved'>): AppDeclaredSave | null =>
-  data.declared && subject ? { collection: data.declared.collection, id: subject.id, action: data.action, changed: data.declared.changed, imported: data.imported } : null;
-
-/**
- * コレクションごとの保存の前の検査から AppServerParts の check を組む（collectionId はマニフェストのコレクションの名前をこの環境の ID に解く）
- * 答えの values は検査が変えた項目だけ。publish_check と、表にないコレクションの呼び出しは問題も補正もなし
- */
-export const checkOfSaveChecks = (collectionId: (scope: AppScope, collection: string) => Promise<string>, checks: readonly SaveCheck[]) => async (scope: AppScope, { name, input }: AppCheckCall): Promise<AppCheckAnswer> => {
-  if (name !== 'save_check') return { issues: [], values: null };
-  for (const c of checks) {
-    if ((await collectionId(scope, c.collection)) !== input.collection.id) continue;
-    const result = await c.check({ scope, values: input.values, id: input.record?.id ?? null, imported: input.hook === 'save_check' && input.imported === true });
-    if ('problems' in result) return { issues: result.problems, values: null };
-    const changed = Object.entries(result.values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(input.values[k]));
-    return { issues: [], values: changed.length ? Object.fromEntries(changed) : null };
-  }
-  return { issues: [], values: null };
-};
+/** レコードの保存のイベントを宣言のコレクションの保存に読み替える（宣言の外の保存は null。C は tunasand types --app の AppCollections） */
+export const declaredSaveOf = <C = Record<never, never>>({ subject, data }: AppEvent<'record.saved', C>): AppDeclaredSave<C> | null =>
+  data.declared && subject ? { ...data.declared, id: subject.id, action: data.action, imported: data.imported } : null;
 
 /** 一覧のページを next が尽きるまで読む（ページ送りの画面を持たない利用者の仮の形。1要求ごとの上限は効き、拒否はそのページの拒否） */
 export async function allRecordPages<R>(read: (page: AppPageRequest) => Promise<AppPortResult<AppRecordPage<R>>>): Promise<AppPortResult<R[]>> {

@@ -1,3 +1,4 @@
+import type { ListPage } from '../api/pages.ts';
 import type { Collection, FieldDef } from '../internal/schemaDocument.ts';
 import { isRecord } from '../internal/guards.ts';
 import type { FieldPath } from './fields.ts';
@@ -72,7 +73,7 @@ export type ListQuery<T extends Collection = Collection> = Readonly<{
 }>;
 
 /** ページ送りの応答（next_cursor は次のページの cursor、最後のページは null） */
-export type Page<I = Item> = Readonly<{ data: readonly I[]; next_cursor: string | null }>;
+export type Page<I = Item> = ListPage<I>;
 
 /** どのコレクションの一覧の指定も受け取る形（型の検査は ListQuery の側） */
 type QueryShape = Readonly<{ limit?: number; cursor?: string | null; order?: readonly string[]; ids?: readonly string[]; fields?: readonly string[]; filter?: Readonly<Record<string, unknown>> }>;

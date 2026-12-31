@@ -83,19 +83,20 @@ export type Bridge = Readonly<{
    * - end_user: 見ている人の権限とアプリの能力（`@end_users` の `read_display_name`）が許す分だけ返り、許されなければ空
    * - account: 見ている人が読めるアカウントだけ
    */
-  displayNames: (ids: readonly string[], options?: Readonly<{ kind?: BridgeDisplayNameKind }>) => Promise<Readonly<Record<string, string>>>;
+  displayNames: (ids: readonly string[], options?: Readonly<{ kind?: BridgeDisplayNameKind; signal?: AbortSignal }>) => Promise<Readonly<Record<string, string>>>;
   /**
    * 画面のトークン（見ている人とアプリを示す1分の JWT）。アプリのサーバーへの要求ごとに取り、`Authorization: Bearer` に付ける
    * - サーバーは `/integrations` の verifySessionToken で検証する
    */
   sessionToken: () => Promise<string>;
   /** 見ている人が操作できる領域（頼んだ領域のうち。表示の出し分けだけで、操作の判定はサーバーの経路） */
-  can: (areas: readonly BridgeCanArea[]) => Promise<readonly BridgeCanArea[]>;
+  can: (areas: readonly BridgeCanArea[], options?: Readonly<{ signal?: AbortSignal }>) => Promise<readonly BridgeCanArea[]>;
   /**
    * 管理の API の依頼（サーバーのないアプリ）。path は /api/ の下、本文は JSON で 16KB まで
    * - host が見ている人 ∩ アプリの能力で実行する。拒否も応答の status で返る（403など）
+   * - signal を取り消すと依頼は signal.reason（AbortError）で拒まれ、後から来る応答は捨てる（host の実行は止まらない。signal は host へ送らない）
    */
-  request: (options: Readonly<{ method: BridgeApiMethod; path: string; body?: unknown }>) => Promise<Readonly<{ status: number; body: unknown }>>;
+  request: (options: Readonly<{ method: BridgeApiMethod; path: string; body?: unknown; signal?: AbortSignal }>) => Promise<Readonly<{ status: number; body: unknown }>>;
   /**
    * 外部のアカウントの接続の認可を新しいタブで始める（kind は接続の種類の完全な名前、channelKinds はスコープを求めるチャネルの種類）
    * - 見ている人の連携の設定とアプリの能力（`settings:integrations` の `update`）の両方が要る。人の押した操作の中で呼ぶ
@@ -199,10 +200,20 @@ function bridgeOf(port: MessagePort, initial: BridgeContext, hostOrigin: string,
     for (const listener of listeners.get(name) ?? []) listener(m.data as never);
   };
 
-  const request = <K extends BridgeRequestKind>(kind: K, payload: BridgeRequests[K]): Promise<BridgeResults[K]> =>
+  const request = <K extends BridgeRequestKind>(kind: K, payload: BridgeRequests[K], signal?: AbortSignal): Promise<BridgeResults[K]> =>
     new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(signal.reason);
       const id = ++seq;
-      pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      const abort = () => {
+        pending.delete(id);
+        reject(signal?.reason);
+      };
+      const settle = <T>(done: (value: T) => void) => (value: T) => {
+        signal?.removeEventListener('abort', abort);
+        done(value);
+      };
+      pending.set(id, { resolve: settle(resolve as (v: unknown) => void), reject: settle(reject) });
+      signal?.addEventListener('abort', abort, { once: true });
       port.postMessage({ ns: BRIDGE_NAMESPACE, v: BRIDGE_VERSION, id, kind, payload });
     });
 
@@ -269,10 +280,10 @@ function bridgeOf(port: MessagePort, initial: BridgeContext, hostOrigin: string,
     openDialog: async (opts = {}) => (await request('openDialog', opts)).result,
     closeDialog: async (result) => void (await request('closeDialog', { result })),
     openAppDialog: async (dialog) => (await request('openAppDialog', dialog)).result,
-    displayNames: async (ids, opts = {}) => (await request('displayNames', { ids, ...(opts.kind !== undefined && { kind: opts.kind }) })).names,
+    displayNames: async (ids, { kind, signal } = {}) => (await request('displayNames', { ids, ...(kind !== undefined && { kind }) }, signal)).names,
     sessionToken: async () => (await request('sessionToken', {})).token,
-    can: async (areas) => (await request('can', { areas })).allowed,
-    request: async (options) => request('request', options),
+    can: async (areas, { signal } = {}) => (await request('can', { areas }, signal)).allowed,
+    request: async ({ signal, ...options }) => request('request', options, signal),
     authorizeConnection: async (kind, channelKinds = []) => void (await request('authorizeConnection', { kind, channel_kinds: channelKinds })),
     resize: async (height) => void (await request('resize', { height })),
     send: request,

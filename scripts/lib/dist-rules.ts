@@ -1,5 +1,5 @@
 // 公開するパッケージの dist の検査の規則（scripts/check-dist.ts が dist のファイルごとに使う）
-//   外部の依存: import の先は package.json の dependencies・peerDependencies と Node の組み込み
+//   外部の依存: import の先は package.json の dependencies・peerDependencies と Node の組み込み。中の実装だけの依存は公開の型に出さない
 //   秘密と内部の情報: 鍵の形・メールアドレス・内部の名前・内部のホスト名の URL を含まない
 //   - 外部のサービスの公開の URL（本文の埋め込み、ID の発行者、ボット対策のウィジェットなど）は内部の情報ではないため許す
 //   ソースマップ: 元のファイルはパッケージの src の下だけ（本体のソースを載せない）。埋め込みのソースマップは拒む
@@ -26,6 +26,9 @@ const FORBIDDEN_NAMES = [['dennos', 'lime'].join(''), ['pcpa', 'lette'].join('')
 const INTERNAL_HOST_DOMAINS = [...OWN_DOMAINS, 'workers.dev', 'pages.dev', 'r2.dev', 'r2.cloudflarestorage.com'];
 
 const escapeRegExp =(s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** 中の実装だけの依存（dist の JS は読んでよく、公開の型 .d.ts には出さない。公開の型を依存の版から切り離す） */
+const IMPLEMENTATION_ONLY = ['@tanstack/'];
 
 /** toolkit の scope（公開の npm のパッケージ。dependencies に宣言したものだけを dist に出してよい） */
 const TOOLKIT_SCOPE = '@ryusenkei/';
@@ -62,6 +65,7 @@ export function distProblems(name: string, text: string, pkg: DistPackage): stri
     if (spec!.startsWith('node:')) continue;
     const base = spec!.startsWith('@') ? spec!.split('/').slice(0, 2).join('/') : spec!.split('/')[0]!;
     if (!pkg.allowed.has(base)) problems.push(`${name}: dependencies にない import ${spec}`);
+    if (name.endsWith('.d.ts') && IMPLEMENTATION_ONLY.some((prefix) => spec!.startsWith(prefix))) problems.push(`${name}: 公開の型の中の実装の依存 ${spec}`);
   }
   for (const [, spec] of text.matchAll(/(?<![\w$."'/])(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"\s]*)['"]/g)) {
     if (!posix.normalize(posix.join('dist', posix.dirname(name), spec!)).startsWith('dist/')) problems.push(`${name}: dist の外のパス ${spec}`);
