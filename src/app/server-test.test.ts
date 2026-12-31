@@ -1,9 +1,10 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
-import { APP_RECORD_QUERY_LIMITS, type AppHeldEvent, type AppPortResult, type AppRecord, type AppRecordPage, type AppRecordsPort, type AppScope, type AppServerContext, conditionOf, defineApp, NO_SETTINGS, portValue } from './server.ts';
-import { memoryEvents, memoryFiles, memoryNotify, memoryRecords, type MemoryRecordsOptions, memoryState, serverTestContext, testScope } from './server-test.ts';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { z } from 'zod';
+import { APP_RECORD_QUERY_LIMITS, type AppHeldEvent, type AppPortResult, type AppRecord, type AppRecordPage, type AppRecordsPort, type AppScope, type AppServerContext, type AppServerParts, appFailure, conditionOf, defineApp, NO_SETTINGS, PERSON, portValue } from './server.ts';
+import { memoryEvents, memoryFiles, memoryNotify, memoryRecords, type MemoryRecordsOptions, memoryState, serverTestContext, serverTestDeliveryRoutes, type ServerTestPorts, serverTestRoutes, testScope } from './server-test.ts';
 
 /* tunasand types --app の AppCollections と同じ形（_id などのシステムの値を持つ interface） */
-interface Staff { _id: string; _created_at?: string; _version?: number; _transition_id?: string | null; title?: string | null; rank?: number; tags?: string[] }
+interface Staff { _id: string; _created_at?: string; _updated_at?: string; _version?: number; _transition_id?: string | null; title?: string | null; rank?: number; tags?: string[] }
 interface Shift { _id: string; _version?: number; staff: string; start: string; end: string }
 interface Collections { staff: Staff; shift: Shift }
 
@@ -11,6 +12,8 @@ const scope = testScope();
 const app = defineApp<Collections>()({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' } });
 const staff = (rows: readonly Staff[] = [], options: MemoryRecordsOptions = {}) => memoryRecords<Collections>({ staff: rows }, options);
 const titles = (page: AppPortResult<AppRecordPage<Staff>>) => portValue(page).records.map((r) => r.title);
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 describe('メモリの records の口', () => {
   it('生成の型の表から、as なしで本物の口の型の値を作り、C にある名前は C[K]、ほかの名前は AppRecord で返すこと', async () => {
@@ -45,13 +48,58 @@ describe('メモリの records の口', () => {
   it('作成は id と _version と _transition_id を付け、更新は送った項目だけを置き換えて版を進め、削除で消すこと', async () => {
     const records = staff();
     const { id } = portValue(await records.create(scope, 'staff', { title: 'a', rank: 1 }));
-    expect(portValue(await records.get(scope, 'staff', id))).toEqual({ _id: id, _version: 1, _transition_id: null, title: 'a', rank: 1 });
+    expect(portValue(await records.get(scope, 'staff', id))).toEqual({ _id: id, _created_at: expect.any(String), _updated_at: expect.any(String), _version: 1, _transition_id: null, title: 'a', rank: 1 });
     expect(await records.update(scope, 'staff', id, { title: 'b' })).toEqual({ ok: true, value: undefined });
     expect(portValue(await records.get(scope, 'staff', id))).toMatchObject({ title: 'b', rank: 1, _version: 2 });
     expect(await records.delete(scope, 'staff', id)).toEqual({ ok: true, value: undefined });
     expect(portValue(await records.get(scope, 'staff', id))).toBeNull();
     expect(await records.update(scope, 'staff', id, {})).toEqual({ ok: false, error: 'not_found' });
     expect(await records.delete(scope, 'staff', id)).toEqual({ ok: false, error: 'not_found' });
+  });
+
+  it('create と createLinked の id は UUID v7 で、同じミリ秒の作成も id の順と一覧の新しい順が作成の順に合い、作成と更新の日時は ISO 8601 の UTC であること', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-31T00:00:00.000Z'));
+    try {
+      const records = memoryRecords<Collections>();
+      const ids = [];
+      for (const title of ['a', 'b', 'c']) ids.push(portValue(await records.create(scope, 'staff', { title })).id);
+      const { id, linked } = portValue(await records.createLinked(scope, 'staff', { title: 'd' }, [{ collection: 'shift', field: 'staff', values: { start: 'a', end: 'b' } }]));
+      ids.push(id, ...linked);
+      for (const one of ids) expect(one).toMatch(UUID_V7);
+      expect([...ids].sort()).toEqual(ids);
+      expect(titles(await records.list(scope, 'staff'))).toEqual(['d', 'c', 'b', 'a']);
+      const first = portValue(await records.get(scope, 'staff', ids[0]!));
+      expect(first).toMatchObject({ _created_at: '2026-12-31T00:00:00.000Z', _updated_at: '2026-12-31T00:00:00.000Z' });
+      expect(portValue(await records.get(scope, 'staff', id))?._created_at).toMatch(ISO_UTC);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('seed の _id と日時をそのまま持ち、update は _updated_at を改め、options.createdAt は今の作成の日時より前のときだけ改めること', async () => {
+    const records = staff([{ _id: 'keep-1', title: 'a', _created_at: '2026-06-01T00:00:00.000Z' }]);
+    expect(portValue(await records.get(scope, 'staff', 'keep-1'))).toEqual({ _id: 'keep-1', title: 'a', _created_at: '2026-06-01T00:00:00.000Z' });
+    await records.update(scope, 'staff', 'keep-1', { title: 'b' }, undefined, { createdAt: '2026-07-01T00:00:00.000Z' });
+    const later = portValue(await records.get(scope, 'staff', 'keep-1'));
+    expect(later).toMatchObject({ _created_at: '2026-06-01T00:00:00.000Z', _version: 1 });
+    expect(later?._updated_at).toMatch(ISO_UTC);
+    await records.update(scope, 'staff', 'keep-1', {}, undefined, { createdAt: '2026-05-01T00:00:00.000Z' });
+    expect(portValue(await records.get(scope, 'staff', 'keep-1'))?._created_at).toBe('2026-05-01T00:00:00.000Z');
+  });
+
+  it('create、createLinked、update は unique の組の値が同じ行を duplicate_id で断り、組の項目が空の行は重ならず、createLinked は何も作らないこと', async () => {
+    const records = memoryRecords<Collections>({ staff: [{ _id: 's1', title: 'a', rank: 1 }], shift: [{ _id: 'h1', staff: 's1', start: 'x', end: 'y' }] }, { unique: { staff: [['title']], shift: [['staff', 'start']] } });
+    expect(await records.create(scope, 'staff', { title: 'a', rank: 2 })).toEqual({ ok: false, error: 'duplicate_id' });
+    expect(await records.create(scope, 'staff', { rank: 2 })).toMatchObject({ ok: true });
+    expect(await records.create(scope, 'staff', { rank: 3 })).toMatchObject({ ok: true });
+    const { id } = portValue(await records.create(scope, 'staff', { title: 'b' }));
+    expect(await records.update(scope, 'staff', id, { title: 'a' })).toEqual({ ok: false, error: 'duplicate_id' });
+    expect(await records.update(scope, 'staff', id, { title: 'b', rank: 5 })).toEqual({ ok: true, value: undefined });
+    const twice = [{ collection: 'shift', field: 'staff', values: { start: 'z', end: 'y' } }, { collection: 'shift', field: 'staff', values: { start: 'z', end: 'w' } }];
+    expect(await records.createLinked(scope, 'staff', { title: 'c' }, twice)).toEqual({ ok: false, error: 'duplicate_id' });
+    expect(await records.createLinked(scope, 'staff', { title: 'a' }, [])).toEqual({ ok: false, error: 'duplicate_id' });
+    expect(titles(await records.list(scope, 'staff'))).toEqual(['b', undefined, undefined, 'a']);
+    expect(portValue(await records.list(scope, 'shift')).records).toHaveLength(1);
   });
 
   it('読んだレコードを conditionOf で書き込みの条件にでき、版が違えば condition_unmet で書かないこと', async () => {
@@ -74,11 +122,10 @@ describe('メモリの records の口', () => {
   it('一覧と query は作成の新しい順で、作成の日時があればそれで、ないものは保存の後ろを新しいとすること', async () => {
     const records = staff([{ _id: 's1', title: 'a' }, { _id: 's2', title: 'b' }, { _id: 's3', title: 'c', _created_at: '2026-01-01' }, { _id: 's4', title: 'd', _created_at: '2026-02-01' }]);
     expect(titles(await records.list(scope, 'staff'))).toEqual(['d', 'c', 'b', 'a']);
-    const { id } = portValue(await records.create(scope, 'staff', { title: 'e' }));
-    expect(titles(await records.query(scope, 'staff', {}))).toEqual(['d', 'c', 'e', 'b', 'a']);
-    expect(id).toBe('staff-1');
-    await records.create(scope, 'staff', { title: 'f' }, undefined, { createdAt: '2026-03-01' });
-    expect(titles(await records.list(scope, 'staff'))[0]).toBe('f');
+    await records.create(scope, 'staff', { title: 'e' });
+    expect(titles(await records.query(scope, 'staff', {}))).toEqual(['e', 'd', 'c', 'b', 'a']);
+    await records.create(scope, 'staff', { title: 'f' }, undefined, { createdAt: '2026-01-15' });
+    expect(titles(await records.list(scope, 'staff'))).toEqual(['e', 'd', 'f', 'c', 'b', 'a']);
   });
 
   it('一覧は limit と cursor で分け、limit の既定は50で1から100の整数だけ、続きがなければ next が null であること', async () => {
@@ -226,7 +273,85 @@ describe('サーバーの試験の文脈', () => {
     expect(serverTestContext(app, { schedule: { wakeAt: async () => ({ ok: true, value: undefined }) } }).schedule).toBeDefined();
   });
 
+  it('口はメソッドの一部（入れ子の口も一部）を渡せ、渡さないメソッドを読むと server_test_port_unset の例外で口とメソッドの道を示すこと', async () => {
+    const domain = { domain: 'example.jp', status: 'verified', checkedAt: '2026-12-31T00:00:00.000Z' } as const;
+    const ports: ServerTestPorts<typeof app> = { mail: { domains: { list: async () => ({ ok: true, value: [] }) } }, records: { get: async () => ({ ok: true, value: null }) } };
+    expectTypeOf(ports.records).toExtend<Partial<AppRecordsPort<Collections>> | undefined>();
+    const ctx = serverTestContext(app, ports);
+    expect(await ctx.mail.domains.list(scope)).toEqual({ ok: true, value: [] });
+    expect(portValue(await ctx.records.get(scope, 'staff', 's1'))).toBeNull();
+    expect(() => ctx.mail.send).toThrow(expect.objectContaining({ message: 'server_test_port_unset', port: 'mail', method: 'send' }));
+    expect(() => ctx.mail.domains.claim).toThrow(expect.objectContaining({ message: 'server_test_port_unset', port: 'mail', method: 'domains.claim' }));
+    expect(() => ctx.records.list).toThrow(expect.objectContaining({ port: 'records', method: 'list' }));
+    expect({ ...serverTestContext(app, { mail: { domains: { claim: async () => ({ ok: true, value: domain }) } } }).mail.domains }).toHaveProperty('claim');
+    // @ts-expect-error 口にないメソッド
+    serverTestContext(app, { state: { other: async () => null } });
+  });
+
   it('scope は口に渡せる値であること', () => {
     expectTypeOf(testScope()).toEqualTypeOf<AppScope>();
+  });
+});
+
+describe('サーバーの試験の経路の呼び出し', () => {
+  const routed = defineApp({
+    key: 'r',
+    name: 'r',
+    settings: NO_SETTINGS,
+    manifest: { manifest_version: 1, runtime: 'hosted', label: 'r' },
+    routes: {
+      rename: {
+        method: 'POST',
+        path: '/notes/:note:rename',
+        credentials: PERSON,
+        effect: { external: [] },
+        summary: 's',
+        request: { query: z.object({ dry: z.boolean().optional(), tags: z.array(z.string()).optional() }), body: z.object({ title: z.string().min(1) }) },
+        response: { status: 200, body: z.object({ id: z.string(), title: z.string(), dry: z.boolean(), tags: z.array(z.string()) }) },
+      },
+      ping: { method: 'GET', path: '/ping', credentials: PERSON, summary: 's', response: { status: 200 } },
+      broken: { method: 'GET', path: '/broken', credentials: PERSON, summary: 's', response: { status: 200, body: z.object({ id: z.string() }) } },
+    },
+    deliveryRoutes: {
+      item: { method: 'GET', path: '/items/:item', summary: 's', request: { query: z.object({ limit: z.int().max(10).default(5) }) }, response: { status: 200 } },
+    },
+  });
+  const routes: AppServerParts<typeof routed>['routes'] = {
+    rename: async (request, { params, query, body }) => (body.title === 'gone' ? appFailure(request, 'not_found') : Response.json({ id: params.note, title: body.title, dry: query.dry ?? false, tags: query.tags ?? [] })),
+    ping: async () => new Response(null, { status: 204 }),
+    broken: async () => Response.json({ id: 1 }),
+  };
+
+  it('宣言の名前と型の付いた入力で呼び、宣言の zod で検査した入力を処理に渡し、型の付いた応答を受けること', async () => {
+    const call = serverTestRoutes(routed.routes, routes);
+    const renamed = await call('rename', { params: { note: 'n1' }, query: { dry: true, tags: ['a', 'b'] }, body: { title: 't' } });
+    expectTypeOf(renamed).toExtend<{ ok: true; body: { id: string; title: string; dry: boolean; tags: string[] } } | { ok: false; body: unknown }>();
+    expect(renamed).toMatchObject({ ok: true, status: 200, body: { id: 'n1', title: 't', dry: true, tags: ['a', 'b'] } });
+    if (renamed.ok) expectTypeOf(renamed.body.title).toEqualTypeOf<string>();
+    expect(await call('ping')).toMatchObject({ ok: true, status: 204, body: undefined });
+    // @ts-expect-error 宣言にない名前
+    await expect(call('other')).rejects.toThrow('server_test_route_unset');
+    // @ts-expect-error 本文の型が宣言と違う
+    void call('rename', { params: { note: 'n1' }, body: { title: 1 } });
+  });
+
+  it('入力の誤りは処理を呼ばずに invalid_input の400で、処理の拒否は ok が false の応答で、宣言と違う応答の本文は server_test_response_invalid の例外にすること', async () => {
+    const handled = vi.fn(routes.rename);
+    const call = serverTestRoutes(routed.routes, { ...routes, rename: handled });
+    const invalid = await call('rename', { params: { note: 'n1' }, body: { title: '' } });
+    expect(invalid).toMatchObject({ ok: false, status: 400, body: { code: 'invalid_input', issues: [expect.objectContaining({ path: 'body.title' })] } });
+    expect(handled).not.toHaveBeenCalled();
+    expect(await call('rename', { params: { note: 'n1' }, body: { title: 'gone' } })).toMatchObject({ ok: false, status: 404, body: { code: 'not_found' } });
+    await expect(call('broken')).rejects.toThrow('server_test_response_invalid');
+  });
+
+  it('文脈は渡した値が先で、渡さない workspace と egress は呼ぶと server_test_port_unset の例外にし、公開の API の経路も同じく呼べること', async () => {
+    const caller = { account: 'a1' } as const;
+    expect((await serverTestRoutes(routed.routes, { ping: async (_request, ctx) => Response.json({ caller: ctx.caller }) }, { caller })('ping')).body).toEqual({ caller });
+    const fetching = serverTestRoutes(routed.routes, { ping: async (_request, ctx) => ctx.workspace.fetch('/api/x') });
+    await expect(fetching('ping')).rejects.toThrow(expect.objectContaining({ message: 'server_test_port_unset', port: 'workspace', method: 'fetch' }));
+    const item = serverTestDeliveryRoutes(routed.deliveryRoutes, { item: async (_request, { params, query, endUser }) => Response.json({ item: params.item, limit: query.limit, endUser }) });
+    expect((await item('item', { params: { item: 'i1' } })).body).toEqual({ item: 'i1', limit: 5, endUser: null });
+    expect((await item('item', { params: { item: 'i1' }, query: { limit: 11 } })).status).toBe(400);
   });
 });
