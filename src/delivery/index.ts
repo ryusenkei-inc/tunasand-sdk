@@ -7,6 +7,7 @@ export { type GraphqlDocument, type GraphqlResponse, type GraphqlResultOf, type 
 export { type DeliveredFile, type Media, mediaOf, type MediaOf } from './media.ts';
 export { parseMediaPath } from './fileUrl.ts';
 export { type Block, type Body, type BodyFile, type ComponentBlock, type RenderedImage, type RenderOptions, richTextToHtml } from './richTextHtml.ts';
+export { citesOf, excerptOf, linksOf, plainOf, type RichText } from './richTextValues.ts';
 export { type CropRect, rectParam, withImageParams, type ImageParams } from './imageUrl.ts';
 export { SIGNATURE_MAX_TTL_SEC, signMediaUrl } from './fileSignature.ts';
 export { type ListFilter, type Page } from './query.ts';

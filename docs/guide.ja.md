@@ -512,6 +512,13 @@ const html = richTextToHtml(record.body, {
 });
 ```
 
+本文の値から作る値は、`richTextToHtml`と同じ入口（`@tunasand/sdk/site/delivery`と`@tunasand/sdk/app/server`）の関数で作る。サーバーが保存のときに作る計算の項目と同じ規則で、保存の前の値（プレビュー）にも使える。
+
+- `plainOf(content)`: 断片の列の文字（装飾とリンクは文字、インラインのコンポーネントは中の文字）。章の分割などで見出しの文字を使うときに使う
+- `excerptOf(body)`: 最初の見出しより前の段落の文字（計算の項目`excerpt`と同じ）
+- `linksOf(body)`: `/`で始まるサイト内へのリンク先（計算の項目`links`と同じ）
+- `citesOf(body)`: 注（インラインのコンポーネント`cite`）の出典のID（出現の順）
+
 ## 非公開のファイル（0.18.0から）
 
 非公開の項目（コレクションの定義で`visibility: 'private'`のファイルと本文）の画像とファイルは、署名つき・期限つきのURLでだけ配信する。配信APIは`visibility: 'private'`と署名のない`url`を返すので、権利のある人に見せるときにサイトのサーバーが署名する。
