@@ -5,6 +5,7 @@ import type { AppDeclaredSave, AppEvent, AppPortResult, AppScope, AppSettings, A
 import { formatMessage, type ParamsArg, type ParamValue, problemOf, problemText } from '../../internal/messages.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
+import type { ListPage } from '../../api/pages.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
 /** 口の ID（マニフェストの requires と provides に書く名前） */
@@ -61,7 +62,7 @@ async function workspaceListAll<T>(workspace: WorkspaceClient, path: `/api/${str
   do {
     const res = await workspace.fetch(next === null ? path : `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}`);
     if (!res.ok) return res;
-    const page = (await res.json()) as { data: T[]; next_cursor: string | null };
+    const page = (await res.json()) as ListPage<T>;
     items.push(...page.data);
     next = page.next_cursor;
   } while (next !== null);

@@ -14,6 +14,7 @@ import { aggregateCollectionsOf, aggregateScheduleNameOf, inputSchemaOf } from '
 import { appFailure, appInvalid, appIssue } from './failure.ts';
 import { CALENDAR_PORT, MAIL_TRANSPORT_PORT, MESSAGE_PORT, PAYMENT_PORT, SEARCH_PORT } from './values.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
+import type { ListPage } from '../../api/pages.ts';
 import { plainDateOf, utcTextOf } from '../../internal/temporal.ts';
 import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency.ts';
 
@@ -203,8 +204,6 @@ function listQueryOf(target: RecordsTarget, query: AppRecordQuery & Readonly<{ l
   return `?${params}`;
 }
 
-type ListBody = Readonly<{ data: readonly AppRecord[]; next_cursor: string | null }>;
-
 /** 一覧の1ページ（where の値の一覧が空なら0件） */
 async function pageOf(scope: AppScope, collection: string, query: AppRecordQuery & Readonly<{ limit?: number; cursor?: string }>): Promise<AppPortResult<AppRecordPage>> {
   if (Object.values(query.where ?? {}).some((v) => Array.isArray(v) && v.length === 0)) return { ok: true, value: { records: [], next: null } };
@@ -212,7 +211,7 @@ async function pageOf(scope: AppScope, collection: string, query: AppRecordQuery
   const res = await api(callOf(scope), 'GET', recordsPath(target, listQueryOf(target, query)));
   if (target.fields === null && (res.status === 403 || res.status === 404)) throw new Error('app_collection_undeclared');
   return resultOf(res, async (r) => {
-    const { data, next_cursor } = await jsonOf<ListBody>(r);
+    const { data, next_cursor } = await jsonOf<ListPage<AppRecord>>(r);
     return { records: data.map((record) => namedValuesOf(target, record)), next: next_cursor };
   });
 }
@@ -338,7 +337,7 @@ async function allPagesOf<T>(scope: AppScope, path: string, query: Readonly<Reco
     const params = new URLSearchParams({ ...query, ...(cursor !== null && { cursor }) });
     const res = await api(callOf(scope), 'GET', params.size ? `${path}?${params}` : path);
     if (!res.ok) return failureOf(res);
-    const page = await jsonOf<Readonly<{ data: readonly T[]; next_cursor: string | null }>>(res);
+    const page = await jsonOf<ListPage<T>>(res);
     rows.push(...page.data);
     cursor = page.next_cursor ?? null;
   } while (cursor !== null);
@@ -412,7 +411,7 @@ const endUsers: AppEndUsersPort = {
   detachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'detach'), (detached) => ({ detached })),
   segmentPeople: async (scope, segmentId, { after, limit }) =>
     resultOf(await api(callOf(scope), 'POST', '/end-users:query', { segment_id: segmentId, limit, ...(after !== null && { cursor: after }) }), async (r) => {
-      const { data, next_cursor } = await jsonOf<Readonly<{ data: readonly Readonly<{ id: string }>[]; next_cursor: string | null }>>(r);
+      const { data, next_cursor } = await jsonOf<ListPage<Readonly<{ id: string }>>>(r);
       return { ids: data.map((p) => p.id), next: next_cursor };
     }),
   segmentCount: async (scope, segmentId) => resultOf(await api(callOf(scope), 'POST', '/end-users:count', { segment_id: segmentId }), fieldOf<number>('count')),
@@ -848,7 +847,7 @@ async function resolveSlugsOf(scope: AppScope, collection: string, slugs: readon
     const res = await api(callOf(scope), 'GET', `/collections/${encodeURIComponent(id)}/records?${query}`);
     if (res.status === 403 || res.status === 404) return null;
     if (!res.ok) return apiFailed(res);
-    for (const r of (await jsonOf<ListBody>(res)).data) if (typeof r._slug === 'string' && chunk.includes(r._slug)) ids[r._slug] = r._id;
+    for (const r of (await jsonOf<ListPage<AppRecord>>(res)).data) if (typeof r._slug === 'string' && chunk.includes(r._slug)) ids[r._slug] = r._id;
   }
   return { collection: id, ids };
 }

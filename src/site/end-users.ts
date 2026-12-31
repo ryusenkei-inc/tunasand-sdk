@@ -22,6 +22,7 @@
    - 更新も invalid_end_user_token なら ID トークンで発行し直す
    エンドユーザーの管理とセグメントの操作と型は入口 api */
 import type * as Public from '../gen/workspace/types.gen.ts';
+import type { ListPage } from '../api/pages.ts';
 import type { Issue } from '../app/server/types.ts';
 import { type Delivery, DeliveryError } from '../delivery/client.ts';
 import { hostedDelivery } from '../delivery/hosted.ts';
@@ -76,7 +77,7 @@ export type EnsureInput = Readonly<{ issuer: string; audience: string; subject: 
 const isEndUserApiError = (code: unknown): code is EndUserApiError => (END_USER_API_ERRORS as readonly unknown[]).includes(code);
 
 /** 権利の一覧の1ページ */
-export type EntitlementPage = Readonly<{ data: readonly EndUserEntitlementView[]; next_cursor: string | null }>;
+export type EntitlementPage = ListPage<EndUserEntitlementView>;
 
 /** エンドユーザーの API の呼び出し（delivery は配信 API への接続、外のサイトは鍵を付けた fetch） */
 export function createEndUsersClient(delivery: Delivery = hostedDelivery()) {
@@ -139,7 +140,7 @@ export type EndUsersClient = ReturnType<typeof createEndUsersClient>;
 export type SelfItem = Readonly<{ _id: string; _created_at: string; _updated_at: string; _version: number; _deleted_at?: string }> & Readonly<Record<string, unknown>>;
 
 /** 本人のレコードの一覧の1ページ（next_cursor は次のページの cursor、最後のページは null） */
-export type SelfPage = Readonly<{ data: readonly SelfItem[]; next_cursor: string | null }>;
+export type SelfPage = ListPage<SelfItem>;
 
 /**
  * 本人のレコードのエンドポイントの結果

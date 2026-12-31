@@ -806,11 +806,11 @@ void startRemoteScreens({ 'list.action:review': Review });
 アプリのサーバーと画面、アカウントの資格のトークンのツールが、公開のAPI（`/v0`）を呼ぶ。関数と型は`openapi/workspace.json`の`/v0`の操作から生成し、名前は操作のIDとする。
 
 ```ts
-import { createApiClient, getCollectionRecord, listCollectionRecords, type RecordsPage, updateCollectionRecord } from '@tunasand/sdk/api';
+import { createApiClient, getCollectionRecord, listCollectionRecords, type ListPage, updateCollectionRecord } from '@tunasand/sdk/api';
 
 // 接続はアプリのサーバーの ctx.workspace か、ワークスペースが画面に渡すクライアント
 const client = createApiClient(ctx.workspace);
-const page = (await listCollectionRecords({ client, path: { collection: 'post' }, query: { perspective: 'latest', filter: { status: 'open' }, limit: 20 } })) as RecordsPage;
+const page = (await listCollectionRecords({ client, path: { collection: 'post' }, query: { perspective: 'latest', filter: { status: 'open' }, limit: 20 } })) as ListPage;
 const record = await getCollectionRecord({ client, path: { collection: 'post', id: page.data[0]!._id } });
 await updateCollectionRecord({ client, path: { collection: 'post', id: record._id as string }, body: { title: '新しい件名', _version: record._version } });
 ```

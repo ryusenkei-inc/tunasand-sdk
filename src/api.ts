@@ -8,7 +8,7 @@ export * from './gen/workspace/sdk.gen.ts';
 export type * from './gen/workspace/types.gen.ts';
 export type { Client } from './gen/workspace/client/index.ts';
 export { createApiClient } from './api/client.ts';
-export type { RecordsPage } from './api/records.ts';
+export { LIST_START, listCursorOf, type ListPage, type ListPaging, listPagingOf, type ListPosition } from './api/pages.ts';
 export { uploadFile, UploadError, type UploadResumeStore } from './api/uploadFile.ts';
 export { type ApiClient, DataApiError } from './internal/apiClient.ts';
 export { API_BASE } from './internal/apiBase.ts';
