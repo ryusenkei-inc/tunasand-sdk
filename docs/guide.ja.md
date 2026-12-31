@@ -23,7 +23,7 @@
 | `@tunasand/sdk/site/forms` | フォームの受付の定義の取得と送信`createFormsClient`、Tunasandに中継する受け取りの処理`formSubmissionHandler`、ボット対策のトークンの読み取り`botTokenOf`、web/formの届け先`formDestination`、ウィジェットのスクリプトとCSPの送り元`BOT_CHALLENGE_WIDGETS` |
 | `@tunasand/sdk/site/end-users` | サイトのサーバーのエンドユーザーのAPIの呼び出し（`createEndUsersClient`、`createSelfClient`）と、権利からエンドユーザーだけの項目を見せてよいかの判定（`endUserAccess`、`visibleItem`） |
 | `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（ブラウザ） |
-| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読み`useQuery`ほか、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
+| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
@@ -34,7 +34,7 @@
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
 | `@tunasand/sdk/skill` | スキルの形`SkillContent`と検査（`skillContentProblems`、`skillWarnings`）、入口のファイル`SKILL_ENTRY`と上限 |
 | `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
-| `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値。失敗は`DataApiError` |
+| `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値、一覧のページ`ListPage`とカーソルの送り（`LIST_START`、`listCursorOf`、`listPagingOf`）。失敗は`DataApiError` |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
 | `@tunasand/sdk/tax` | 金額の値と税の計算（`Money`、通貨と国、`documentTax`、`withholdingTax`、`consumerPriceOf`）。`@tunasand/spec`の`./tax`をそのまま出す |
 | `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME`、ロゴの形`BRAND_MARK`と`BRAND_WORDMARK` |
@@ -746,12 +746,7 @@ void startRemoteScreens({ 'list.action:review': Review });
 - 公開は`tunasand build`の後の`npx tunasand publish`で行う（[アプリの道具](#アプリの道具)）。公開の後のバージョンのコードは変えられない
 - パネルと項目の入力の画面は、編集中のレコードの値を`useValues()`で読む（最後に受けた値。描画の前に届いた値も最初の描画で読め、値の変更のたびに描き直す。受ける前は`null`）。橋渡しの`values`も同じ値を返す
 - APIの依頼は`bridge.request`だけで行い、インストールの能力（マニフェストの`capabilities`）の範囲に限る。`fetch`はCSPで止まる。知らせと確認は`bridge.toast`と`bridge.confirm`で行う
-- 画面の読みは標準のTanStack Queryで行い、`@tunasand/sdk/app/screen`から`useQuery`、`useQueries`、`useMutation`、`useQueryClient`、`queryOptions`、`keepPreviousData`、`skipToken`と結果の型が出る。`QueryClient`はSDKが画面のセッション（`init`ごと）に1つ持ち、知らせ`end`で片付ける。既定は再試行なし、画面の焦点での読み直しなし
-  - `bridge.request`、`bridge.displayNames`、`bridge.can`はオプションの`signal`を受ける。`queryFn`の`({ signal })`を渡すと、keyの変化と画面の終わりで依頼が`AbortError`で拒まれ、後から来る応答は捨てられる（ワークスペースの側の実行は止まらず、`signal`は規約の本文に入らない）。`signal`を渡し忘れると古い応答が残る
-  - keyは`[資源の名前, ...引数]`（`['view', view]`）で、アプリの名前は付けない。`'tunasand.'`で始まるkeyはSDKの読み。読みは`queryOptions`の表にまとめ（`bookingQueries(bridge).view(view)`）、`queryFn`は失敗の応答を投げる。keyの変わる一覧は`placeholderData: keepPreviousData`で前の値を出す。依存の読みは`enabled`か`skipToken`、周期の読みは`refetchInterval`
-  - 書き込みは`useMutation`で行い、成功の後に`useQueryClient().invalidateQueries({ queryKey: [資源の名前] })`で読み直す（`reload`をpropsで渡さない）。`openDialog`の結果を受けた側も自分のセッションで無効化する。同じkeyの読み直しは`status`が`success`のまま`isFetching`になる
-  - `useDisplayNames(ids, { kind })`はIDの表示名（key`['tunasand.displayNames', kind, 並べたids]`、`ids`が空なら読まず、変わる間は前の名前を出す）、`useCan(areas)`は操作できる領域（key`['tunasand.can', 並べたareas]`）を返す。どちらも`useQuery`の結果
-  - `screenStatusOf(result)`は結果を部品の`status`にする（失敗は`error`、読み込み中とkeyを変えて前の値を出している間は`loading`、ほかは`ready`）
+- 画面の読みと書き込みは`@tunasand/sdk/app/screen`の口で行う（中はTanStack Queryで、その名前と型は出さない）。SDKが画面のセッション（`init`ごと）に読みの置き場を1つ持ち、知らせ`end`で片付ける。失敗の再試行と画面の焦点での読み直しはしない。書き方は[画面の読みと書き込み](#画面の読みと書き込み0570から)
 - 部品の属性はJSONの値と関数（イベント）だけで、`style`、`className`、HTMLの要素は描かれない。部品の木の検査に通らない木は描かれず、ワークスペースは画面を表示できないことを示す
 - 大きな一覧は部品の側でページ送りにし、行は1つの親に100件までとする
 - 部品の選び方はワークスペースが属性から決める。`Select`は候補が10件を超えるか`onQuery`があればCombobox、`ShareChart`は5項目まではドーナツ、`Stat`は`delta`か`trend`があれば増減つき、`ListScreen`の中の`Table`は一覧の表で描く
@@ -800,6 +795,78 @@ void startRemoteScreens({ 'list.action:review': Review });
 - `record.delete`の画面は、一覧の行の削除でダイアログに開き、`Form`を描く。文脈の`record`は消すレコード、`dialog.data.label`はその表示名。削除したら`bridge.closeDialog({ deleted: true })`で返す。`channel.delete`の画面も同じ形で、チャネルの詳細の削除でダイアログに開く（文脈の`channel`は消すチャネル、`dialog.data.label`はその名前）
 - `channel.detail`の画面は、チャネルの詳細のタブに根の`Section`を描く。文脈の`channel`は開いたチャネルのID。`SecretField`はこの画面だけに置ける秘密値の入力で、`secret`はチャネルの種類の`secrets`のキー。値は画面のコードに渡らず、ワークスペースがチャネルの秘密値へ直に保存し、入れたかどうかを`onChange`の真偽の値で返す。`channel.tab`の画面は、`key`の種類（ほかのアプリの種類でもよい）のチャネルの詳細に足すタブで、`channel.detail`と同じ文脈で根の`Section`を描く（`SecretField`は置けない）。ワークスペースは種類の画面のタブの後に、`channel_kinds`の宣言から名前、既定、設定（文字、数、真偽、選択）、接続、秘密値の標準の設定のタブを描く。`channel.create`の画面はダイアログで開き（`channel`は`null`）、根の`Form`を描いて、作ったチャネルのIDを`bridge.closeDialog({ id })`で返す
 - `CalendarView`は日、週、月、リストのカレンダー。移動の行の題、今日、前と次はワークスペースが描き、日付を`onDateChange`に返す。予定は`items`で、終日の`date`と`endDate`か、時刻つきの`at`と`endAt`（UTCの時刻）を持ち、400件まで。`category`は`categories`の`id`、`description`は札の補足。`empty`は予定のないときに本文の代わりに描く空の状態
+
+## 画面の読みと書き込み（0.57.0から）
+
+ホスティングするアプリの画面は、橋渡しのAPIの読みと書き込みを`@tunasand/sdk/app/screen`の口で行う。
+
+```tsx
+import { Button, Cell, DataApiError, LIST_START, listCursorOf, type ListPage, listPagingOf, ListScreen, Row, Table, useApiRead, useApiWrite, useBridge } from '@tunasand/sdk/app/screen';
+import { useState } from 'react';
+
+type Booking = Readonly<{ id: string; label: string; status: string }>;
+
+function Bookings({ view }: Readonly<{ view: string }>) {
+  const bridge = useBridge();
+  const [position, setPosition] = useState(LIST_START);
+  const list = useApiRead<ListPage<Booking>>({ path: `/apps/booking/views/${encodeURIComponent(view)}`, query: { cursor: listCursorOf(position) ?? undefined }, keepPrevious: true });
+  const attendance = useApiWrite<Readonly<{ id: string; status: 'attended' | 'no_show' }>>({ method: 'POST', path: ({ id }) => `/apps/booking/bookings/${encodeURIComponent(id)}:attendance`, body: ({ status }) => ({ status }) });
+  const forbidden = list.error instanceof DataApiError && list.error.code === 'forbidden';
+  return (
+    <ListScreen label="予約" status={list.status} empty={{ label: forbidden ? '見る権限がありません' : '予約はありません' }} paging={listPagingOf(position, list.data, setPosition)}>
+      <Table label="予約" columns={[{ id: 'label', label: '予約' }, { id: 'attendance', label: '出欠' }]}>
+        {list.data?.data.map((b) => (
+          <Row key={b.id} id={b.id}>
+            <Cell>{b.label}</Cell>
+            <Cell>
+              <Button label="来店" pending={attendance.pending} onPress={() => void attendance.run({ id: b.id, status: 'attended' }).catch(() => bridge.toast('記録できませんでした', 'danger'))} />
+            </Cell>
+          </Row>
+        ))}
+      </Table>
+    </ListScreen>
+  );
+}
+```
+
+- 読みの結果は`Read<T>`（`data`、`error`、`status`、`fetching`、`refetch`、`set`）
+  - `status`は部品の`status`に渡す。失敗は`error`、読む前と`keepPrevious`で前の値を出している間は`loading`、同じkeyの読み直しは`ready`のまま`fetching`が`true`
+  - `data`は最後に読めた値で、失敗の後も残る。`error`は最後の失敗で、2xx以外の応答は`DataApiError`（`status`、`code`、`params`、`issues`。`@tunasand/sdk/api`と同じ型）
+  - `set(value)`と`set((current) => next)`は読んだ値を書き換える（楽観的な更新）。次の読みで読んだ値に戻る
+- `useApiRead({ method?, path, query?, body?, enabled?, keepPrevious?, refetchInterval? })`は橋渡しのAPIの読み。`path`は`/api/`の下で`?`を含めず、問い合わせは`query`（配列は同じ名前を並べ、`undefined`は送らない）で渡す
+  - keyはSDKが`['tunasand.api', ...パスの区切り, { method, query, body }]`で作る。最後の区切りの`:verb`は別の区切りにし、区切りは復号する。`query`の並びは問わない
+  - keyの変化と画面の終わりで依頼を取り消し、古い応答を捨てる（ワークスペースの側の実行は止まらない）
+  - POSTの読み取り（`:query`、`:count`、検索）は`method: 'POST'`で読む。読みはほかの読みを読み直さない
+  - `enabled: false`の間は読まず`loading`のまま、`keepPrevious`はkeyを変えた後も読めるまで前の値を出す、`refetchInterval`はミリ秒の周期で読み直す
+- `useApiReads([...])`は`useApiRead`の指定の並びを読み、同じ順の`Read`の並びを返す
+- `useRead(key, load, options?)`は橋渡しのAPIの外の読み。keyは`[資源の名前, ...引数]`（`'tunasand.'`で始まるkeyはSDKの読み）で、`load(signal)`は`signal`を依頼に渡す
+- `useApiWrite({ method, path, body?, invalidates? })`は書き込みで、`{ run, pending, error }`を返す
+  - `path`は入力から作る関数でもよい。本文は`body(input)`、`body`がなければ入力
+  - `run(input)`は応答の本文を返し、失敗は`DataApiError`で拒む
+  - 成功の後にセッションのすべての読みを読み直す。`invalidates: [path, ...]`はそのパスの区切りの前方一致の読みだけにする。読み直すまで`pending`が`true`
+  - `reload`をpropsで渡さない。`openDialog`の結果を受けた側は自分の読みの`refetch`で読み直す（ダイアログは別のセッション）
+- `useDisplayNames(ids, { kind })`はIDの表示名（`ids`が空なら読まず、変わる間は前の名前を出す）、`useCan(areas)`は見ている人が操作できる領域。どちらも`Read`を返す
+- 一覧のページは`ListPage<T>`（`{ data, next_cursor }`）、送りは`LIST_START`、`listCursorOf`、`listPagingOf`で、`@tunasand/sdk/api`と同じもの
+  - 位置`ListPosition`は読んだページごとの`{ cursor, offset }`の並び。`listCursorOf(position)`が今のページを読む`cursor`で、`listPagingOf(position, page, setPosition)`が部品の`paging`の値（`start`と`end`は1から数えた行の位置、空のページは0。前と次のページがあるときだけ`onPrevious`と`onNext`）
+  - 始めの位置は前のページの行の数から決まるので、最後のページが短くてもずれない。絞り込みと検索を変えたら`setPosition(LIST_START)`で始めに戻す
+
+読みの形ごとの書き方:
+
+| 今の読み | 書き方 |
+| --- | --- |
+| keyと`reload`で`load`を流す`useLoad`（前の値を出して`loading`にする） | `useApiRead({ path, query, keepPrevious: true })`。読み直しは書き込みの`useApiWrite`が行う |
+| `load`が`null`なら流さない`useLoad` | `useApiRead({ ..., enabled: 条件 })` |
+| 失敗の`forbidden`の印を持つ`useLoad` | `read.error instanceof DataApiError && read.error.code === 'forbidden'` |
+| 表示名と権限の読み（`bridge.displayNames`、`bridge.can`） | `useDisplayNames(ids, { kind })`、`useCan(areas)` |
+| 前の読みに依る読み（一覧にない回答の`get`） | `useApiRead({ path, enabled: 前の読みから決まる条件 })` |
+| レコードごとの読みの並び（`Promise.all`） | `useApiReads(ids.map((id) => ({ path: … })))` |
+| 橋渡しのAPIの外の読み（関数） | `useRead([資源の名前, ...引数], (signal) => load(signal))` |
+| 周期の読み直し（`setTimeout`、`setInterval`の`reload`） | `refetchInterval`（ミリ秒。止めるときは`undefined`） |
+| カーソルの並びのページ送り（`cursors`の`useState`） | `useState(LIST_START)`、`query: { cursor: listCursorOf(position) ?? undefined }`、`paging={listPagingOf(position, read.data, setPosition)}` |
+| 楽観的な更新 | `read.set((current) => …)`の後に`write.run(input)`。失敗したら`read.refetch()` |
+| 古いメッセージを足す所（`MessageLog`の`onOlder`） | 読んだカーソルの並びを`useApiReads`で読み、ページの`data`をつなぐ |
+| 書き込みの`pending`と`busy`の`useState` | `useApiWrite`の`pending` |
+| 書き込みの成功の後の`reload` | なし（`useApiWrite`がセッションの読みを読み直す） |
 
 ## 公開のAPIの呼び出し（0.49.0から）
 

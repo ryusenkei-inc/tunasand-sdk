@@ -63,6 +63,12 @@ describe('公開するパッケージの dist の検査', () => {
     expect(check('//# sourceMappingURL=data:application/json;base64,e30=')).toEqual(['index.js: 埋め込みのソースマップ']);
   });
 
+  it('中の実装だけの依存はJSで通し、公開の型では拒むこと', () => {
+    const withQuery = { ...pkg, allowed: new Set([...pkg.allowed, '@tanstack/react-query']) };
+    expect(distProblems('app/screen/query.js', "import { useQuery } from '@tanstack/react-query';", withQuery)).toEqual([]);
+    expect(distProblems('app/screen/query.d.ts', "import { UseQueryResult } from '@tanstack/react-query';", withQuery)).toEqual(['app/screen/query.d.ts: 公開の型の中の実装の依存 @tanstack/react-query']);
+  });
+
   it('dist の中の相対のパスは通し、dist の外を指すパスは拒むこと', () => {
     expect(distProblems('app/server.d.ts', "import { a } from '../types-x.js'; export * from './server/values.js';", pkg)).toEqual([]);
     expect(distProblems('app/server.d.ts', "import type { B } from '../../../other/src/bridge.js';", pkg)).toEqual(['app/server.d.ts: dist の外のパス ../../../other/src/bridge.js']);
