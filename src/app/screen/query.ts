@@ -38,7 +38,7 @@ export type ApiQuery = Readonly<Record<string, string | number | boolean | reado
 /** 橋渡しの API の読み（path は /api/ の下で ? を含めない。POST は :query、:count、検索などの読み取り） */
 export type ApiReadOptions = ReadOptions & Readonly<{ method?: 'GET' | 'POST'; path: string; query?: ApiQuery; body?: unknown }>;
 
-/** 書き込みの指定（path は入力から作ってよい。本文は body、なければ入力。invalidates は成功の後に読み直すパスの前方一致で、なければセッションのすべての読み） */
+/** 書き込みの指定（path は入力から作ってよい。本文は body、なければ入力（DELETE は本文を送らない）。invalidates は成功の後に読み直すパスの前方一致で、なければセッションのすべての読み） */
 export type ApiWriteOptions<I> = Readonly<{ method: Exclude<BridgeApiMethod, 'GET'>; path: string | ((input: I) => string); body?: (input: I) => unknown; invalidates?: readonly string[] }>;
 
 /** 書き込み（run は応答の本文を返し、失敗は DataApiError で拒む。pending は書いている間） */
@@ -111,7 +111,7 @@ export function useApiReads<T = unknown>(reads: readonly ApiReadOptions[]): read
 
 /** 橋渡しの API の書き込みの指定（成功の後に invalidates の読みを読み直し、読み直すまで終わらない） */
 export const apiWriteOf = <I, T>(bridge: Bridge, client: QueryClient, { method, path, body, invalidates }: ApiWriteOptions<I>): UseMutationOptions<T, Error, I> => ({
-  mutationFn: (input) => apiBodyOf<T>(bridge, method, typeof path === 'string' ? path : path(input), body ? body(input) : input),
+  mutationFn: (input) => apiBodyOf<T>(bridge, method, typeof path === 'string' ? path : path(input), body ? body(input) : method === 'DELETE' ? undefined : input),
   onSuccess: () => (invalidates ? Promise.all(invalidates.map((p) => client.invalidateQueries({ queryKey: ['tunasand.api', ...pathKeyOf(p)] }))) : client.invalidateQueries()),
 });
 

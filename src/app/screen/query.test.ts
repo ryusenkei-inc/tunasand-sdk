@@ -152,6 +152,23 @@ describe('橋渡しの API の書き込み', () => {
     await wroteAll;
     done();
   });
+
+  it('bodyがなければ入力を本文に送り、DELETEは本文を送らないこと', async () => {
+    const { client, bridge, received, reply, settled, done } = await readSession();
+    const patch = new MutationObserver(client, apiWriteOf<Readonly<{ status: string }>, unknown>(bridge, client, { method: 'PATCH', path: '/apps/forms/settings', invalidates: [] }));
+    const patched = patch.mutate({ status: 'open' });
+    await settled();
+    expect(received.at(-1)?.payload).toEqual({ method: 'PATCH', path: '/apps/forms/settings', body: { status: 'open' } });
+    reply('/apps/forms/settings', {});
+    await patched;
+    const remove = new MutationObserver(client, apiWriteOf<Readonly<{ id: string }>, unknown>(bridge, client, { method: 'DELETE', path: ({ id }) => `/apps/forms/answers/${id}`, invalidates: [] }));
+    const removed = remove.mutate({ id: 'a1' });
+    await settled();
+    expect(received.at(-1)?.payload).toEqual({ method: 'DELETE', path: '/apps/forms/answers/a1' });
+    reply('/apps/forms/answers/a1', null, 204);
+    await removed;
+    done();
+  });
 });
 
 describe('読みの結果', () => {
