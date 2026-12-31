@@ -892,11 +892,12 @@ function Bookings({ view }: Readonly<{ view: string }>) {
   - 2xx以外の応答は`DataApiError`で拒む。画面のセッションの終わりで読み中の依頼は拒み、後の応答は捨てる。同じkeyの`useApiRead`が外れても取り消さない
   - 開いている間に画面が出す値は`useApiRead`、イベントの中で結果を受けて次へ進む読み（確認してから書き込む、書き込みの前に最新を読む）は`useApiFetch`
 - `useRead(key, load, options?)`は橋渡しのAPIの外の読み。keyは`[資源の名前, ...引数]`（`'tunasand.'`で始まるkeyはSDKの読み）で、`load(signal)`は`signal`を依頼に渡す
-- `useApiWrite({ method, path, body?, invalidates? })`は書き込みで、`{ run, pending, error }`を返す
+- `useApiWrite({ method, path, body?, invalidates? })`は書き込みで、`{ run, pending, pendingOf, error }`を返す
   - `path`は入力から作る関数でもよい。本文は`body(input)`、`body`がなければ入力（`DELETE`は本文を送らない）
   - `run(input)`は応答の本文を返し、失敗は`DataApiError`で拒む
   - 成功の後にセッションのすべての読みを読み直す。`invalidates: [path, ...]`はそのパスの区切りの前方一致の読みだけにする。読み直すまで`pending`が`true`
   - `run`を並べて流したとき、`pending`はどれかが動いている間`true`で、すべて終わると`false`。`error`は最後の失敗
+  - `pendingOf(input)`は入力が構造として等しい`run`が動いている間`true`。行ごとの操作の実行中の表示に使う（`write.pendingOf({ id })`。`pending`は画面全体で1つ）。入力は`run`に渡す値と同じ形で渡す
   - `reload`をpropsで渡さない。`openDialog`の結果を受けた側は自分の読みの`refetch`で読み直す（ダイアログは別のセッション）
 - `readsStatusOf(reads)`は複数の`Read`の`status`をまとめる。1つでも`error`なら`error`、なければ1つでも`loading`なら`loading`、なければ`ready`（読みがなければ`ready`）
 - `useDisplayNames(ids, { kind })`はIDの表示名（`ids`が空なら読まず、変わる間は前の名前を出す）、`useCan(areas)`は見ている人が操作できる領域。どちらも`Read`を返す
@@ -920,7 +921,7 @@ function Bookings({ view }: Readonly<{ view: string }>) {
 | カーソルの並びのページ送り（`cursors`の`useState`） | `useState(LIST_START)`、`query: { cursor: listCursorOf(position) ?? undefined }`、`paging={listPagingOf(position, read.data, setPosition)}` |
 | 楽観的な更新 | `read.set((current) => …)`の後に`write.run(input)`。失敗したら`read.refetch()` |
 | 古いメッセージを足す所（`MessageLog`の`onOlder`） | 読んだカーソルの並びを`useApiReads`で読み、ページの`data`をつなぐ |
-| 書き込みの`pending`と`busy`の`useState` | `useApiWrite`の`pending` |
+| 書き込みの`pending`と`busy`の`useState` | `useApiWrite`の`pending`。行ごとの実行中は`pendingOf(入力)` |
 | 複数の読みの状態（失敗、読み込み中、済みの順） | `readsStatusOf([a, b])` |
 | 書き込みの成功の後の`reload` | なし（`useApiWrite`がセッションの読みを読み直す） |
 

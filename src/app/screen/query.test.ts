@@ -301,6 +301,55 @@ describe('書き込みのpending', () => {
     close();
   });
 
+  it('並べた行の片方のrunだけが動いている間、その入力のpendingOfだけがtrueで、終わるとfalseに戻ること', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    let write: Write<Readonly<{ id: string }>, unknown> | undefined;
+    const Rows = () => {
+      write = useApiWrite<Readonly<{ id: string }>>({ method: 'POST', path: ({ id }) => `/apps/seo/proposals/${id}:apply`, invalidates: [] });
+      return createElement('p', null, `${write.pendingOf({ id: 'a' })}:${write.pendingOf({ id: 'b' })}:${write.pending}`);
+    };
+    const show = () => renderToStaticMarkup(screenElement(bridge, Rows, client));
+    expect(show()).toBe('<p>false:false:false</p>');
+    const first = write!.run({ id: 'a' });
+    await settled();
+    expect(show()).toBe('<p>true:false:true</p>');
+    const second = write!.run({ id: 'b' });
+    await settled();
+    expect(show()).toBe('<p>true:true:true</p>');
+    reply('/apps/seo/proposals/a:apply', {});
+    await first;
+    expect(show()).toBe('<p>false:true:true</p>');
+    reply('/apps/seo/proposals/b:apply', {});
+    await second;
+    expect(show()).toBe('<p>false:false:false</p>');
+    client.clear();
+    close();
+  });
+
+  it('runが失敗した後、その入力のpendingOfがfalseに戻ること', async () => {
+    const { bridge, reply, settled, close } = await connectedBridge();
+    const client = screenQueryClient();
+    let write: Write<Readonly<{ id: string }>, unknown> | undefined;
+    const Rows = () => {
+      write = useApiWrite<Readonly<{ id: string }>>({ method: 'POST', path: ({ id }) => `/apps/seo/proposals/${id}:dismiss`, invalidates: [] });
+      return createElement('p', null, `${write.pendingOf({ id: 'a' })}:${write.pendingOf({ id: 'b' })}`);
+    };
+    const show = () => renderToStaticMarkup(screenElement(bridge, Rows, client));
+    show();
+    const failed = write!.run({ id: 'a' }).catch((error: unknown) => error);
+    const other = write!.run({ id: 'b' });
+    await settled();
+    expect(show()).toBe('<p>true:true</p>');
+    reply('/apps/seo/proposals/a:dismiss', { code: 'conflict' }, 409);
+    expect(await failed).toBeInstanceOf(DataApiError);
+    expect(show()).toBe('<p>false:true</p>');
+    reply('/apps/seo/proposals/b:dismiss', {});
+    await other;
+    client.clear();
+    close();
+  });
+
   it('別のuseApiWriteのrunはpendingに入らないこと', async () => {
     const { bridge, reply, settled, close } = await connectedBridge();
     const client = screenQueryClient();
