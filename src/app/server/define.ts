@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { AppDefinition, AppDefinitionInput, AppDeliveryRouteDeclaration, AppInputSchema, AppRouteDeclaration, AppRouteRequest } from './declarations.ts';
+import type { AppDefinition, AppDefinitionInput, AppDeliveryRouteDeclaration, AppDeliveryRouteDeclarations, AppInputSchema, AppRouteDeclaration, AppRouteDeclarations } from './declarations.ts';
 import type { AppCodeDeliveryRoute, AppCodeRoute, AppManifest, AppSchedule } from './types.ts';
 
 /* アプリの定義（defineApp）: 宣言から完全なマニフェストを作る
@@ -13,15 +13,11 @@ export const aggregateScheduleNameOf = (collection: string): string => `aggregat
 /** マニフェストの集計のコレクションの名前 */
 export const aggregateCollectionsOf = (manifest: Pick<AppManifest, 'collections'>): readonly string[] => (manifest.collections ?? []).filter((c) => c.kind === 'aggregate').map((c) => c.name);
 
-/** 入力の宣言の JSON Schema（zod は入力の側で、$schema を除く。JSON Schema はそのまま） */
-function inputSchemaOf(schema: z.ZodType | AppInputSchema): AppInputSchema {
-  if (!('_zod' in schema)) return schema;
-  const { $schema: _, ...rest } = (schema as z.ZodType).toJSONSchema({ io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+/** 入力の宣言の JSON Schema（入力の側で、$schema を除く） */
+export function inputSchemaOf(schema: z.ZodType): AppInputSchema {
+  const { $schema: _, ...rest } = schema.toJSONSchema({ io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
   return rest;
 }
-
-/** 本文を省ける宣言か（zod の optional か、JSON Schema の bodyOptional） */
-const bodyOptionalOf = ({ body, bodyOptional }: AppRouteRequest): boolean => bodyOptional === true || (body !== undefined && '_zod' in body && (body as z.ZodType).safeParse(undefined).success);
 
 /** 経路の宣言のマニフェストの形（資格は人のログインか、代理にも開くか。説明と入力は MCP の操作の一覧と、コアの受け付けの検査に使う） */
 const codeRouteOf = ({ method, path, credentials, area, effect, summary, request }: AppRouteDeclaration): AppCodeRoute => ({
@@ -31,7 +27,7 @@ const codeRouteOf = ({ method, path, credentials, area, effect, summary, request
   ...(area !== undefined && { area }),
   ...(effect !== undefined && { effect }),
   summary,
-  ...((request?.query || request?.body) && { request: { ...(request.query && { query: inputSchemaOf(request.query) }), ...(request.body && { body: inputSchemaOf(request.body), ...(bodyOptionalOf(request) && { body_optional: true as const }) }) } }),
+  ...((request?.query || request?.body) && { request: { ...(request.query && { query: inputSchemaOf(request.query) }), ...(request.body && { body: inputSchemaOf(request.body), ...(request.body.safeParse(undefined).success && { body_optional: true as const }) }) } }),
 });
 
 /** 公開の API の経路の宣言のマニフェストの形（受ける主体のない経路は API の鍵とインストール） */
@@ -48,13 +44,26 @@ const indicatorRoutesOf = ({ indicators }: Pick<AppManifest, 'indicators'>): App
 /** 集計のコレクションごとの schedules の行（間隔は frequent） */
 const aggregateSchedulesOf = (manifest: Pick<AppManifest, 'collections'>): AppSchedule[] => aggregateCollectionsOf(manifest).map((collection) => ({ name: aggregateScheduleNameOf(collection), every: 'frequent' }));
 
+/** 宣言のない表 */
+type NoDeclarations = Readonly<Record<never, never>>;
+
+/** コレクションの型 C を結んだ定義を作る関数 */
+type DefineAppOf<C> = <S, const R extends AppRouteDeclarations = NoDeclarations, const D extends AppDeliveryRouteDeclarations = NoDeclarations>(input: AppDefinitionInput<S, R, D>) => AppDefinition<S, R, D, C>;
+
 /**
  * アプリの定義を作る（完全なマニフェストを持つ）
+ * - defineApp(input) はコレクションの型のない定義、defineApp<AppCollections>()(input) は tunasand types --app の AppCollections を結んだ定義（サーバーの部品と口の型は定義から引く）
  * - routes と delivery_routes: 宣言（routes、deliveryRoutes）の並び、list_values の経路、route の指標の経路の順
  * - schedules: マニフェストの schedules に、集計のコレクションの aggregate-<名前>（間隔 frequent）を足す
  */
-export function defineApp<S, const R extends string = never, const D extends string = never>(input: AppDefinitionInput<S, R, D>): AppDefinition<S, R, D> {
-  const { manifest, routes = {} as Readonly<Record<R, AppRouteDeclaration>>, deliveryRoutes = {} as Readonly<Record<D, AppDeliveryRouteDeclaration>>, ...rest } = input;
+export function defineApp<C>(): DefineAppOf<C>;
+export function defineApp<S, const R extends AppRouteDeclarations = NoDeclarations, const D extends AppDeliveryRouteDeclarations = NoDeclarations>(input: AppDefinitionInput<S, R, D>): AppDefinition<S, R, D>;
+export function defineApp(input?: AppDefinitionInput<unknown, AppRouteDeclarations, AppDeliveryRouteDeclarations>): AppDefinition<unknown> | DefineAppOf<unknown> {
+  return input === undefined ? definitionOf : definitionOf(input);
+}
+
+function definitionOf<S, R extends AppRouteDeclarations, D extends AppDeliveryRouteDeclarations>(input: AppDefinitionInput<S, R, D>): AppDefinition<S, R, D> {
+  const { manifest, routes = {} as R, deliveryRoutes = {} as D, ...rest } = input;
   const codeRoutes = [...Object.values<AppRouteDeclaration>(routes).map(codeRouteOf), ...listValuesRoutesOf(manifest), ...indicatorRoutesOf(manifest)];
   const codeDeliveryRoutes = Object.values<AppDeliveryRouteDeclaration>(deliveryRoutes).map(codeDeliveryRouteOf);
   const schedules = [...(manifest.schedules ?? []), ...aggregateSchedulesOf(manifest)];

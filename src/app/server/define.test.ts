@@ -12,20 +12,18 @@ describe('アプリの定義', () => {
     expect(define().manifest).toEqual(MANIFEST);
   });
 
-  test('経路の宣言をマニフェストの routes に宣言の並びで載せ、名前は載せず、資格、入力、本文を省ける宣言を線の形にすること', () => {
+  test('経路の宣言をマニフェストの routes に宣言の並びで載せ、名前は載せず、資格、入力の zod、本文を省ける宣言を線の形にすること', () => {
     const routes = {
       a: { method: 'GET', path: '/a', credentials: PERSON, area: 'project', summary: 's', response: { status: 200 } },
       b: { method: 'POST', path: '/b', credentials: DELEGABLE, effect: { external: [] }, summary: 's', response: { status: 200 } },
-      c: { method: 'POST', path: '/c', credentials: PERSON, effect: { external: [] }, summary: 's', request: { query: z.object({ dry: z.boolean().optional() }), body: { type: 'object', properties: { n: { type: 'integer' } } } }, response: { status: 200 } },
+      c: { method: 'POST', path: '/c', credentials: PERSON, effect: { external: [] }, summary: 's', request: { query: z.object({ dry: z.boolean().optional() }), body: z.object({ n: z.number() }) }, response: { status: 200 } },
       d: { method: 'POST', path: '/d', credentials: PERSON, effect: { external: [] }, summary: 's', request: { body: z.object({ n: z.int() }).optional() }, response: { status: 200 } },
-      e: { method: 'POST', path: '/e', credentials: PERSON, effect: { external: [] }, summary: 's', request: { body: { type: 'object' }, bodyOptional: true }, response: { status: 200 } },
     } as const satisfies Readonly<Record<string, AppRouteDeclaration>>;
     expect(define({ routes }).manifest.routes).toEqual([
       { method: 'GET', path: '/a', credentials: 'person', area: 'project', summary: 's' },
       { method: 'POST', path: '/b', credentials: 'delegable', effect: { external: [] }, summary: 's' },
-      { method: 'POST', path: '/c', credentials: 'person', effect: { external: [] }, summary: 's', request: { query: { type: 'object', properties: { dry: { type: 'boolean' } } }, body: { type: 'object', properties: { n: { type: 'integer' } } } } },
+      { method: 'POST', path: '/c', credentials: 'person', effect: { external: [] }, summary: 's', request: { query: { type: 'object', properties: { dry: { type: 'boolean' } } }, body: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] } } },
       { method: 'POST', path: '/d', credentials: 'person', effect: { external: [] }, summary: 's', request: { body: { type: 'object', properties: { n: { type: 'integer', minimum: -9007199254740991, maximum: 9007199254740991 } }, required: ['n'] }, body_optional: true } },
-      { method: 'POST', path: '/e', credentials: 'person', effect: { external: [] }, summary: 's', request: { body: { type: 'object' }, body_optional: true } },
     ]);
   });
 

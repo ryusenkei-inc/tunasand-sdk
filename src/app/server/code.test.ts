@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, test } from 'vitest';
-import { type AppContext, type AppDeliveryContext, type AppEvent, type AppDeliveryRouteDeclaration, type AppManifest, type AppPortResult, type AppRecord, type AppRecordPage, type AppRouteDeclaration, type AppScope, type AppServer, type AppServerParts, type SaveChecksOf, CALENDAR_PORT, checkOfSaveChecks, conditionOf, declaredSaveOf, defineApp, DELEGABLE, NO_SETTINGS, PERSON, SPEECH_TO_TEXT_PORT } from '../server.ts';
+import { z } from 'zod';
+import { type AppContext, type AppDefinition, type AppDeliveryContext, type AppDeliveryRouteContext, type AppEvent, type AppDeliveryRouteDeclaration, type AppManifest, type AppPartOf, type AppPortResult, type AppRecord, type AppRecordPage, type AppRouteContext, type AppRouteDeclaration, type AppScope, type AppServer, type AppServerContext, type AppServerParts, CALENDAR_PORT, conditionOf, declaredSaveOf, defineApp, DELEGABLE, NO_SETTINGS, PERSON, SPEECH_TO_TEXT_PORT } from '../server.ts';
 import type { CodeOperations } from '../code.ts';
 import { appServerCode, idempotencyKeyOf, portValue } from './code.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
@@ -39,26 +40,35 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   type Declared = Readonly<{ manifest?: Partial<Omit<AppManifest, 'routes' | 'delivery_routes'>>; routes?: Readonly<Record<string, AppRouteDeclaration>>; deliveryRoutes?: Readonly<Record<string, AppDeliveryRouteDeclaration>> }>;
   const appOf = ({ manifest, routes, deliveryRoutes }: Declared = {}) => defineApp({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k', ...manifest }, ...(routes && { routes }), ...(deliveryRoutes && { deliveryRoutes }) });
   const server = (create: AppServer['create'], declared?: Declared): AppServer => ({ app: appOf(declared), create });
+  /** 口を使う定期の処理（口の試験は、定期の処理の呼び出しの scope で口を使う） */
+  const RUN = 'k-run';
+  const RUN_CALL = { trigger: 'schedule', name: RUN, scheduledAt: 't' } as const;
+  const RUN_SCHEDULES = [{ name: RUN, every: 'daily' }] as const;
+  const running = (run: (scope: AppScope) => Promise<unknown>) => ({ jobs: { [RUN]: { label: 'r', run: async (scope: AppScope) => (await run(scope), 0) } } });
+  const runner = (create: (ctx: Parameters<AppServer['create']>[0]) => (scope: AppScope) => Promise<unknown>, declared: Declared = {}): AppServer =>
+    server((ctx) => running(create(ctx)), { ...declared, manifest: { ...declared.manifest, schedules: RUN_SCHEDULES } });
+  const SAVE_CHECKS = [{ collection: 'staff', hook: 'save_check', on_error: 'block' }] as const;
 
-  test('検査の呼び出しで、records の get を宣言のコレクションの環境の ID とフィールドの key で読んで名前に戻し、コレクションの名前を1回の呼び出しで1度だけ引くこと', async () => {
+  test('保存の前の検査の呼び出しで、records の get を宣言のコレクションの環境の ID とフィールドの key で読んで名前に戻し、コレクションの名前を1回の呼び出しで1度だけ引くこと', async () => {
     const code = appServerCode(server(({ records }) => ({
-      check: checkOfSaveChecks((scope, name) => records.collectionId(scope, name), [{ collection: 'staff', check: async (ctx) => {
+      saveChecks: { staff: async (ctx) => {
         const row = portValue(await records.get(ctx.scope, 'staff', ctx.id ?? 'none'));
         return row?.title === ctx.values.title ? { problems: [{ path: 'title', code: 'same', message: '同じ' }] } : { values: ctx.values };
-      } }]),
-    })));
+      } },
+    }), { manifest: { checks: SAVE_CHECKS } }));
     const { ops, paths } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: json({ _id: 's1', title_key: 'a', other: 1 }) });
     expect(await code({ trigger: 'check', name: 'save_check', input: input({ title: 'a' }, 's1') }, ops)).toEqual({ issues: [{ path: 'title', code: 'same', message: '同じ' }], values: null });
     expect(await code({ trigger: 'check', name: 'save_check', input: input({ title: 'b' }, 'gone') }, ops)).toEqual({ issues: [], values: null });
     expect(paths).toEqual(['/app/collections/staff', `/collections/${COLLECTION}/records/s1?perspective=latest`, '/app/collections/staff', `/collections/${COLLECTION}/records/gone?perspective=latest`]);
   });
 
-  test('AppServer の C の AppCollections にある名前は、records の口が C のレコードの型で、ほかの名前と id は AppRecord で返し、どちらも conditionOf で書き込みの条件にできること', async () => {
+  test('定義に結んだ AppCollections にある名前は、records の口が C のレコードの型で、ほかの名前と id は AppRecord で返し、どちらも conditionOf で書き込みの条件にできること', async () => {
     interface Staff { _id: string; _version?: number; _transition_id?: string | null; title?: string | null }
     interface Collections { staff: Staff }
     const titles: unknown[] = [];
     const conditions: unknown[] = [];
-    const typed: AppServer<unknown, Collections> = { ...server(() => ({})), create: ({ records }) => ({ check: async (scope) => {
+    const typedApp = defineApp<Collections>()({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k', schedules: RUN_SCHEDULES } });
+    const typed: AppServer<typeof typedApp> = { app: typedApp, create: ({ records }) => running(async (scope) => {
       const named = portValue(await records.get(scope, 'staff', 's1'));
       const byId = portValue(await records.get(scope, COLLECTION, 's1'));
       expectTypeOf(named).toEqualTypeOf<Staff | null>();
@@ -66,11 +76,11 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       expectTypeOf<Awaited<ReturnType<typeof records.list<'staff'>>>>().toEqualTypeOf<AppPortResult<AppRecordPage<Staff>>>();
       titles.push(named?.title, byId?.title_key);
       if (named && byId) conditions.push(conditionOf('staff', named), conditionOf('staff', byId));
-      return { issues: [], values: null };
-    } }) };
+    }) };
+    expectTypeOf<AppServerContext<typeof typedApp>['records']>().toEqualTypeOf<Parameters<typeof typed.create>[0]['records']>();
     const record = json({ _id: 's1', _version: 3, _transition_id: null, title_key: 'a' });
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: record });
-    await appServerCode(typed)({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
+    await appServerCode(typed)(RUN_CALL, ops);
     expect(titles).toEqual(['a', 'a']);
     expect(conditions).toEqual([{ collection: 'staff', record: 's1', version: 3, transition_id: null }, { collection: 'staff', record: 's1', version: 3, transition_id: null }]);
     expect(() => conditionOf('staff', { _id: 's1' })).toThrow('record_version_unread');
@@ -78,16 +88,16 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('読めないレコードは forbidden の結果、ほかの失敗は例外にすること', async () => {
     let got: unknown;
-    const code = appServerCode(server(({ records }) => ({ check: async (scope) => ((got = await records.get(scope, COLLECTION, 's1')), { issues: [], values: null }) })));
-    await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, apiOf({ [`/collections/${COLLECTION}/records/s1?perspective=latest`]: new Response(null, { status: 403 }) }).ops);
+    const code = appServerCode(runner(({ records }) => async (scope) => (got = await records.get(scope, COLLECTION, 's1'))));
+    await code(RUN_CALL, apiOf({ [`/collections/${COLLECTION}/records/s1?perspective=latest`]: new Response(null, { status: 403 }) }).ops);
     expect(got).toEqual({ ok: false, error: 'forbidden' });
-    await expect(code({ trigger: 'check', name: 'save_check', input: input({}, null) }, apiOf({ [`/collections/${COLLECTION}/records/s1?perspective=latest`]: new Response(null, { status: 500 }) }).ops)).rejects.toThrow('code_api_failed');
+    await expect(code(RUN_CALL, apiOf({ [`/collections/${COLLECTION}/records/s1?perspective=latest`]: new Response(null, { status: 500 }) }).ops)).rejects.toThrow('code_api_failed');
   });
 
   test('組んでいない口と部品と呼び出しの種類は失敗すること', async () => {
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }) });
     const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
-    await expect(appServerCode(server(({ records }) => ({ check: async (scope) => (await records.query(scope, 'staff', { q: 'x' }), { issues: [], values: null }) })))(check, ops)).rejects.toThrow('code_port_unsupported');
+    await expect(appServerCode(runner(({ records }) => (scope) => records.query(scope, 'staff', { q: 'x' })))(RUN_CALL, ops)).rejects.toThrow('code_port_unsupported');
     expect(() => appServerCode(server(({ boundCollectionOf }) => (void boundCollectionOf, {})))).toThrow('code_port_unsupported');
     expect(thrown(() => appServerCode(server(() => ({ jobs: {}, connections: {} }) as AppServerParts)))).toMatchObject({ message: 'code_part_unsupported', part: 'connections' });
     expect(thrown(() => appServerCode(server(() => ({ on: { 'record.created': async () => {} } as AppServerParts['on'] }))))).toMatchObject({ message: 'code_part_unsupported', part: 'on.record.created' });
@@ -112,20 +122,23 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     await expect(code({ ...CALLS.event, name: 'record.created' }, operations)).rejects.toThrow('code_trigger_unregistered');
   });
 
-  test('保存の検査と record.saved の値の型を AppServer のコレクションの型 C で決め、検査の値は保存の値、保存の事実は C のコレクションと項目の名前で受けること', async () => {
+  test('保存の検査と record.saved の値の型を定義のコレクションの型 C で決め、検査のキーは C のコレクションの名前、検査の値は保存の値、保存の事実は C のコレクションと項目の名前で受けること', async () => {
     type Collections = Readonly<{ staff: Readonly<{ _id: string; name?: string | null; age?: number | null }>; tag: Readonly<{ _id: string; label?: string | null }> }>;
-    const checks = [
-      { collection: 'staff', check: (ctx) => (expectTypeOf(ctx.values).toHaveProperty('name').toEqualTypeOf<string | null | undefined>(), expectTypeOf(ctx.values).not.toHaveProperty('_id'), { values: { ...ctx.values, name: ctx.values.name?.trim() ?? null } }) },
-      { collection: 'tag', check: (ctx) => (expectTypeOf(ctx.values).toHaveProperty('label').toEqualTypeOf<string | null | undefined>(), { problems: [] }) },
-    ] satisfies readonly SaveChecksOf<Collections>[];
+    const typedApp = defineApp<Collections>()({ key: 'k', name: 'k', settings: NO_SETTINGS, manifest: { manifest_version: 1, runtime: 'hosted', label: 'k', checks: [...SAVE_CHECKS, { collection: 'tag', hook: 'save_check', on_error: 'block' }] } });
+    const saveChecks: AppServerParts<typeof typedApp>['saveChecks'] = {
+      staff: (ctx) => (expectTypeOf(ctx.values).toHaveProperty('name').toEqualTypeOf<string | null | undefined>(), expectTypeOf(ctx.values).not.toHaveProperty('_id'), { values: { ...ctx.values, name: ctx.values.name?.trim() ?? null } }),
+      tag: (ctx) => (expectTypeOf(ctx.values).toHaveProperty('label').toEqualTypeOf<string | null | undefined>(), { problems: [] }),
+    };
     // @ts-expect-error 値の型に合わない補正
-    const mistyped: SaveChecksOf<Collections> = { collection: 'staff', check: () => ({ values: { age: 'x' } }) };
+    const mistyped: AppPartOf<typeof typedApp, 'saveChecks', 'staff'> = () => ({ values: { age: 'x' } });
     // @ts-expect-error C にないコレクションの検査
-    const unknownCollection: SaveChecksOf<Collections> = { collection: 'other', check: () => ({ values: {} }) };
+    const unknownCollection: AppServerParts<typeof typedApp>['saveChecks'] = { other: () => ({ values: {} }) };
     void [mistyped, unknownCollection];
-    const code = appServerCode(server(({ records }) => ({ check: checkOfSaveChecks<Collections>((scope, name) => records.collectionId(scope, name), checks) })));
+    const code = appServerCode({ app: typedApp, create: () => ({ saveChecks }) });
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }) });
     expect(await code({ trigger: 'check', name: 'save_check', input: input({ name: ' a ', age: 3 }, null) }, ops)).toEqual({ issues: [], values: { name: 'a' } });
+    expect(thrown(() => appServerCode({ app: typedApp, create: () => ({ saveChecks: { staff: saveChecks!.staff! } }) }))).toMatchObject({ message: 'code_save_check_unhandled: tag', target: 'tag' });
+    expect(thrown(() => appServerCode(server(() => ({ saveChecks: { staff: () => ({ values: {} }) } }))))).toMatchObject({ message: 'code_save_check_undeclared: staff', target: 'staff' });
 
     expectTypeOf<AppEvent<'record.saved', Collections>['data']['declared']>().toEqualTypeOf<Readonly<{ collection: 'staff'; changed: readonly ('name' | 'age')[] }> | Readonly<{ collection: 'tag'; changed: readonly 'label'[] }> | null>();
     expectTypeOf<AppEvent<'record.saved'>['data']['declared']>().toEqualTypeOf<Readonly<{ collection: string; changed: readonly string[] }> | null>();
@@ -168,18 +181,18 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     return { ops, sent, keys };
   };
   type Ctx = Parameters<AppServer['create']>[0];
-  /** 検査の呼び出しの中で口を使う（結果を返す） */
-  const inCheck = async <T>(use: (ctx: Ctx, scope: AppScope) => Promise<T>, ops: CodeOperations): Promise<T> => {
+  /** 定期の処理の呼び出しの中で口を使う（結果を返す） */
+  const inRun = async <T>(use: (ctx: Ctx, scope: AppScope) => Promise<T>, ops: CodeOperations): Promise<T> => {
     let got: T | undefined;
-    const code = appServerCode(server((ctx) => ({ check: async (scope) => ((got = await use(ctx, scope)), { issues: [], values: null }) })));
-    await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
+    const code = appServerCode(runner((ctx) => async (scope) => (got = await use(ctx, scope))));
+    await code(RUN_CALL, ops);
     return got as T;
   };
   const page = (data: unknown[], next: string | null = null) => json({ data, next_cursor: next });
 
   test('records.bound と collections は、コレクションが引ければ真とコレクションの ID とフィールドの key、宣言の外か結び付いていなければ偽と null にし、同じ呼び出しでは1度だけ引くこと', async () => {
     const { ops, paths } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { name: 'full_name' } }) });
-    const got = await inCheck(async ({ records, collections }, scope) => [await records.bound(scope, 'staff'), await records.bound(scope, 'tag'), await records.collectionId(scope, 'staff'), await collections(scope, 'staff'), await collections(scope, 'tag')], ops);
+    const got = await inRun(async ({ records, collections }, scope) => [await records.bound(scope, 'staff'), await records.bound(scope, 'tag'), await records.collectionId(scope, 'staff'), await collections(scope, 'staff'), await collections(scope, 'tag')], ops);
     expect(got).toEqual([true, false, COLLECTION, { collection: COLLECTION, fields: { name: 'full_name' } }, null]);
     expect(paths).toEqual(['/app/collections/staff', '/app/collections/tag']);
   });
@@ -187,7 +200,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('endUsers の権利の一覧、付与、変更、終了を、インストールのエンドユーザーのルートに組み、拒否は結果にすること', async () => {
     const e = { id: 'e1', target_collection: COLLECTION, target_id: 'basic', starts_on: '2026-01-01', ends_on: null, source: 'installation', installation_id: 'i1', key: 'k', version: 1 };
     const { ops, sent } = recorder((method, path) => (path.startsWith('/end-users/u2/') ? new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }) : json(method === 'GET' ? { data: [e], next_cursor: null } : e)));
-    const results = await inCheck(async ({ endUsers }, scope) => [
+    const results = await inRun(async ({ endUsers }, scope) => [
       await endUsers.entitlements(scope, 'u1'),
       await endUsers.grantEntitlement(scope, 'u1', { targetId: 'basic', startsOn: '2026-01-01', endsOn: null, key: 'k' }),
       await endUsers.changeEntitlement(scope, 'u1', 'e1', { endsOn: '2026-03-31', version: 1 }),
@@ -216,62 +229,61 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     };
     const { ops, sent } = recorder((_m, path) => answers[path]?.clone() ?? new Response(null, { status: 404 }));
     const holder = { collection: 'lesson', record: 'r1', field: 'body' };
-    const results = await inCheck(async ({ files, resolveSlugs }, scope) => {
+    const results = await inRun(async ({ files, resolveSlugs }, scope) => {
       const read = await files.read(scope, holder);
       return [read.ok && (await read.value?.text()), await files.sign(scope, { ...holder, file: 'f1' }, { expiresInSec: 60 }), await resolveSlugs(scope, 'news', ['a', 'b', 'a']), await resolveSlugs(scope, 'missing', ['a'])];
     }, ops);
     expect(results).toEqual(['中身', { ok: true, value: 'https://media.example/f1' }, { collection: NEWS, ids: { a: 'r1' } }, null]);
     expect(sent).toContainEqual(['POST', '/files/f1:sign', { collection: COLLECTION, record: 'r1', field: 'body_key', expires_in_sec: 60 }]);
-    await expect(inCheck(({ files }, scope) => files.sign(scope, { ...holder, field: 'other', file: 'f1' }), ops)).rejects.toThrow('app_collection_undeclared');
+    await expect(inRun(({ files }, scope) => files.sign(scope, { ...holder, field: 'other', file: 'f1' }), ops)).rejects.toThrow('app_collection_undeclared');
   });
 
   test('organization を組織の名前と公開の事業者の情報から組み、持ち主のメールアドレスは null にすること', async () => {
     const business = { business_name: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extra_fees: null, contact_on_request: true, disclosure_url: null, tax_status: 'taxable', tax_registration_number: 'T1' };
     const { ops } = apiOf({ '/organization': json({ id: 'o1', name: '組織', business }) });
-    expect(await inCheck(({ organization }, scope) => organization(scope), ops)).toEqual({ id: 'o1', name: '組織', contactEmail: null, business: { businessName: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extraFees: null, contactOnRequest: true, disclosureUrl: null, taxStatus: 'taxable', taxRegistrationNumber: 'T1' } });
+    expect(await inRun(({ organization }, scope) => organization(scope), ops)).toEqual({ id: 'o1', name: '組織', contactEmail: null, business: { businessName: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extraFees: null, contactOnRequest: true, disclosureUrl: null, taxStatus: 'taxable', taxRegistrationNumber: 'T1' } });
   });
 
   test('readableSchema をインストールが読めるコレクションだけのスキーマと、スキーマから決まる事実から組むこと', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
     const resolved_collections = { [COLLECTION]: { kind: 'standard', title_field: null, publishable: false } };
     const { ops, paths } = apiOf({ '/schema': json({ schema, revision: 1, resolved_collections }) });
-    expect(await inCheck(({ readableSchema }, scope) => readableSchema(scope), ops)).toEqual({ schema, resolved_collections });
+    expect(await inRun(({ readableSchema }, scope) => readableSchema(scope), ops)).toEqual({ schema, resolved_collections });
     expect(paths).toEqual(['/schema']);
   });
 
-  test('rules を publish_check に組み、段とコレクションが合う規則の問題をコレクションの定義と resolved_collections の事実で点検して check の答えの前に足し、マニフェストの checks に規則のコレクションの宣言のない組み立ては例外にすること', async () => {
+  test('rules を publish_check に組み、段とコレクションが合う規則の問題をコレクションの定義と resolved_collections の事実で点検し、マニフェストの checks に規則のコレクションの宣言のない組み立ては例外にすること', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
     const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }), '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
-    const rule = (id: string, collection: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, collection, stages, check: ({ row, collection: c, resolved }: { row: Record<string, unknown>; collection: { slug: string }; resolved: { kind: string } }) => [{ path: c.slug, code: id, message: `${String(row.title)}:${resolved.kind}` }] });
-    const rules = [rule('staff_publish', 'staff', ['publish']), rule('staff_submit', 'staff', ['submit']), rule('tag', 'tag', ['publish'])];
+    const rule = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, stages, check: ({ row, collection: c, resolved }: { row: Record<string, unknown>; collection: { slug: string }; resolved: { kind: string } }) => [{ path: c.slug, code: id, message: `${String(row.title)}:${resolved.kind}` }] });
+    const rules = { staff: [rule('staff_publish', ['publish']), rule('staff_submit', ['submit'])], tag: [rule('tag', ['publish'])] };
     const publish = (stage: 'submit' | 'publish') => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id: COLLECTION, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
     const checks = ['staff', 'tag'].map((collection) => ({ collection, hook: 'publish_check', on_error: 'block' }) as const);
     const only = appServerCode(server(() => ({ rules }), { manifest: { checks } }));
     expect(await only(publish('publish'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_publish', message: 't:standard' }], values: null });
-    expect(await only({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).toEqual({ issues: [], values: null });
-    const both = appServerCode(server(() => ({ rules, check: async () => ({ issues: [{ path: 'x', code: 'own', message: 'm' }], values: null }) }), { manifest: { checks } }));
-    expect(await both(publish('submit'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_submit', message: 't:standard' }, { path: 'x', code: 'own', message: 'm' }], values: null });
+    expect(await only(publish('submit'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_submit', message: 't:standard' }], values: null });
+    await expect(only({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).rejects.toThrow('code_trigger_unregistered');
     expect(thrown(() => appServerCode(server(() => ({ rules }), { manifest: { checks: [checks[0]!] } })))).toMatchObject({ message: 'code_rule_unchecked: tag', target: 'tag' });
-    await expect(appServerCode(server(() => ({ rules: [rule('by_id', COLLECTION, ['publish'])] })))(publish('publish'), ops)).resolves.toBeDefined();
+    expect(await appServerCode(server(() => ({ rules: { [COLLECTION]: [rule('by_id', ['publish'])] } })))(publish('publish'), ops)).toEqual({ issues: [{ path: 'staff', code: 'by_id', message: 't:standard' }], values: null });
   });
 
   test('publishChecks を publish_check に組み、読めるコレクションが宣言した検査の問題を返し、マニフェストの publish_checks と ID が合わない組み立ては例外にすること', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [], publish_checks: ['k.meta'] }] };
     const { ops } = apiOf({ '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
-    const check = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, stages, check: ({ row }: { row: Record<string, unknown> }) => [{ path: '', code: id, message: String(row.title) }] });
-    const publishChecks = [check('k.meta', ['publish']), check('k.other', ['publish']), check('k.submit', ['submit'])];
+    const check = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ label: id, stages, check: ({ row }: { row: Record<string, unknown> }) => [{ path: '', code: id, message: String(row.title) }] });
+    const publishChecks = { 'k.meta': check('k.meta', ['publish']), 'k.other': check('k.other', ['publish']), 'k.submit': check('k.submit', ['submit']) };
     const publish = (stage: 'submit' | 'publish', id = COLLECTION) => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
     const code = appServerCode(server(() => ({ publishChecks }), { manifest: { publish_checks: ['k.meta', 'k.other', 'k.submit'] } }));
     expect(await code(publish('publish'), ops)).toEqual({ issues: [{ path: '', code: 'k.meta', message: 't' }], values: null });
     expect(await code(publish('submit'), ops)).toEqual({ issues: [], values: null });
     expect(await code(publish('publish', '01900000-0000-7000-8000-0000000000ff'), ops)).toEqual({ issues: [], values: null });
     expect(thrown(() => appServerCode(server(() => ({ publishChecks }), { manifest: { publish_checks: ['k.meta', 'k.other'] } })))).toMatchObject({ message: 'code_publish_check_undeclared: k.submit', target: 'k.submit' });
-    expect(thrown(() => appServerCode(server(() => ({ publishChecks: [publishChecks[0]!] }), { manifest: { publish_checks: ['k.meta', 'k.gone'] } })))).toMatchObject({ message: 'code_publish_check_unhandled: k.gone', target: 'k.gone' });
+    expect(thrown(() => appServerCode(server(() => ({ publishChecks: { 'k.meta': publishChecks['k.meta'] } }), { manifest: { publish_checks: ['k.meta', 'k.gone'] } })))).toMatchObject({ message: 'code_publish_check_unhandled: k.gone', target: 'k.gone' });
   });
 
   test('region を、プロジェクトの国、通貨、時間帯から組むこと', async () => {
     const { ops } = apiOf({ '/settings/general': json({ id: 'p1', name: '店', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy' }) });
-    expect(await inCheck(({ region }, scope) => region(scope), ops)).toEqual({ country: 'JP', currency: 'jpy', timeZone: 'Asia/Tokyo' });
+    expect(await inRun(({ region }, scope) => region(scope), ops)).toEqual({ country: 'JP', currency: 'jpy', timeZone: 'Asia/Tokyo' });
   });
 
   const STAFF = COLLECTION;
@@ -290,7 +302,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('records の一覧、絞り込みと範囲の条件、作成、更新、削除を、環境の ID とフィールドの key のコレクションのルートに組み、書き込みの条件を _when、作成の日時を _created_at で送ること', async () => {
     const { ops, sent } = recorder(bound((method, path) => (method === 'GET' ? page([{ _id: 'r1', title_key: 't', other: 1 }], path.includes('cursor') ? null : 'c1') : method === 'POST' ? json({ _id: 'n1' }) : json({ _id: 'r1' }))));
-    const results = await inCheck(async ({ records }, scope) => [
+    const results = await inRun(async ({ records }, scope) => [
       await records.list(scope, 'staff', { limit: 10 }),
       await records.query(scope, 'staff', { where: { status: 'open', rank: 2, kind: ['a', 'b'] }, cursor: 'c0' }),
       await records.create(scope, 'staff', { title: 'x' }, { collection: 'staff', record: 'r0', version: 3, transition_id: null }),
@@ -327,7 +339,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('getMany と find は続きのページを読み、getMany は ids で引いて ID の順で重なりを1件にし、空の値の一覧は呼ばないこと', async () => {
     const { ops, sent } = recorder(bound((_m, path) => (path.includes('cursor') ? page([{ _id: 'b' }]) : page([{ _id: 'a' }], 'c1'))));
-    const results = await inCheck(async ({ records }, scope) => [
+    const results = await inRun(async ({ records }, scope) => [
       await records.getMany(scope, 'staff', ['b', 'a', 'b', 'gone']),
       await records.getMany(scope, 'staff', []),
       await records.query(scope, 'staff', { where: { kind: [] } }),
@@ -335,43 +347,43 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(results).toEqual([{ ok: true, value: [{ _id: 'b' }, { _id: 'a' }] }, { ok: true, value: [] }, { ok: true, value: { records: [], next: null } }]);
     expect(lookups(sent).map((s) => (s as string[])[1])).toEqual([`/collections/${STAFF}/records?perspective=latest&ids=b&ids=a&ids=gone&limit=3`, `/collections/${STAFF}/records?perspective=latest&ids=b&ids=a&ids=gone&limit=2&cursor=c1`]);
     const empty = recorder(bound((_m, path) => (path.includes('cursor') ? page([{ _id: 'x', code_key: 'x' }]) : page([], 'c1'))));
-    expect(await inCheck(({ records }, scope) => records.find(scope, 'staff', { code: 'x' }), empty.ops)).toEqual({ ok: true, value: { _id: 'x', code: 'x' } });
+    expect(await inRun(({ records }, scope) => records.find(scope, 'staff', { code: 'x' }), empty.ops)).toEqual({ ok: true, value: { _id: 'x', code: 'x' } });
     expect((empty.sent[1] as string[])[1]).toBe(`/collections/${STAFF}/records?perspective=latest&filter%5Bcode_key%5D=x&limit=1`);
   });
 
   test('拒否の本文は口の結果、宣言のないコレクションと読めない ID のコレクションは呼ぶ側の誤り、ルートに書けない指定は口の未対応にすること', async () => {
     const problem = new Response(JSON.stringify({ code: 'invalid_state', params: { reason: 'condition_unmet' } }), { status: 409 });
-    expect(await inCheck(({ records }, scope) => records.update(scope, 'staff', 'r1', {}), recorder(bound(() => problem)).ops)).toEqual({ ok: false, error: 'invalid_state', params: { reason: 'condition_unmet' } });
+    expect(await inRun(({ records }, scope) => records.update(scope, 'staff', 'r1', {}), recorder(bound(() => problem)).ops)).toEqual({ ok: false, error: 'invalid_state', params: { reason: 'condition_unmet' } });
     const missing = recorder(bound(() => new Response(null, { status: 404 }))).ops;
-    await expect(inCheck(({ records }, scope) => records.list(scope, 'other'), missing)).rejects.toThrow('app_collection_undeclared');
-    await expect(inCheck(({ records }, scope) => records.get(scope, 'other', 'r1'), missing)).rejects.toThrow('app_collection_undeclared');
-    await expect(inCheck(({ records }, scope) => records.list(scope, SHIFT), recorder(() => new Response(null, { status: 403 })).ops)).rejects.toThrow('app_collection_undeclared');
+    await expect(inRun(({ records }, scope) => records.list(scope, 'other'), missing)).rejects.toThrow('app_collection_undeclared');
+    await expect(inRun(({ records }, scope) => records.get(scope, 'other', 'r1'), missing)).rejects.toThrow('app_collection_undeclared');
+    await expect(inRun(({ records }, scope) => records.list(scope, SHIFT), recorder(() => new Response(null, { status: 403 })).ops)).rejects.toThrow('app_collection_undeclared');
 
     const uses: ((ctx: Ctx, scope: AppScope) => Promise<unknown>)[] = [
       ({ records }, scope) => records.query(scope, 'staff', { q: 'x' }),
       ({ records }, scope) => records.query(scope, 'staff', { range: { from: 'a' } }),
       ({ records }, scope) => records.query(scope, 'staff', { where: { done: null } }),
     ];
-    for (const use of uses) await expect(inCheck(use, recorder(bound(() => json({}))).ops)).rejects.toThrow('code_port_unsupported');
+    for (const use of uses) await expect(inRun(use, recorder(bound(() => json({}))).ops)).rejects.toThrow('code_port_unsupported');
   });
 
   test('records の intake を受け付けの項目を読むレコードのルートに組み、購読していないコレクションの ID は forbidden の結果、ないレコードは null、宣言のない名前は例外にすること', async () => {
     const intake = { title: 't', answer: null, name: null, email: 'a@example.com' };
     const read = (answer: Response) => recorder(bound(() => answer));
     const ok = read(json({ _id: 'r1', _intake: intake }));
-    expect(await inCheck(({ records }, scope) => records.intake(scope, 'staff', 'r1'), ok.ops)).toEqual({ ok: true, value: intake });
+    expect(await inRun(({ records }, scope) => records.intake(scope, 'staff', 'r1'), ok.ops)).toEqual({ ok: true, value: intake });
     expect(lookups(ok.sent).map((s) => (s as string[])[1])).toEqual([`/collections/${STAFF}/records/r1?perspective=latest&fields=_intake`]);
-    expect(await inCheck(({ records }, scope) => records.intake(scope, SHIFT, 'r1'), read(json({ _id: 'r1' })).ops)).toEqual({ ok: true, value: null });
-    expect(await inCheck(({ records }, scope) => records.intake(scope, SHIFT, 'gone'), read(new Response(null, { status: 404 })).ops)).toEqual({ ok: true, value: null });
+    expect(await inRun(({ records }, scope) => records.intake(scope, SHIFT, 'r1'), read(json({ _id: 'r1' })).ops)).toEqual({ ok: true, value: null });
+    expect(await inRun(({ records }, scope) => records.intake(scope, SHIFT, 'gone'), read(new Response(null, { status: 404 })).ops)).toEqual({ ok: true, value: null });
     const denied = new Response(JSON.stringify({ code: 'forbidden', params: { target: 'collection' } }), { status: 403 });
-    expect(await inCheck(({ records }, scope) => records.intake(scope, SHIFT, 'r1'), read(denied).ops)).toEqual({ ok: false, error: 'forbidden', params: { target: 'collection' } });
-    await expect(inCheck(({ records }, scope) => records.intake(scope, 'other', 'r1'), read(json({})).ops)).rejects.toThrow('app_collection_undeclared');
+    expect(await inRun(({ records }, scope) => records.intake(scope, SHIFT, 'r1'), read(denied).ops)).toEqual({ ok: false, error: 'forbidden', params: { target: 'collection' } });
+    await expect(inRun(({ records }, scope) => records.intake(scope, 'other', 'r1'), read(json({})).ops)).rejects.toThrow('app_collection_undeclared');
   });
 
   test('state の値の読み書きをインストールの状態の置き場のルートに、占有を公開の API のレコードの :hold と :release に組むこと', async () => {
     const { ops, sent } = recorder((method, path) => (method === 'GET' ? json({ values: { a: 1, b: null } }) : path.endsWith(':hold') ? json({ held: true, holder: null }) : new Response(null, { status: 204 })));
     const target = { collection: COLLECTION, record: 'r1', client: 'tab' };
-    const results = await inCheck(async ({ state }, scope) => [
+    const results = await inRun(async ({ state }, scope) => [
       await state.get(scope, 'a'),
       await state.getMany(scope, ['a', 'b']),
       await state.getMany(scope, []),
@@ -394,7 +406,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('集計の口を環境の key のコレクションのルートに、通知の口を要対応の項目と受信箱のルートに組むこと', async () => {
     const { ops, sent } = recorder(bound((_m, path) => json(path.endsWith(':rollup') ? { rows: [{ page_key: '/a', count: 1 }] } : path.endsWith(':rebuild') ? { count: 2 } : path.endsWith(':batch-resolve') ? { resolved: 1 } : { data: [{ account: 'a', result: 'queued' }] })));
     const notice = { accounts: ['a'], target: { collection: 'staff', record: 'r1' }, key: 'k', kind: 'info' };
-    const results = await inCheck(async ({ records, notify, resolveNotices }, scope) => [
+    const results = await inRun(async ({ records, notify, resolveNotices }, scope) => [
       await records.rollup(scope, 'views', { by: ['page'], order: '-n' }),
       await records.rebuild(scope, 'views', null, [{ page: '/a', n: 1 }]),
       await notify(scope, { ...notice, standing: false } as never),
@@ -414,7 +426,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('経路の要求を区間の値と固定の区間の多い経路で当て、workspace を操作 api、egress を操作 fetch に組むこと', async () => {
     const { ops, sent } = recorder(() => json({ ok: 1 }));
-    const handle = (label: string) => async (_req: Request, ctx: AppContext) => {
+    const handle = (label: string) => async (_req: Request, ctx: AppRouteContext) => {
       const res = await ctx.workspace.fetch(`${API_BASE}/collections/c1/records`, { method: 'POST', body: JSON.stringify({ v: 1 }), headers: { 'content-type': 'application/json' } });
       return Response.json({ label, params: ctx.params, api: await res.json(), egress: await (await ctx.egress('https://x.example/')).text() });
     };
@@ -432,6 +444,102 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     await expect(call('DELETE', '/items/i1')).rejects.toThrow('code_route_unknown');
   });
 
+  test('経路の処理は宣言のパスの区間、query、本文の zod から型の付いた入力を受け、SDK が処理の前に検査した値を渡し、誤りは処理を呼ばずに invalid_input の400にすること', async () => {
+    const app = defineApp({
+      key: 'k',
+      name: 'k',
+      settings: NO_SETTINGS,
+      manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' },
+      routes: {
+        search: { method: 'GET', path: '/pages/:collection/:id', credentials: PERSON, summary: 's', request: { query: z.object({ ids: z.array(z.string()).min(1), limit: z.int().max(10).default(5), dry: z.boolean().optional(), q: z.string().optional() }) }, response: { status: 200 } },
+        apply: { method: 'POST', path: '/proposals/:id:apply', credentials: PERSON, effect: { external: [] }, summary: 's', request: { body: z.object({ kind: z.enum(['title', 'noindex']), reason: z.string().default('') }) }, response: { status: 200 } },
+        close: { method: 'POST', path: '/items/:id:close', credentials: PERSON, effect: { external: [] }, summary: 's', request: { body: z.object({ note: z.string() }).optional() }, response: { status: 200 } },
+      },
+    });
+    const called: unknown[] = [];
+    const code = appServerCode({
+      app,
+      create: () => ({
+        routes: {
+          search: async (_request, { params, query, body }) => {
+            expectTypeOf(params).toEqualTypeOf<Readonly<Record<'collection' | 'id', string>>>();
+            expectTypeOf(query).toEqualTypeOf<{ ids: string[]; limit: number; dry?: boolean | undefined; q?: string | undefined }>();
+            expectTypeOf(body).toEqualTypeOf<undefined>();
+            // @ts-expect-error パスにない区間の名前
+            void params.other;
+            called.push('search');
+            return Response.json({ params, query });
+          },
+          apply: async (request, { params, body }) => {
+            expectTypeOf(params).toEqualTypeOf<Readonly<Record<'id', string>>>();
+            expectTypeOf(body).toEqualTypeOf<{ kind: 'title' | 'noindex'; reason: string }>();
+            return Response.json({ params, body, text: await request.text() });
+          },
+          close: async (_request, { body }) => (expectTypeOf(body).toEqualTypeOf<{ note: string } | undefined>(), Response.json({ body: body ?? null })),
+        },
+      }),
+    });
+    const call = async (method: string, path: string, body?: string) => (await code({ trigger: 'request', request: new Request(`https://w.example${API_BASE}/apps/k${path}`, { method, ...(body !== undefined && { body }) }) }, recorder().ops)) as Response;
+    expect(await (await call('GET', '/pages/news/r1?ids=a&limit=3&dry=true&q=1')).json()).toEqual({ params: { collection: 'news', id: 'r1' }, query: { ids: ['a'], limit: 3, dry: true, q: '1' } });
+    expect((await (await call('GET', '/pages/news/r1?ids=a&ids=b')).json()).query).toEqual({ ids: ['a', 'b'], limit: 5 });
+    expect(await (await call('POST', '/proposals/p1:apply', '{"kind":"title"}')).json()).toEqual({ params: { id: 'p1' }, body: { kind: 'title', reason: '' }, text: '{"kind":"title"}' });
+    expect(await (await call('POST', '/items/i1:close')).json()).toEqual({ body: null });
+    called.length = 0;
+    const limit = await call('GET', '/pages/news/r1?ids=a&limit=x');
+    expect([limit.status, (await limit.json()).issues.map((i: { path: string }) => i.path)]).toEqual([400, ['query.limit']]);
+    const kind = await call('POST', '/proposals/p1:apply', '{"kind":"other"}');
+    expect([kind.status, (await kind.json()).issues.map((i: { path: string }) => i.path)]).toEqual([400, ['body.kind']]);
+    const broken = await call('POST', '/proposals/p1:apply', '{');
+    expect([broken.status, (await broken.json()).issues]).toEqual([400, [{ path: 'body', code: 'invalid', message: 'body_not_json', severity: 'error' }]]);
+    expect((await call('POST', '/proposals/p1:apply')).status).toBe(400);
+    expect(called).toEqual([]);
+  });
+
+  test('公開の API の経路の宣言の入力も、処理の前に検査して型の付いた値で渡すこと', async () => {
+    const app = defineApp({
+      key: 'k',
+      name: 'k',
+      settings: NO_SETTINGS,
+      manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' },
+      deliveryRoutes: { head: { method: 'GET', path: '/head', callers: ['anonymous'], summary: 's', request: { query: z.object({ path: z.string().startsWith('/') }) }, response: { status: 200 } } },
+    });
+    const code = appServerCode({ app, create: () => ({ deliveryRoutes: { head: async (_request, { query }) => (expectTypeOf(query).toEqualTypeOf<{ path: string }>(), Response.json(query)) } }) });
+    const call = async (query: string) => (await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/head?${query}`), delivery: { endUser: null } }, recorder().ops)) as Response;
+    expect(await (await call('path=%2Fa')).json()).toEqual({ path: '/a' });
+    expect((await call('path=a')).status).toBe(400);
+  });
+
+  test('別のモジュールの処理は AppPartOf と AppServerContext で定義の型から名前で引けること', async () => {
+    type Staff = Readonly<{ _id: string; title?: string | null }>;
+    const typedApp = defineApp<Readonly<{ staff: Staff }>>()({
+      key: 'k',
+      name: 'k',
+      settings: NO_SETTINGS,
+      manifest: { manifest_version: 1, runtime: 'hosted', label: 'k' },
+      routes: { title: { method: 'GET', path: '/staff/:id/title', credentials: PERSON, summary: 's', response: { status: 200 } } },
+    });
+    const titleRoute = (ctx: AppServerContext<typeof typedApp>): AppPartOf<typeof typedApp, 'routes', 'title'> => async (_request, route) => {
+      const found = portValue(await ctx.records.get(route.scope, 'staff', route.params.id));
+      expectTypeOf(found).toEqualTypeOf<Staff | null>();
+      return Response.json({ title: found?.title ?? null });
+    };
+    const answer = (_m: string, path: string) => (path === '/app/collections/staff' ? json({ id: COLLECTION, fields: { title: 'title_key' } }) : json({ _id: 's1', title_key: 't' }));
+    const code = appServerCode({ app: typedApp, create: (ctx) => ({ routes: { title: titleRoute(ctx) } }) });
+    expect(await ((await code({ trigger: 'request', request: new Request(`https://w.example${API_BASE}/apps/k/staff/s1/title`) }, recorder(answer).ops)) as Response).json()).toEqual({ title: 't' });
+  });
+
+  test('サイトのページの処理はマニフェストの site_pages の path のキーとメソッドで呼び、処理のないメソッドは405、宣言と処理の過不足は例外にすること', async () => {
+    const site_pages = [{ path: '/join/:code' }] as const;
+    const sitePages = { '/join/:code': { GET: async (_request: Request, ctx: Readonly<{ params: Readonly<Record<string, string>> }>) => Response.json(ctx.params) } } as const;
+    const code = appServerCode(server(() => ({ sitePages }), { manifest: { site_pages } }));
+    const page = (method: string) => ({ trigger: 'request', request: new Request('https://site.example/a/k/join/x', { method }), page: { path: '/join/:code', site: { channel: 'c1', origin: 'https://site.example' }, params: { code: 'x' } } }) as const;
+    expect(await ((await code(page('GET'), recorder().ops)) as Response).json()).toEqual({ code: 'x' });
+    const post = (await code(page('POST'), recorder().ops)) as Response;
+    expect([post.status, post.headers.get('allow')]).toEqual([405, 'GET']);
+    expect(thrown(() => appServerCode(server(() => ({}), { manifest: { site_pages } })))).toMatchObject({ message: 'code_site_page_unhandled: /join/:code', target: '/join/:code' });
+    expect(thrown(() => appServerCode(server(() => ({ sitePages }))))).toMatchObject({ message: 'code_site_page_undeclared: /join/:code', target: '/join/:code' });
+  });
+
   test('要求の caller を経路の文脈の caller に渡し、ない要求は null にすること', async () => {
     const routes = { me: { method: 'GET', path: '/me', credentials: DELEGABLE, summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppRouteDeclaration>>;
     const code = appServerCode(server(() => ({ routes: { me: async (_req: Request, ctx: AppContext) => Response.json({ caller: ctx.caller }) } }), { routes }));
@@ -442,7 +550,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('delivery のある要求を公開の API の経路に当て、本人と区間の値を文脈に渡し、ない要求は管理のルートに当てること', async () => {
     const deliveryRoutes = { plan: { method: 'GET', path: '/plans/:id', callers: ['end_user'], summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
-    const code = appServerCode(server(() => ({ deliveryRoutes: { plan: async (_req: Request, ctx: AppDeliveryContext) => Response.json({ endUser: ctx.endUser, params: ctx.params, same: ctx.scope === ctx.appScope }) } }), { deliveryRoutes }));
+    const code = appServerCode(server(() => ({ deliveryRoutes: { plan: async (_req: Request, ctx: AppDeliveryRouteContext) => Response.json({ endUser: ctx.endUser, params: ctx.params, same: ctx.scope === ctx.appScope }) } }), { deliveryRoutes }));
     const request = () => new Request(`https://api.example${API_BASE}/apps/k/plans/p1`);
     const endUser = { id: 'eu-1', installationId: 'site-1' };
     expect(await ((await code({ trigger: 'request', request: request(), delivery: { endUser } }, recorder().ops)) as Response).json()).toEqual({ endUser, params: { id: 'p1' }, same: true });
@@ -617,10 +725,11 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const answer = (_m: string, path: string) => (path === '/settings/general' ? json({ id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'JPY' }) : json({ id: 'i1', settings: { label: 'saved' } }));
     const settings = { parse: (input: Readonly<Record<string, unknown>>) => ({ label: String(input.label ?? 'default') }) };
     const created: unknown[] = [];
-    const code = appServerCode({ ...server(({ site, settings: s }) => (created.push([site, s]), { check: async () => ({ issues: [], values: null }) })), app: { ...server(() => ({})).app, settings } } as AppServer<{ label: string }>);
+    const base = runner(({ site, settings: s }) => (created.push([site, s]), async () => {}));
+    const code = appServerCode({ ...base, app: { ...base.app, settings } } as AppServer<AppDefinition<{ label: string }>>);
     const { ops, sent } = recorder(answer);
-    await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
-    await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
+    await code(RUN_CALL, ops);
+    await code(RUN_CALL, ops);
     const assembled = [{ id: 'p1', name: 'P', timeZone: 'Asia/Tokyo', weekStart: 1 }, { label: 'saved' }];
     expect(created.slice(1)).toEqual([assembled, assembled]);
     expect(sent.map((s) => (s as string[])[1])).toEqual(['/settings/general', '/app', '/settings/general', '/app']);
@@ -628,25 +737,27 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('組み立てで読まないアプリは1回だけ組み立て、組み立ての時点の値を引かないこと', async () => {
     let created = 0;
-    const code = appServerCode(server(() => ((created += 1), { check: async () => ({ issues: [], values: null }) })));
+    const code = appServerCode(runner(() => ((created += 1), async () => {})));
     const { ops, sent } = recorder();
-    await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
-    await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
+    await code(RUN_CALL, ops);
+    await code(RUN_CALL, ops);
     expect([created, sent]).toEqual([1, []]);
   });
 
   test('組み立ての後に初めて site を読んだ呼び出しは失敗し、次の呼び出しから組み立てに引くこと', async () => {
-    const code = appServerCode(server((ctx) => ({ check: async () => ({ issues: [{ path: 'x', code: ctx.site.timeZone, message: 'm' }], values: null }) })));
+    const zones: string[] = [];
+    const code = appServerCode(runner((ctx) => async () => void zones.push(ctx.site.timeZone)));
     const { ops } = recorder(() => json({ id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 0 }));
-    await expect(code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).rejects.toThrow('code_setup_unread');
-    expect(await code({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).toEqual({ issues: [{ path: 'x', code: 'Asia/Tokyo', message: 'm' }], values: null });
+    await expect(code(RUN_CALL, ops)).rejects.toThrow('code_setup_unread');
+    expect(await code(RUN_CALL, ops)).toEqual({ ok: true });
+    expect(zones).toEqual(['Asia/Tokyo']);
   });
 
   test('settingsOf はインストールの設定値を settings.parse した値を返し、引けない失敗は例外にすること', async () => {
     const settings = { parse: (input: Readonly<Record<string, unknown>>) => ({ size: Number(input.size ?? 1) }) };
-    const withSettings = (create: AppServer<{ size: number }>['create']) => ({ ...server(() => ({})), app: { ...server(() => ({})).app, settings }, create }) as AppServer<{ size: number }>;
     let got: unknown;
-    const code = (ops: CodeOperations) => appServerCode(withSettings(({ settingsOf }) => ({ check: async (scope) => ((got = await settingsOf(scope)), { issues: [], values: null }) })))({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops);
+    const base = runner(({ settingsOf }) => async (scope) => (got = await settingsOf(scope)));
+    const code = (ops: CodeOperations) => appServerCode({ ...base, app: { ...base.app, settings } } as AppServer<AppDefinition<{ size: number }>>)(RUN_CALL, ops);
     await code(recorder(() => json({ id: 'i1', settings: { size: 3 } })).ops);
     expect(got).toEqual({ size: 3 });
     await expect(code(recorder(() => new Response(null, { status: 403 })).ops)).rejects.toThrow('code_api_failed');

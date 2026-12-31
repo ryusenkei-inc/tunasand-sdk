@@ -43,7 +43,7 @@ export function publisherSecretsOf(operations: CodeOperations): AppPublisherSecr
 const isMode = (v: unknown): v is ChannelMode => v === 'live' || v === 'sandbox';
 
 /** アプリの単位の呼び出しの応答（定義のない名前は例外） */
-export async function appCallResponse<S, C>(server: AppServer<S, C>, call: AppCall, request: Request, operations: CodeOperations): Promise<Response> {
+export async function appCallResponse(server: Pick<AppServer, 'inboundDispatch' | 'externalKeyCheck'>, call: AppCall, request: Request, operations: CodeOperations): Promise<Response> {
   const publisher = publisherSecretsOf(operations);
   if (call.kind === 'dispatch') {
     const dispatch = server.inboundDispatch && Object.hasOwn(server.inboundDispatch, call.name) ? server.inboundDispatch[call.name] : undefined;

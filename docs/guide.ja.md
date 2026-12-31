@@ -12,7 +12,7 @@
 
 | エントリポイント | 内容 |
 | --- | --- |
-| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型`AppServer`、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`、`appInvalid`）、アプリの定義を作る`defineApp`、ホスティングするアプリのコードへの変換`appServerCode`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
+| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型（`AppServer`、`AppServerParts`、`AppServerContext`、別のモジュールの部品の型`AppPartOf`）、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`）、アプリの定義を作る`defineApp`、ホスティングするアプリのコードへの変換`appServerCode`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
 | `@tunasand/sdk/app/ports` | 口を提供するアプリと使うアプリの約束（決済、メッセージ、メール、メディア、カレンダー、検索、ホスティング、チャネル、接続、表示名の要求と応答の型と上限） |
 | `@tunasand/sdk/app/manifest` | マニフェストの文書（`tunasand-app.json`）の読み取り`manifestDocumentOf`（Node、ビルド） |
 | `@tunasand/sdk/app/code` | ホスティングするコード（サイト、アプリのサーバー）の呼び出しの種類と操作の型、`defineCode`、`codeErrorOf` |
@@ -343,7 +343,7 @@ pnpm -r --no-bail exec tunasand publish --json
 
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
 - `build`と`check`はネットワークとTunasandの資格を使わない（`check`は`dist/build/server/index.js`を読み込む）
-- コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。`AppServer<S, AppCollections>`にすると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`defineApp`が作る`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
+- コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。定義を`defineApp<AppCollections>()({ … })`で作ると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`defineApp`が作る`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`
@@ -354,29 +354,69 @@ pnpm -r --no-bail exec tunasand publish --json
 
 ### アプリの定義（0.57.0から）
 
-マニフェストの宣言（経路、公開のAPIの経路、`schedules`、`checks`、`list_values`、`event_preview`、`publish_checks`ほか）は、`src/index.ts`の`app`に1回だけ書く。サーバーの部品は、宣言に結び付く処理だけを持つ。`tunasand types --app`と`build`は、同じ完全なマニフェスト（`app.manifest`）を読む。
+マニフェストの宣言（経路、公開のAPIの経路、`schedules`、`checks`、`list_values`、`event_preview`、`publish_checks`ほか）は、`src/index.ts`の`app`に1回だけ書く。サーバーの部品は、宣言の名前のキーに結び付く処理だけを持つ。`tunasand types --app`と`build`は、同じ完全なマニフェスト（`app.manifest`）を読む。型は定義から流れ、処理は型引数と入力の手の解析を書かない。
 
 ```ts
 // src/index.ts（zodを読むので、画面の束（src/screens.tsx）から読まない）
-export const app = defineApp({
+import { defineApp, NO_SETTINGS, PERSON } from '@tunasand/sdk/app/server';
+import { z } from 'zod';
+import type { AppCollections } from './collections.ts';
+
+export const app = defineApp<AppCollections>()({
   key: 'notes',
   name: 'notes',
   settings: NO_SETTINGS,
-  manifest: { manifest_version: 1, runtime: 'hosted', label: 'ノート', schedules: [{ name: 'notes-sweep', every: 'daily' }], publish_checks: ['notes.meta'] },
-  routes: { list: { method: 'GET', path: '/notes', credentials: PERSON, summary: 'List notes.', response: { status: 200 } } },
+  manifest: {
+    manifest_version: 1,
+    runtime: 'hosted',
+    label: 'ノート',
+    collections: [/* note ほか */],
+    schedules: [{ name: 'notes-sweep', every: 'daily' }],
+    checks: [{ collection: 'note', hook: 'save_check', on_error: 'block' }],
+    publish_checks: ['notes.meta'],
+  },
+  routes: {
+    list: { method: 'GET', path: '/notes', credentials: PERSON, summary: 'List notes.', request: { query: z.object({ ids: z.array(z.string()).max(100).optional(), limit: z.int().max(100).default(20) }) }, response: { status: 200 } },
+    apply: { method: 'POST', path: '/notes/:id:apply', credentials: PERSON, effect: { external: [] }, summary: 'Apply a note.', request: { body: z.object({ kind: z.enum(['title', 'body']), reason: z.string().default('') }) }, response: { status: 200 } },
+  },
   deliveryRoutes: { plans: { method: 'GET', path: '/plans', callers: ['end_user'], summary: 'List plans.', response: { status: 200 } } },
 });
 
 // src/hosted.ts
 export { app };
-export default appServerCode({ app, create: () => ({ routes: { list: listNotes }, deliveryRoutes: { plans: listPlans }, jobs: { 'notes-sweep': sweep }, publishChecks: [metaCheck] }) });
+export default appServerCode({
+  app,
+  create: (ctx) => ({
+    routes: {
+      list: async (request, { scope, query }) => Response.json(await listNotes(ctx, scope, query.ids, query.limit)), // query は { ids?: string[]; limit: number }
+      apply: applyNote(ctx), // 別のモジュール
+    },
+    deliveryRoutes: { plans: listPlans },
+    jobs: { 'notes-sweep': { label: '掃除', run: (scope) => sweep(ctx, scope) } },
+    saveChecks: { note: ({ values }) => ({ values: { ...values, title: values.title?.trim() ?? null } }) }, // values は AppCollections の note の値
+    publishChecks: { 'notes.meta': metaCheck },
+  }),
+});
+
+// src/server/apply.ts（別のモジュールの処理は、typeof app と名前から型を引く）
+import { type AppPartOf, appPortResponse, type AppServerContext } from '@tunasand/sdk/app/server';
+import type { app } from '../index.ts';
+
+export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof app, 'routes', 'apply'> => async (request, { scope, params, body }) => {
+  const note = await ctx.records.get(scope, 'note', params.id); // params は { id: string }、レコードは AppCollections の note
+  if (!note.ok) return appPortResponse(request, note);
+  return Response.json({ id: params.id, kind: body.kind }); // body は { kind: 'title' | 'body'; reason: string }
+};
 ```
 
 - `defineApp`はサーバーの`create`を呼ばずに完全な`manifest`を作る。`routes`と`delivery_routes`は`routes`と`deliveryRoutes`（名前→宣言）の並びで作り、名前は線に出ない。`manifest`に書かない`routes`と`delivery_routes`は、書くと型で止まる
+- コレクションの型: `defineApp<AppCollections>()(…)`が`tunasand types --app`の`AppCollections`を定義に1回だけ結ぶ（`src/collections.ts`は`import type`で読む）。サーバーの部品の型（`records`の口、`saveChecks`、`on`の`record.saved`）は定義から引くので、部品と別のモジュールに型引数を書かない。型を結ばない定義は`defineApp(…)`
+- 経路の入力: 宣言の`request`の`query`と`body`は zod で書く。SDKが処理の前に1か所で検査し、処理は`ctx.params`（パスの`:<名前>`の区間、`:<名前>:<操作>`は`<名前>`）、`ctx.query`、`ctx.body`で検査した値（`z.output`）を受ける。宣言のない入力は`undefined`。検査の誤りは処理を呼ばずに`invalid_input`の400（`issues`の`path`は`query.<名前>`か`body.<名前>`、壊れたJSONは`body`の`body_not_json`）。`query`の値は宣言のJSON Schemaの型で読む（`z.array`は繰り返しの値の並び、`z.int`と`z.number`は数、`z.boolean`は`true`と`false`、ほかは文字列）。本文を省けるのは zod の`optional`。公開のAPIの経路の`request`も同じ検査をする（マニフェストには載らない）。処理は`request`の本文も読める
 - マニフェストだけから導く行: `list_values`の`route`と、`kind: 'route'`の指標の`route`は、`routes`に足す（`list_values`は人のログインの、指標は代理にも開くGET）。集計のコレクション（`kind: 'aggregate'`）は`schedules`に`aggregate-<名前>`（`every: 'frequent'`）を足す
-- サーバーの部品の結び付き: `routes`と`deliveryRoutes`のキーは宣言の名前、`jobs`のキーは`schedules`の`name`（`oneTime`の処理は`schedules`にない名前）、`aggregates`のキーは集計のコレクションの名前、`recordListValues`のキーは`list_values`の`key`、`indicators`のキーは`route`の指標の名前、`publishChecks`の`id`は`publish_checks`、`rules`のコレクションは`checks`の`publish_check`の宣言、`preview`は`event_preview: true`。間隔は`schedules`の`every`で、`AppJob`に`frequent`はない
-- 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`recordListValues`、`indicators`、`publishChecks`、`rules`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<S, C, typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
-- 保存の値の型: `AppServer<S, AppCollections>`の`AppCollections`（`tunasand types --app`の出力）で、保存の前の検査は`checkOfSaveChecks<AppCollections>(…, checks)`の`checks`（`SaveChecksOf<AppCollections>`）の`collection`がキーになり、`values`は`AppSavedValues`（レコードの型から`_`で始まるシステムの値を除いた項目の`Partial`）、`record.saved`の`data.declared`と`declaredSaveOf`の結果は`collection`と`changed`の名前が`AppCollections`の名前になる。`AppCollections`に名前のないコレクションと、型を渡さないアプリは、値を絞らない
+- サーバーの部品の結び付きは、すべて宣言の名前のキー: `routes`と`deliveryRoutes`は宣言の名前、`jobs`は`schedules`の`name`（`oneTime`の処理は`schedules`にない名前）、`aggregates`は集計のコレクションの名前、`saveChecks`は`checks`の`save_check`のコレクション、`rules`は`checks`の`publish_check`のコレクション（設定で選んだコレクションはIDのキー）、`publishChecks`は`publish_checks`のID、`recordListValues`は`list_values`の`key`、`indicators`は`route`の指標の名前、`sitePages`は`site_pages`の`path`（値はメソッドごとの処理、ないメソッドは405）、`inbound`は`inbound`の`name`、`preview`は`event_preview: true`。間隔は`schedules`の`every`で、`AppJob`に`frequent`はない
+- 別のモジュールの部品の型: `AppPartOf<typeof app, '<部品>', '<名前>'>`（例: `AppPartOf<typeof app, 'routes', 'apply'>`、`AppPartOf<typeof app, 'saveChecks', 'note'>`）、`create`の引数は`AppServerContext<typeof app>`、部品の全体は`AppServerParts<typeof app>`、別に宣言するサーバーは`AppServer<typeof app>`
+- 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`saveChecks`、`rules`、`publishChecks`、`recordListValues`、`indicators`、`sitePages`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
+- 保存の値の型: `saveChecks`のキーは`AppCollections`の名前で、`values`は`AppSavedValues`（レコードの型から`_`で始まるシステムの値を除いた項目の`Partial`）。答えの`values`は検査が変えた項目だけを返す。`record.saved`の`data.declared`と`declaredSaveOf`の結果は`collection`と`changed`の名前が`AppCollections`の名前になる。`AppCollections`に名前のないコレクションと、型を結ばない定義は、値を絞らない
 
 ## 一括のインポートの命令（0.23.0から）
 
