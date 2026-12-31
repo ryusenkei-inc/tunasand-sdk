@@ -12,7 +12,7 @@
 
 | エントリポイント | 内容 |
 | --- | --- |
-| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型`AppServer`、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、エラーのレスポンス（`appFailure`、`appPortResponse`、`appInvalid`）、ホスティングするアプリのコードへの変換`appServerCode`と`appServerManifest`。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
+| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型`AppServer`、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、エラーのレスポンス（`appFailure`、`appPortResponse`、`appInvalid`）、ホスティングするアプリのコードへの変換`appServerCode`と`appServerManifest`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
 | `@tunasand/sdk/app/ports` | 口を提供するアプリと使うアプリの約束（決済、メッセージ、メール、メディア、カレンダー、検索、ホスティング、チャネル、接続、表示名の要求と応答の型と上限） |
 | `@tunasand/sdk/app/manifest` | マニフェストの文書（`tunasand-app.json`）の読み取り`manifestDocumentOf`（Node、ビルド） |
 | `@tunasand/sdk/app/code` | ホスティングするコード（サイト、アプリのサーバー）の呼び出しの種類と操作の型、`defineCode`、`codeErrorOf` |
