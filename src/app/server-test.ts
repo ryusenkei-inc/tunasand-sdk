@@ -5,8 +5,10 @@
    - testScope(): 口の呼び出しの scope
    - serverTestRoutes(app.routes, handlers, context?)、serverTestDeliveryRoutes(app.deliveryRoutes, handlers, context?): 経路の処理を宣言の名前と型の付いた入力で呼び、宣言の zod で検査した応答を受ける
    - serverTestContext(app, ports?): AppServerContext<typeof app>（渡さない口はメモリの口、口はメソッドの一部を渡せ、渡さない口とメソッドを読むと例外）
+   - serverTestCode(server, operations?): サーバーを配る入口と同じ appServerCode の変換で、偽の公開の API と操作の上で呼ぶ（request、deliver、provide、screen、check と code）
    口の ID と型は入口 app/server */
 
+export { type ServerTestApiRequest, type ServerTestCode, serverTestCode, type ServerTestDeliveryInit, type ServerTestOperations, type ServerTestRequestInit } from './server-test/code.ts';
 export { serverTestContext, type ServerTestPorts, testScope } from './server-test/context.ts';
 export { memoryEvents, memoryFiles, memoryNotify, memoryState } from './server-test/ports.ts';
 export { serverTestDeliveryRoutes, serverTestRoutes, type ServerTestRouteCall, type ServerTestRouteInput, type ServerTestRouteResponse } from './server-test/routes.ts';

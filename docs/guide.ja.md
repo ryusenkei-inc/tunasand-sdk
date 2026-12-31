@@ -31,7 +31,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
 | `@tunasand/sdk/app/artifact` | ビルドの出力を検査して公開する成果物にする`buildArtifact`と、索引のダイジェスト`siteDigestOf`（Node。枠組みのアダプターとその試験が使う） |
 | `@tunasand/sdk/app/screen-test` | `tunasand build`の`dist/`の画面を、画面のホストと同じ文書とCSPでブラウザーに開いて確かめる`screenProblems`（Node。ブラウザーは`playwright-core`をアプリの試験が起こす） |
-| `@tunasand/sdk/app/server-test` | サーバーの処理の試験の部品。本物の口と同じ型のメモリの口（`memoryRecords<AppCollections>`、`memoryState`、`memoryNotify`、`memoryEvents`、`memoryFiles`）と、`create`の引数を組む`serverTestContext`、経路の処理を宣言の名前で呼ぶ`serverTestRoutes`と`serverTestDeliveryRoutes`、口に渡す`testScope` |
+| `@tunasand/sdk/app/server-test` | サーバーの処理の試験の部品。本物の口と同じ型のメモリの口（`memoryRecords<AppCollections>`、`memoryState`、`memoryNotify`、`memoryEvents`、`memoryFiles`）と、`create`の引数を組む`serverTestContext`、経路の処理を宣言の名前で呼ぶ`serverTestRoutes`と`serverTestDeliveryRoutes`、口に渡す`testScope`、サーバーを配る入口と同じ変換で偽の公開のAPIの上で呼ぶ`serverTestCode` |
 | `@tunasand/sdk/app/eslint` | アプリのESLintの設定`tunasandApp`（公開のSDKの入口だけを読む、画面の束にzodを入れない、APIの経路を文字で書かない） |
 | `@tunasand/sdk/app/tsconfig.json` | アプリのTypeScriptの設定（`extends`で読む） |
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
@@ -332,7 +332,7 @@ npx tunasand logout
 アプリのテンプレート（1つのアプリの1つのリポ）を複製して作る。命令はどれも1つのアプリ（`--dir`、既定は今のディレクトリ）を対象とし、複数のアプリは`pnpm -r`で流す。
 
 ```sh
-# src/hosted.ts（既定のエクスポートがコード、app は src/index.ts の app をそのまま出す）と src/screens.tsx を束ね、dist/ を作り直す
+# 実行の入口（src/hosted.ts、なければ src/server/index.ts の既定のエクスポートのサーバーから作る既定の入口）と src/screens.tsx を束ね、dist/ を作り直す
 npx tunasand build [--dir <アプリ>] [--env-dir <dir>]
 # コレクションのあるアプリ: src/index.ts の app のマニフェストのコレクションの型を src/collections.ts に書く（build は要らない。--check はずれの検査）
 npx tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]
@@ -344,6 +344,7 @@ npx tunasand publish [--org <組織>] [--app <ID か短い名前>] [--dir <ア�
 pnpm -r --no-bail exec tunasand publish --json
 ```
 
+- 実行の入口（0.63.0から）: `build`は、`src/hosted.ts`がなければ`src/server/index.ts`の既定のエクスポート（`AppServer<typeof app>`）を`appServerCode`で変換し、その`app`を出す入口を作って束ねる。`src/hosted.ts`（既定のエクスポートがコード、`app`が`src/index.ts`の`app`）があればそれを入口にする。どちらもなければ`app_entry_missing`で止まる
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
 - `build`と`check`はネットワークとTunasandの資格を使わない（`check`は`dist/build/server/index.js`を読み込む）
 - コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。定義を`defineApp<AppCollections>()({ … })`で作ると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`defineApp`が作る`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
@@ -385,9 +386,12 @@ export const app = defineApp<AppCollections>()({
   deliveryRoutes: { plans: { method: 'GET', path: '/plans', callers: ['end_user'], summary: 'List plans.', response: { status: 200 } } },
 });
 
-// src/hosted.ts
-export { app };
-export default appServerCode({
+// src/server/index.ts（tunasand build が既定の入口で appServerCode に渡す。src/hosted.ts は書かない）
+import type { AppServer } from '@tunasand/sdk/app/server';
+import { app } from '../index.ts';
+import { applyNote } from './apply.ts';
+
+const server: AppServer<typeof app> = {
   app,
   create: (ctx) => ({
     routes: {
@@ -399,7 +403,9 @@ export default appServerCode({
     saveChecks: { note: ({ values }) => ({ values: { ...values, title: values.title?.trim() ?? null } }) }, // values は AppCollections の note の値
     publishChecks: { 'notes.meta': metaCheck },
   }),
-});
+};
+
+export default server;
 
 // src/server/apply.ts（別のモジュールの処理は、typeof app と名前から型を引く）
 import { type AppPartOf, appPortResponse, type AppServerContext } from '@tunasand/sdk/app/server';
@@ -427,7 +433,7 @@ export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof a
 
 ```ts
 import { portValue } from '@tunasand/sdk/app/server';
-import { memoryRecords, serverTestContext, serverTestRoutes, testScope } from '@tunasand/sdk/app/server-test';
+import { memoryRecords, serverTestCode, serverTestContext, serverTestRoutes, testScope } from '@tunasand/sdk/app/server-test';
 import { expect, it } from 'vitest';
 import type { AppCollections } from '../collections.ts';
 import { app } from '../index.ts';
@@ -449,6 +455,16 @@ it('口のメソッドの一部を渡し、経路を宣言の名前で呼ぶこ�
   if (renamed.ok) expect(renamed.body.title).toBe('b'); // 宣言の response の body の zod で検査した値
   expect((await call('rename', { params: { note: 'n1' }, body: { title: '' } })).status).toBe(400); // 処理の前の検査
 });
+
+// src/server/index.test.ts（配る入口と同じ変換で、偽の公開の API の上で呼ぶ）
+import server from './index.ts';
+
+it('一覧を公開の API から読んで返すこと', async () => {
+  const { request } = serverTestCode(server, {
+    api: ({ method, url }) => (method === 'GET' && url.pathname === '/app/collections/note' ? Response.json({ id: 'col-note', fields: {} }) : Response.json({ data: [], next_cursor: null })),
+  });
+  expect((await request('/notes?limit=5', { caller: { account: 'acc-1' } })).status).toBe(200);
+});
 ```
 
 - `memoryRecords<C>(seed?, options?)`: `AppRecordsPort<C>`。`seed`はコレクションの名前ごとのレコード（渡した値と別のコピーで持つ）。読み取り（`get`、`getMany`、`list`、`query`、`find`）は`C`にある名前を`C[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す
@@ -463,6 +479,11 @@ it('口のメソッドの一部を渡し、経路を宣言の名前で呼ぶこ�
   - 本物の経路と同じく、`query`はURLに、`body`はJSONの本文にして処理の前に宣言のzodで検査し、誤りは処理を呼ばずに`invalid_input`の400を返す
   - 応答は`{ ok, status, headers, body }`。`ok`が`true`の`body`は宣言の`response`の`body`のzodで検査した値（宣言がなければ`unknown`、合わなければ`server_test_response_invalid`の例外）、`ok`が`false`の`body`はJSONの本文。JSONでない本文は文字列、空の本文は`undefined`
   - `context`は処理の文脈の一部。渡さない`scope`（と公開のAPIの経路の`appScope`）は`testScope()`、`caller`と`endUser`は`null`、`workspace`、`egress`、`visible`は呼ぶと`server_test_port_unset`の例外。`handlers`にない名前は`server_test_route_unset`の例外（`route`が名前）
+- `serverTestCode(server, operations?)`（0.63.0から）: サーバー（`AppServer<typeof app>`）を、`build`の既定の入口と同じ`appServerCode`の変換で、偽の操作の上で呼ぶ。返す値は次のとおり
+  - `request(route, init?)`、`deliver(route, init?)`: 管理のAPIと公開のAPIの経路（`route`は`/v0/apps/<短い名前>`からの相対、`init`は`RequestInit`）。`init.caller`は呼んだ人（省くと人のない呼び出し）、`init.endUser`はエンドユーザーの代理の本人（省くと`null`）
+  - `provide(port, method, input)`: コアが呼ぶポートの操作（`input`はJSONにする値か、multipartの`FormData`）。`screen(apiOrigin?)`: エンドユーザーの画面の部品（既定のオリジンは`https://api.example.jp`）。`check(name, input)`: 保存と公開の前の検査の答え
+  - `code`と`operations`: 変換したコードと渡す操作（イベントと定期の処理は`code(call, operations)`で呼ぶ）。応答を返さない呼び出しは`server_test_response_expected`、検査の答えでなければ`server_test_checked_expected`の例外
+  - `operations`の`api`は公開のAPIの偽（操作`open`の`api`）で、`{ method, path, url, headers, body }`（`path`は`/v0`からの相対で検索を含み、`url`はそのURL、`body`は本文の文字列か`null`）を受ける。`call`、`fetch`は操作のまま、`log`は省くと何もしない。渡さない操作を呼ぶと`server_test_operation_unset`の例外（`operation`が名前。公開のAPIは`open:api`）
 - `testScope()`: 口と処理の`scope`に渡す値（メモリの口は読まない）
 
 ## 一括のインポートの命令（0.23.0から）
