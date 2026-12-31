@@ -4,7 +4,7 @@ import { BRIDGE_NAMESPACE as ns, BRIDGE_VERSION as v, type EmbedSlot } from '../
 import { DEFAULT_CURRENCY } from '@tunasand/spec/tax';
 
 /* 画面の確かめの試験のホスト（app/screen-test の文書が読む。SDK のビルドが束ね、画面の確かめが文字で返す）
-   - window.openScreen で画面を開き、window.press でボタンを押し、window.select で流れの段を選ぶ。記録は window.screenLog
+   - window.openScreen で画面を開き、window.press でボタンを押し、window.select で流れの段を選ぶ（押す瞬間の木で引き、描き直しで消えていたら押さず false）。記録は window.screenLog
    - 依頼の応答: 確認は承諾、API の依頼は200で、本文は window.screenFixtures の fixtures（'<メソッド> <パス>' から本文の表）、ほかは空 */
 
 type Json = Record<string, unknown>;
@@ -17,8 +17,8 @@ type HostWindow = Window & {
   openScreen?: (screen: string, slot: string, dialog: boolean, id: string | null, section: boolean) => Promise<void>;
   buttons?: () => string[];
   steps?: () => string[];
-  select?: (id: string) => void;
-  press?: (label: string) => void;
+  select?: (id: string) => boolean;
+  press?: (label: string) => boolean;
 };
 
 const host = window as HostWindow;
@@ -123,11 +123,18 @@ host.steps = () => {
   const flow = t && flowOf(t);
   return flow ? stepIdsOf(flow) : [];
 };
+// 押す対象は、押す瞬間の木から引く。描き直しで消えていたら押さずに false を返す
 host.select = (id) => {
-  const flow = flowOf(tree()!);
-  current!.port.postMessage({ ns, v, kind: 'event', name: 'invoke', data: { handler: flow!.props.onSelect, value: id } });
+  const t = tree();
+  const flow = t && flowOf(t);
+  if (!flow) return false;
+  current!.port.postMessage({ ns, v, kind: 'event', name: 'invoke', data: { handler: flow.props.onSelect, value: id } });
+  return true;
 };
 host.press = (label) => {
-  const button = buttonsOf(tree()!).find((b) => b.label === label);
-  current!.port.postMessage({ ns, v, kind: 'event', name: 'invoke', data: { handler: button!.onPress, value: null } });
+  const t = tree();
+  const button = t && buttonsOf(t).find((b) => b.label === label);
+  if (!button) return false;
+  current!.port.postMessage({ ns, v, kind: 'event', name: 'invoke', data: { handler: button.onPress, value: null } });
+  return true;
 };
