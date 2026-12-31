@@ -332,7 +332,7 @@ npx tunasand logout
 ```sh
 # src/hosted.ts（既定のエクスポートがコード、app がマニフェスト）と src/screens.tsx を束ね、dist/ を作り直す
 npx tunasand build [--dir <アプリ>] [--env-dir <dir>]
-# コレクションのあるアプリ: dist/ のマニフェストのコレクションの型を src/collections.ts に書く（--check はずれの検査）
+# コレクションのあるアプリ: src/hosted.ts のマニフェストのコレクションの型を src/collections.ts に書く（build は要らない。--check はずれの検査）
 npx tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]
 # dist/ のマニフェストを JSON Schema に当て、画面の束の読み込みを確かめる（--manifest はそのファイルだけ）
 npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
@@ -344,7 +344,7 @@ pnpm -r --no-bail exec tunasand publish --json
 
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
 - `build`と`check`はネットワークとTunasandの資格を使わない
-- コレクションの型: `tunasand types --app`は、`build`の`dist/`のマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。`AppServer<S, AppCollections>`にすると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
+- コレクションの型: `tunasand types --app`は、`build`と同じ手順で`src/hosted.ts`から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。`AppServer<S, AppCollections>`にすると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリでも先に型を作れる。`src/collections.ts`がない間は、コードの束がそのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`

@@ -1,3 +1,4 @@
+import type { AppManifestDocument } from '../app/manifest.ts';
 import { checkOrganizationAppManifests } from '../gen/console/sdk.gen.ts';
 import type { AppManifest, AppManifestChecked } from '../gen/console/types.gen.ts';
 import { CLI_VERSION } from '../internal/accountClient.ts';
@@ -6,7 +7,7 @@ import { appKeyClientOf, cliSessionOf, type ConsoleClient, consoleOriginOf, orga
 import { isUuid } from '../internal/wire.ts';
 import { ORGANIZATION_KEY_ALG, signOrganizationJwt } from './site.ts';
 
-/* tunasand types --app の取得: tunasand build が書いたマニフェストをコンソールの check_organization_app_manifests で検査し、コレクションの name ごとの値の JSON Schema を受ける
+/* tunasand types --app の取得: src/hosted.ts から作ったマニフェスト（登録の形）をコンソールの check_organization_app_manifests で検査し、コレクションの name ごとの値の JSON Schema を受ける
    - 資格: TUNASAND_PUBLISH_KEY の組織の鍵（CI。組織は ID）か tunasand login
    - 組織: --org か TUNASAND_ORG（ID かスラッグ） */
 
@@ -41,7 +42,7 @@ async function organizationClientOf(orgRef: string | undefined, consoleRef: stri
 
 /** マニフェスト（登録の形）の検査の応答（コレクションの name ごとの values_schema と delivered_values_schema。資格の不足は文） */
 export async function checkedManifestOf(
-  manifest: AppManifest,
+  manifest: AppManifestDocument,
   name: string | null,
   options: Readonly<{ org?: string; console?: string }>,
   env: Env,
@@ -49,5 +50,5 @@ export async function checkedManifestOf(
 ): Promise<AppManifestChecked | Readonly<{ error: string }>> {
   const access = await organizationClientOf(options.org || env.TUNASAND_ORG, options.console, env, fetcher);
   if ('error' in access) return access;
-  return checkOrganizationAppManifests({ client: access.client.api, path: { organization: access.org }, body: { name, manifest } });
+  return checkOrganizationAppManifests({ client: access.client.api, path: { organization: access.org }, body: { name, manifest: manifest as AppManifest } }); // 生成の本文の型は readonly を持たない
 }

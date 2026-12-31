@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { build as esbuild } from 'esbuild';
 import schema from '@tunasand/spec/schemas/tunasand-app.schema.json' with { type: 'json' };
-import { type AppManifest, manifestDocumentOf } from '../app/manifest.ts';
+import { type AppManifest, type AppManifestDocument, manifestDocumentOf } from '../app/manifest.ts';
 import { BUILD_FILE } from '../app/build.ts';
 import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
 import { buildSite } from './artifact/site.ts';
@@ -89,20 +89,29 @@ async function buildScreens(dir: string, out: string): Promise<void> {
   if (zod) throw new Error(MESSAGES.uiZod(zod));
 }
 
-/** アプリの dist/ を作り直す */
-async function buildApp(dir: string, envDir: string, env: Env): Promise<number> {
+/** src/hosted.ts の app（登録の形のマニフェストと短い名前） */
+export type HostedApp = Readonly<{ name: string | null; manifest: AppManifestDocument }>;
+
+/** <dir>/src/hosted.ts を <server>/index.js に束ねて読み、app を返す（build と tunasand types --app。失敗は文） */
+export async function hostedAppOf(dir: string, server: string): Promise<HostedApp | Readonly<{ error: string }>> {
   const entry = join(dir, HOSTED_ENTRY);
-  if (!existsSync(entry)) return (console.error(MESSAGES.entryMissing(entry)), APP_EXIT_CODES.failed);
-  const out = join(dir, APP_DIST.dir);
-  const server = join(out, APP_DIST.build, 'server');
-  rmSync(out, { recursive: true, force: true });
+  if (!existsSync(entry)) return { error: MESSAGES.entryMissing(entry) };
   mkdirSync(server, { recursive: true });
   await esbuild({ entryPoints: [entry], outfile: join(server, ENTRY), bundle: true, format: 'esm', platform: 'neutral', target: 'es2024', minify: true, legalComments: 'none', logLevel: 'error' });
   const { app } = (await import(pathToFileURL(join(server, ENTRY)).href)) as HostedEntry;
-  if (!app?.manifest) return (console.error(MESSAGES.appMissing(entry)), APP_EXIT_CODES.failed);
-  if (app.manifest.runtime !== 'hosted') return (console.error(MESSAGES.notHosted(entry)), APP_EXIT_CODES.failed);
-  writeFileSync(join(out, APP_DIST.manifest), `${JSON.stringify(manifestDocumentOf(app.manifest), null, 2)}\n`);
-  writeFileSync(join(out, APP_DIST.app), `${JSON.stringify({ name: app.name ?? null }, null, 2)}\n`);
+  if (!app?.manifest) return { error: MESSAGES.appMissing(entry) };
+  if (app.manifest.runtime !== 'hosted') return { error: MESSAGES.notHosted(entry) };
+  return { name: app.name ?? null, manifest: manifestDocumentOf(app.manifest) };
+}
+
+/** アプリの dist/ を作り直す */
+async function buildApp(dir: string, envDir: string, env: Env): Promise<number> {
+  const out = join(dir, APP_DIST.dir);
+  rmSync(out, { recursive: true, force: true });
+  const app = await hostedAppOf(dir, join(out, APP_DIST.build, 'server'));
+  if ('error' in app) return (console.error(app.error), APP_EXIT_CODES.failed);
+  writeFileSync(join(out, APP_DIST.manifest), `${JSON.stringify(app.manifest, null, 2)}\n`);
+  writeFileSync(join(out, APP_DIST.app), `${JSON.stringify({ name: app.name }, null, 2)}\n`);
   const description = join(out, APP_DIST.build, BUILD_FILE);
   writeFileSync(description, `${JSON.stringify({ version: 1, entry: ENTRY, server: 'server' }, null, 2)}\n`);
 

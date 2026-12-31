@@ -63,14 +63,21 @@ describe('tunasand build', () => {
     expect(existsSync(dist('ui'))).toBe(false);
   });
 
-  it('コレクションのあるアプリも資格とネットワークなしで作り、型はtunasand types --appがマニフェストの検査の応答から書くこと', { timeout: 60_000 }, async () => {
-    const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
+  it('コレクションのあるアプリも資格とネットワークなしで作り、型を書かないこと', { timeout: 60_000 }, async () => {
     const offline = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
     put({ 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [], collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }) });
     expect(await build()).toBe(0);
     expect(await check()).toBe(0);
     expect(offline).not.toHaveBeenCalled();
     expect(existsSync(join(dir, 'src/collections.ts'))).toBe(false);
+  });
+
+  it('tunasand types --appは、dist/とbuildの成功を要らず、src/hosted.tsから作ったマニフェストの検査の応答から型を書くこと', { timeout: 60_000 }, async () => {
+    const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
+    put({ 'src/hosted.ts': `import type { AppCollections } from './collections.ts';\nexport type Items = AppCollections['items'];\n${hostedOf({ ...MANIFEST, collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] })}` });
+    expect(await build()).toBe(1);
+    expect(lines.join('\n')).toContain('app_screens_missing');
+    rmSync(join(dir, 'dist'), { recursive: true, force: true });
 
     const config = join(dir, '.config');
     mkdirSync(config);
@@ -88,6 +95,11 @@ describe('tunasand build', () => {
     expect(await requests[0]!.json()).toMatchObject({ name: 'sample', manifest: { collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] } });
     expect(readFileSync(join(dir, 'src/collections.ts'), 'utf8')).toContain('export interface Items {\n_id: string\nsize?: number\n}');
     expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG, '--check'], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
+    expect(existsSync(join(dir, 'dist'))).toBe(false);
+
+    put({ 'src/hosted.ts': `import { COLLECTION_NAMES } from './gone.ts';\nexport const names = COLLECTION_NAMES;\n${hostedOf(MANIFEST)}` });
+    expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG], env, fetcher)).toBe(TYPES_EXIT_CODES.failed);
+    expect(requests).toHaveLength(2);
   });
 
   it.each([

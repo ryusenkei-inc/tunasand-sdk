@@ -1,13 +1,13 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { AppManifest } from '../gen/console/types.gen.ts';
 import type { Schema } from '../gen/workspace/types.gen.ts';
 import { accountClientOf } from '../internal/accountClient.ts';
 import { API_BASE } from '../internal/apiBase.ts';
 import { apiSend } from '../internal/apiClient.ts';
 import { LoginError } from '../internal/login/session.ts';
 import { terminal } from '../internal/terminal.ts';
-import { APP_DIST } from './app.ts';
+import { hostedAppOf } from './app.ts';
 import { checkedManifestOf } from './appTypes.ts';
 import { appTypesSourceOf, ConflictingDefinitionError, typesSourceOf } from './typesSource.ts';
 
@@ -15,8 +15,9 @@ import { appTypesSourceOf, ConflictingDefinitionError, typesSourceOf } from './t
    tunasand types --out <ファイル> [--check]: プロジェクトの配信の値の型
    - 取得: GET /v0/schema（get_schema）の resolved_collections の delivered_values_schema
      資格は api と同じ（tunasand login と project use、CI は TUNASAND_WORKSPACE_URL と TUNASAND_ACCOUNT_TOKEN）
-   tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]: アプリのコレクションの保存の値の型（既定は <アプリ>/src/collections.ts）
-   - 取得: tunasand build の dist/ のマニフェストを、コンソールの check_organization_app_manifests で検査した応答の values_schema（appTypes.ts）
+   tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]: アプリのコレクションのレコードの型（既定は <アプリ>/src/collections.ts）
+   - 取得: build と同じ hostedAppOf で src/hosted.ts から作ったマニフェストを、コンソールの check_organization_app_manifests で検査した応答の record_values_schema（appTypes.ts）
+     dist/ と build の成功を要らない（型の生成の前に build が通らないアプリでも作れる）
    - build、check、publish はこの命令を呼ばず、ネットワークを読まない。出力はコミットする
    - --check: 書き込まず、ファイルが生成の結果と違えばずれ（CI と pre-push で、サーバーのスキーマの変更に気づく）
    - 終了の状態: TYPES_EXIT_CODES（サーバーに届かないときは unreachable で、呼ぶ側が検査を省くかを決められる） */
@@ -32,7 +33,6 @@ export const TYPES_EXIT_CODES = { ok: 0, drift: 1, failed: 2, unreachable: 3 } a
 /** 標準出力と標準エラーの文 */
 const MESSAGES = {
   usage: 'usage: tunasand types --out <file> [--check] | --app [--dir <app>] [--org <org>] [--out <file>] [--check]',
-  notBuilt: (dir: string) => `app_not_built: ${dir}（tunasand build）`,
   fetchFailed: (status: number, body: string) => `fetch_failed: ${status} ${body.slice(0, 200)}`,
   invalidResponse: `invalid_response: ${API_BASE}/schema response has no resolved_collections`,
   unreachable: (reason: string) => `workspace_unreachable: ${reason}`,
@@ -85,18 +85,20 @@ async function projectSourceOf(env: Env, fetcher: typeof fetch): Promise<string 
   return 'code' in schema ? schema : typesSourceOf(schema);
 }
 
-/** アプリのマニフェストの検査の応答からアプリのコレクションの型（失敗は終了の状態と文。接続の失敗は unreachable） */
+/** アプリのマニフェストの検査の応答からアプリのコレクションの型（マニフェストは build と同じ hostedAppOf で一時のディレクトリに束ねて読む。失敗は終了の状態と文。接続の失敗は unreachable） */
 async function appSourceOf(dir: string, args: Args, env: Env, fetcher: typeof fetch): Promise<string | Failure> {
-  const dist = join(dir, APP_DIST.dir);
-  const file = join(dist, APP_DIST.manifest);
-  if (!existsSync(file)) return { code: TYPES_EXIT_CODES.failed, message: MESSAGES.notBuilt(dist) };
-  const manifest = JSON.parse(readFileSync(file, 'utf8')) as AppManifest;
-  const { name } = JSON.parse(readFileSync(join(dist, APP_DIST.app), 'utf8')) as Readonly<{ name: string | null }>;
+  const server = mkdtempSync(join(tmpdir(), 'tunasand-types-'));
   try {
-    const checked = await checkedManifestOf(manifest, name, args, env, fetcher);
+    const app = await hostedAppOf(dir, server);
+    if ('error' in app) return { code: TYPES_EXIT_CODES.failed, message: app.error };
+    const checked = await checkedManifestOf(app.manifest, app.name, args, env, fetcher).catch((e: unknown): Failure => ({
+      code: e instanceof LoginError ? TYPES_EXIT_CODES.failed : TYPES_EXIT_CODES.unreachable,
+      message: e instanceof LoginError ? e.message : MESSAGES.unreachable(messageOf(e)),
+    }));
+    if ('code' in checked) return checked;
     return 'error' in checked ? { code: TYPES_EXIT_CODES.failed, message: checked.error } : await appTypesSourceOf(checked);
-  } catch (e) {
-    return { code: e instanceof LoginError ? TYPES_EXIT_CODES.failed : TYPES_EXIT_CODES.unreachable, message: e instanceof LoginError ? e.message : MESSAGES.unreachable(messageOf(e)) };
+  } finally {
+    rmSync(server, { recursive: true, force: true });
   }
 }
 
