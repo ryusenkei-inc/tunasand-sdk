@@ -3,6 +3,7 @@ import type { AggregateRange, AggregateValues, AppPortFailure, AppPortResult, Ap
 import type { AppPageRequest, AppWriteOptions } from '../server/types.ts';
 
 type Row = Record<string, unknown>;
+type Write = Readonly<{ collection: string; row: Row }>;
 type WhereValue = NonNullable<AppRecordQuery['where']>[string];
 type Bound = Exclude<Extract<WhereValue, object>, readonly unknown[]>;
 
@@ -19,7 +20,7 @@ export type MemoryRecordsSeed<C> = { readonly [K in keyof C & string]?: readonly
  * - unbound: bound が false のコレクションの名前
  * - intake: intake の答え（なければ null）
  * - search: q が当たる項目の key（コレクションの名前ごと。宣言の題の項目と search を定義した項目）。ないコレクションで q を使うと server_test_search_unset の例外
- * - unique: find が使える一意の組の項目の key（コレクションの名前ごとに組の一覧）。ないコレクションで find を使うと server_test_unique_unset の例外
+ * - unique: 一意の組の項目の key（コレクションの名前ごとに組の一覧）。create、createLinked、update は組の値が同じ行があれば duplicate_id で書かない（組の項目のどれかが空の行は重ならない）。ないコレクションで find を使うと server_test_unique_unset の例外
  */
 export type MemoryRecordsOptions = Readonly<{
   collectionIds?: Readonly<Record<string, string>>;
@@ -109,6 +110,7 @@ function pageOf<R>(rows: readonly R[], { cursor, limit }: AppPageRequest): AppPo
  * - create は id（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、_created_at と _updated_at（ISO 8601 の UTC。options.createdAt は _created_at に入る）、_version（1）、_transition_id（null）を付ける。seed の _id と日時はそのまま持つ
  * - update は送った項目だけを置き換えて _version を進め、_updated_at を改める（options.createdAt は今の作成の日時より前のときだけ改める）。conditionOf で書き込みの条件にできる
  * - 書き込みの条件 when は、レコードの版の一致と、重なりの不在（absent、where、except、overlaps）を判定する。外れは invalid_state の condition_unmet
+ * - create、createLinked、update は options.unique の組の値が同じ行があれば duplicate_id で書かない（createLinked はどれかが重なれば何も作らない）
  * - query は where（一致、値の一覧、範囲）と q（options.search の項目に、大文字小文字と全角半角とかなの違いを問わず当てる）。find は options.unique の組の項目で1件（組に合わない key は invalid_input）
  * - 宣言を知らないと本物に揃えられない操作は、server_test_ で始まる例外にする: q（server_test_search_unset）、find（server_test_unique_unset）、range と rollup（server_test_unsupported）
  * - rebuild は呼び出しを rebuilds に残して行の数を返す（集計の行は保存しない）
@@ -141,16 +143,27 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
   };
   const overlapping = ({ absent, where, except, overlaps }: AppRecordAbsence) =>
     rowsOf(absent).some((row) => row._id !== except && matchesWhere(row, where) && (overlaps === undefined || (compare(row[overlaps.start], overlaps.to) === -1 && compare(row[overlaps.end], overlaps.from) === 1)));
-  const created = (collection: string, values: Readonly<Record<string, unknown>>, createdAt?: string): string => {
+  const newRow = (values: Readonly<Record<string, unknown>>, createdAt?: string): Row & Readonly<{ _id: string }> => {
     const time = writeTime();
     const at = new Date(time).toISOString();
-    const id = newUuidV7(time);
-    rowsOf(collection).push({ ...values, _id: id, _created_at: createdAt ?? at, _updated_at: at, _version: 1, _transition_id: null });
-    return id;
+    return { ...values, _id: newUuidV7(time), _created_at: createdAt ?? at, _updated_at: at, _version: 1, _transition_id: null };
+  };
+  /** 一意の組の値が、保存した行か先に書く行（pending）のほかの行と同じか */
+  const duplicated = ({ collection, row }: Write, pending: readonly Write[] = []): boolean => {
+    const others = [...rowsOf(collection), ...pending.filter((write) => nameOf(write.collection) === nameOf(collection)).map((write) => write.row)].filter((other) => other._id !== row._id);
+    const filled = (field: string) => row[field] !== null && row[field] !== undefined;
+    return (unique[nameOf(collection)] ?? []).some((set) => set.every(filled) && others.some((other) => set.every((field) => other[field] === row[field])));
+  };
+  /** 一意の組が重ならなければ書く（どれかが重なれば何も書かない） */
+  const written = (writes: readonly Write[]): boolean => {
+    if (writes.some((write, index) => duplicated(write, writes.slice(0, index)))) return false;
+    for (const { collection, row } of writes) rowsOf(collection).push(row);
+    return true;
   };
   const recordsPage = <K extends string>(result: AppPortResult<AppRecordPage<Row>>): AppPortResult<AppRecordPage<AppRecordOf<C, K>>> =>
     result.ok ? ok({ next: result.value.next, records: result.value.records.map((row) => recordOf<C, K>(row)) }) : result;
   const conditionUnmet = () => failure('invalid_state', { reason: 'condition_unmet' });
+  const duplicateId = () => failure('duplicate_id');
 
   return {
     rebuilds,
@@ -175,15 +188,21 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
       const row = newestFirst(rowsOf(collection)).find((one) => keys.every((field) => one[field] === values[field]));
       return ok(row ? recordOf<C, K>(row) : null);
     },
-    create: async (_scope, collection, values, when, writeOptions) => (unmet(when) ? conditionUnmet() : ok({ id: created(collection, values, writeOptions?.createdAt) })),
+    create: async (_scope, collection, values, when, writeOptions) => {
+      if (unmet(when)) return conditionUnmet();
+      const row = newRow(values, writeOptions?.createdAt);
+      return written([{ collection, row }]) ? ok({ id: row._id }) : duplicateId();
+    },
     createLinked: async (_scope, collection, values, linked) => {
-      const id = created(collection, values);
-      return ok({ id, linked: linked.map((link) => created(link.collection, { ...link.values, [link.field]: id })) });
+      const row = newRow(values);
+      const links = linked.map((link) => ({ collection: link.collection, row: newRow({ ...link.values, [link.field]: row._id }) }));
+      return written([{ collection, row }, ...links]) ? ok({ id: row._id, linked: links.map((link) => link.row._id) }) : duplicateId();
     },
     update: async (_scope, collection, id, values, when, writeOptions) => {
       const row = rowOf(collection, id);
       if (!row) return failure('not_found');
       if (unmet(when)) return conditionUnmet();
+      if (duplicated({ collection, row: { ...row, ...values } })) return duplicateId();
       Object.assign(row, values, backdatedOf(row, writeOptions), { _updated_at: new Date(writeTime()).toISOString(), _version: (typeof row._version === 'number' ? row._version : 0) + 1 });
       return ok(undefined);
     },
