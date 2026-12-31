@@ -1,5 +1,5 @@
 import { instantOf, plainDateOf } from '../../internal/temporal.ts';
-import { BRIDGE_APP_PAGE_NAME, BRIDGE_CAN_AREAS, BRIDGE_CHANNEL_KIND, BRIDGE_SETTINGS_AREAS, type EmbedSlot, isEmbedPath } from './protocol.ts';
+import { BRIDGE_APP_PAGE_NAME, BRIDGE_CAN_AREAS, BRIDGE_CHANNEL_KIND, BRIDGE_FILE_AUDIENCES, BRIDGE_SETTINGS_AREAS, type EmbedSlot, isEmbedPath } from './protocol.ts';
 
 /* remote DOM の部品の木
    画面のコードは見えない iframe の中で動き、部品の木の変更を橋渡しの依頼 render で送る。ワークスペースはこの一覧の部品と属性だけを描く
@@ -313,7 +313,7 @@ export const REMOTE_COMPONENTS = {
   DateTimeField: { props: { ...FIELD, value: 'instant', min: 'instant', max: 'instant', onChange: 'event' }, required: ['onChange'], children: 'none' },
   NumberField: { props: { ...FIELD, value: 'number', min: 'number', max: 'number', unit: 'text', format: { enum: ['count', 'money', 'percent'] }, placeholder: 'text', onChange: 'event' }, required: ['onChange'], children: 'none' },
   TimeField: { props: { ...FIELD, value: 'time', onChange: 'event' }, required: ['onChange'], children: 'none' },
-  FileField: { props: { ...FIELD, accept: list({ enum: REMOTE_FILE_KINDS }, REMOTE_FILE_KINDS.length), audience: { enum: ['self', 'entitled', 'public'] }, maxBytes: 'number', multiple: 'boolean', value: 'key', values: list('key', REMOTE_TREE_LIMIT.options), ratio: { enum: REMOTE_IMAGE_RATIOS }, recommended: { shape: { width: 'number', height: 'number' }, required: ['width', 'height'] }, onChange: 'event', onUpload: 'event' }, required: ['accept', 'audience', 'onChange'], children: 'none' },
+  FileField: { props: { ...FIELD, accept: list({ enum: REMOTE_FILE_KINDS }, REMOTE_FILE_KINDS.length), audience: { enum: BRIDGE_FILE_AUDIENCES }, maxBytes: 'number', multiple: 'boolean', value: 'key', values: list('key', REMOTE_TREE_LIMIT.options), ratio: { enum: REMOTE_IMAGE_RATIOS }, recommended: { shape: { width: 'number', height: 'number' }, required: ['width', 'height'] }, onChange: 'event', onUpload: 'event' }, required: ['accept', 'audience', 'onChange'], children: 'none' },
   Select: { props: { ...FIELD, value: 'key', multiple: 'boolean', values: list('key', REMOTE_TREE_LIMIT.options), options: list(SELECT_OPTION), placeholder: 'text', clearable: 'boolean', onChange: 'event', onQuery: 'event', onMore: 'event' }, required: ['options', 'onChange'], children: 'none' },
   BooleanField: { props: { label: 'text', description: 'text', error: 'text', value: 'boolean', disabled: 'boolean', onChange: 'event' }, required: ['label', 'onChange'], children: 'none' },
   SecretField: { props: { label: 'text', description: 'text', secret: 'key', disabled: 'boolean', onChange: 'event' }, required: ['label', 'secret'], children: 'none' },

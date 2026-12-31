@@ -12,6 +12,7 @@
    - resize と theme は frame と外の画面（自分の DOM を描く iframe）だけの口で、remote DOM の画面のコードからは読まない
    製品の改名: 外に見える名前（メッセージの頭）はこのファイルの BRIDGE_NAMESPACE の1か所 */
 import type { RemoteEventValue, RemoteFormat } from './remote.ts';
+import { AppRouteMethodSchema, EmbedSlotSchema, FileAudienceSchema, SettingsAreaSchema } from '../../gen/app/schemas.gen.ts';
 
 /** メッセージの名前の頭（外に見える識別子、改名はここだけ） */
 export const BRIDGE_NAMESPACE = 'tunasand.bridge';
@@ -22,8 +23,8 @@ export const BRIDGE_VERSION = 2;
 /** 依頼の返事を待つ時間の既定（ミリ秒） */
 export const BRIDGE_TIMEOUT_MS = 10_000;
 
-/** 外の画面を置けるスロット（マニフェストの ui の slot のうち、ワークスペースの iframe に描くもの。record.tab はレコードとエンドユーザーの詳細のタブ、record.edit はレコードの編集の画面、record.editor はコレクションの編集の画面の本文の全体、channel.create と channel.detail はチャネルの種類の作成のダイアログと詳細のタブ、channel.tab はチャネルの詳細にほかのアプリが足すタブ、channel.delete はチャネルの詳細の削除の確認のダイアログ、record.create と record.delete はコレクションの一覧の作成と編集、削除の確認のダイアログ、field.aid は編集の画面の項目の入力の補助。本体の contract の EMBED_SLOTS と同じ値） */
-export const EMBED_SLOTS = ['record.panel', 'page', 'list.action', 'dashboard', 'record.field', 'settings', 'dialog', 'record.tab', 'record.edit', 'record.editor', 'channel.create', 'channel.detail', 'channel.tab', 'channel.delete', 'record.create', 'record.delete', 'field.aid'] as const;
+/** 外の画面を置けるスロット（マニフェストの ui の slot のうち、ワークスペースの iframe に描くもの。record.tab はレコードとエンドユーザーの詳細のタブ、record.edit はレコードの編集の画面、record.editor はコレクションの編集の画面の本文の全体、channel.create と channel.detail はチャネルの種類の作成のダイアログと詳細のタブ、channel.tab はチャネルの詳細にほかのアプリが足すタブ、channel.delete はチャネルの詳細の削除の確認のダイアログ、record.create と record.delete はコレクションの一覧の作成と編集、削除の確認のダイアログ、field.aid は編集の画面の項目の入力の補助。文書の EmbedSlot） */
+export const EMBED_SLOTS = EmbedSlotSchema.enum;
 
 /** 外の画面を置けるスロット */
 export type EmbedSlot = (typeof EMBED_SLOTS)[number];
@@ -41,7 +42,7 @@ export const BRIDGE_TEXT_MAX = 200;
 export const EMBED_PATH_MAX = 512;
 
 /** API の依頼（サーバーのないアプリ）のメソッド */
-export const BRIDGE_API_METHODS = ['GET', 'POST', 'PATCH', 'DELETE'] as const;
+export const BRIDGE_API_METHODS = AppRouteMethodSchema.enum;
 
 /** API の依頼のメソッド */
 export type BridgeApiMethod = (typeof BRIDGE_API_METHODS)[number];
@@ -135,7 +136,7 @@ export type BridgeDownloadFile = Readonly<{ file: string }>;
 export const isBridgeDownloadBytes = (v: unknown): v is string => typeof v === 'string' && v.length <= Math.ceil(BRIDGE_DOWNLOAD_LIMIT.bytes / 3) * 4 && v.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
 
 /** 渡すファイルの見せる範囲（self は作った人と管理者、entitled は権利のあるエンドユーザー、public は公開） */
-export const BRIDGE_FILE_AUDIENCES = ['self', 'entitled', 'public'] as const;
+export const BRIDGE_FILE_AUDIENCES = FileAudienceSchema.enum;
 
 /** 渡すファイルの見せる範囲 */
 export type BridgeFileAudience = (typeof BRIDGE_FILE_AUDIENCES)[number];
@@ -174,7 +175,7 @@ export type BridgeTarget =
   | Readonly<{ kind: 'installation'; app: string }>;
 
 /** 行き先 settings の設定の領域 */
-export const BRIDGE_SETTINGS_AREAS = ['general', 'content', 'apps', 'integrations', 'data', 'end_users', 'kpi'] as const;
+export const BRIDGE_SETTINGS_AREAS = SettingsAreaSchema.enum;
 
 /** 行き先 settings の設定の領域 */
 export type BridgeSettingsArea = (typeof BRIDGE_SETTINGS_AREAS)[number];

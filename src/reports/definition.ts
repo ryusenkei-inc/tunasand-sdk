@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type * as Gen from '../gen/workspace/types.gen.ts';
+import { RecordSummarySchema, ReportBucketSchema, ReportChartSchema, ReportConditionOpSchema, ReportMeasuredValueSchema, ReportPeriodUnitSchema, ReportPickSchema } from '../gen/workspace/schemas.gen.ts';
 import type { IndicatorValue } from '../app/server/types.ts';
 import { Temporal } from 'temporal-polyfill';
 import type { Immutable } from '../internal/immutable.ts';
@@ -37,25 +38,25 @@ export const REPORT_LIMITS = {
 
 /** 期間の区切り（week は月曜から） */
 export type ReportBucket = Immutable<Gen.ReportBucket>;
-export const REPORT_BUCKETS = ['day', 'week', 'month', 'quarter', 'year'] as const satisfies readonly ReportBucket[];
+export const REPORT_BUCKETS = ReportBucketSchema.enum;
 
 /** 最初に開く表示（bar は足し合わせられる値なら積み上げ、そうでなければ並べる。trend は折れ線） */
 export type ReportChart = Immutable<Gen.ReportChart>;
-export const REPORT_CHARTS = ['table', 'bar', 'trend', 'donut'] as const satisfies readonly ReportChart[];
+export const REPORT_CHARTS = ReportChartSchema.enum;
 
 /** 値の表示（diff_previous、ratio_previous、cumulative は期間の軸の並びの上だけ） */
-export const REPORT_SHOWS = ['value', 'share_total', 'share_row', 'share_column', 'diff_previous', 'ratio_previous', 'cumulative'] as const;
+export const REPORT_SHOWS = ReportMeasuredValueSchema.properties.show.enum;
 export type ReportShow = (typeof REPORT_SHOWS)[number];
 /** 期間の軸の並びの上だけで計算する表示 */
 export const REPORT_PERIOD_SHOWS: ReadonlySet<ReportShow> = new Set(['diff_previous', 'ratio_previous', 'cumulative']);
 
 /** 条件の比べ方（between は values の [下限, 上限] で両端を含む） */
 export type ReportConditionOp = Immutable<Gen.ReportConditionOp>;
-export const REPORT_CONDITION_OPS = ['in', 'not_in', 'filled', 'empty', 'between'] as const satisfies readonly ReportConditionOp[];
+export const REPORT_CONDITION_OPS = ReportConditionOpSchema.enum;
 
 /** 人の別のコレクションのレコードの選び方（作成の日時の最初か最新） */
 export type ReportPick = Immutable<Gen.ReportPick>;
-export const REPORT_PICKS = ['first', 'latest'] as const satisfies readonly ReportPick[];
+export const REPORT_PICKS = ReportPickSchema.enum;
 
 /** 項目の値をまとめる集計 */
 export const REPORT_AGGREGATES = ['sum', 'avg', 'min', 'max'] as const;
@@ -63,7 +64,7 @@ export type ReportAggregate = (typeof REPORT_AGGREGATES)[number];
 
 /** 相対の期間の単位 */
 export type ReportPeriodUnit = Immutable<Gen.ReportPeriodUnit>;
-export const REPORT_PERIOD_UNITS = ['month', 'quarter', 'year'] as const satisfies readonly ReportPeriodUnit[];
+export const REPORT_PERIOD_UNITS = ReportPeriodUnitSchema.enum;
 
 /** 期間に置く日時のうち、レコードの作成と更新の日時 */
 export const REPORT_SYSTEM_TIMES = ['_created_at', '_updated_at'] as const;
@@ -334,7 +335,7 @@ export const summaryRequestOf = (d: ReportDefinition, range: Readonly<{ from: st
  * - source: 元のコレクションかアクティビティがない、field: 元の項目がないか数え方に使えない
  * - forbidden: 呼んだ人が元か、軸と絞り込みでたどるコレクションのすべての行か、項目を読めない
  */
-export const SUMMARY_REASONS = ['source', 'field', 'forbidden'] as const;
+export const SUMMARY_REASONS = RecordSummarySchema.properties.values.items.properties.reason.anyOf[0].enum;
 export type SummaryReason = (typeof SUMMARY_REASONS)[number];
 
 /** 軸のまとまり（value は区切りの最初の日、選択肢の値、真偽の true と false、参照先の ID。null は値のない行。label は選択肢の表示名と参照先の題で、ほかは null） */
@@ -373,7 +374,7 @@ export type SummaryValue = Readonly<{
  * - forbidden: 呼んだ主体がそのプロジェクトのメンバーシップを持たないか、数える権限がない
  * - unavailable: 同じ組織の通常のプロジェクトでない（移管、削除、サンドボックス）か、応答が待ち時間の内に返らない
  */
-export const UNCOUNTED_PROJECT_REASONS = ['forbidden', 'unavailable'] as const;
+export const UNCOUNTED_PROJECT_REASONS = RecordSummarySchema.properties.projects.properties.uncounted.items.properties.reason.enum;
 export type UncountedProjectReason = (typeof UNCOUNTED_PROJECT_REASONS)[number];
 
 /** 範囲を複数のプロジェクトにした集計の、数えたプロジェクトと数えなかったプロジェクト（ID は本文の projects の順） */

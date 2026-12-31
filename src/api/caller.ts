@@ -1,4 +1,5 @@
 import { appRoutePathOf } from '../app/server/values.ts';
+import type { AppRouteMethod } from '../gen/app/types.gen.ts';
 import { type ApiClient, apiCall, DataApiError } from '../internal/apiClient.ts';
 import { PROBLEM_CONTENT_TYPE } from '../internal/wire.ts';
 
@@ -10,7 +11,7 @@ import { PROBLEM_CONTENT_TYPE } from '../internal/wire.ts';
  * - app: 操作を出すアプリの名前空間、path: 名前空間からの相対のパスとクエリ
  * - 操作を出すアプリがないか止めた環境は404の DataApiError
  */
-export const callAppOperation = <T>(client: ApiClient, app: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: `/${string}`, body?: unknown): Promise<T> => apiCall<T>(client, method, appRoutePathOf(app, path), body);
+export const callAppOperation = <T>(client: ApiClient, app: string, method: AppRouteMethod, path: `/${string}`, body?: unknown): Promise<T> => apiCall<T>(client, method, appRoutePathOf(app, path), body);
 
 /** 公開の API の失敗を、アプリの経路の応答にする（同じ状態と problem+json の本文。届かなかった失敗とほかの例外は投げ直す） */
 export function apiFailureResponse(error: unknown): Response {

@@ -38,9 +38,9 @@ export type UploadResumeStore = Readonly<{
 
 export type UploadFileOptions = Readonly<{
   /** library はライブラリーのファイル（既定）、import はインポートの元の一時のファイル */
-  purpose?: 'library' | 'import';
+  purpose?: UploadFilesData['body']['purpose'];
   /** ライブラリーのファイルの公開の範囲（既定 public） */
-  audience?: 'public' | 'entitled' | 'self';
+  audience?: UploadFilesData['body']['audience'];
   /** ファイルの出どころ（記録だけ。既定 api） */
   via?: UploadFilesData['body']['via'];
   signal?: AbortSignal;
@@ -72,7 +72,7 @@ export type UploadedFile = Pick<ApiFile, 'id'> & Partial<Omit<ApiFile, 'id'>>;
 /** 再開のキー（名前、大きさ、lastModified） */
 export const uploadKeyOf = (file: Readonly<{ name: string; size: number; lastModified: number }>): string => JSON.stringify([file.name, file.size, file.lastModified]);
 
-type Run = Readonly<{ api: ApiClient; client: ReturnType<typeof createApiClient>; file: File; purpose: 'library' | 'import'; options: UploadFileOptions; used: { id?: string } }>;
+type Run = Readonly<{ api: ApiClient; client: ReturnType<typeof createApiClient>; file: File; purpose: NonNullable<UploadFilesData['body']['purpose']>; options: UploadFileOptions; used: { id?: string } }>;
 
 const abortedOf = (signal: AbortSignal | undefined): unknown => signal?.reason ?? new DOMException('aborted', 'AbortError');
 

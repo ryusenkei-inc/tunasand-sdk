@@ -7,6 +7,7 @@ import type * as Gen from '../../gen/app/types.gen.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
 import type { ListPage } from '../../api/pages.ts';
 import type { Immutable } from '../../internal/immutable.ts';
+import { ViewCalendarSchema } from '../../gen/workspace/schemas.gen.ts';
 
 /** 口の ID（マニフェストの requires と provides に書く名前） */
 export const DISPLAY_NAMES_PORT = 'tunasand:display-names@1';
@@ -71,12 +72,6 @@ async function workspaceListAll<T>(workspace: WorkspaceClient, path: `/api/${str
 
 /** 設定値のないアプリの設定値の解釈 */
 export const NO_SETTINGS: AppSettings<Readonly<Record<string, never>>> = { parse: () => ({}) };
-
-/** 常駐でない通知の種類 */
-const APP_NOTICE_KINDS = ['review', 'returned', 'mention', 'conversation', 'booking', 'task'] as const;
-
-/** 通知のメールの種類 */
-const APP_MAIL_KINDS = ['record_received', 'record_assigned'] as const;
 
 /** 通知の上限（accountsMax は宛先の数、keyMaxChars はキーの字数、shownMax と shownDays は受信箱の表示、keepDays と logKeepDays は保存の日数） */
 const NOTICE_LIMITS = { accountsMax: 50, keyMaxChars: 200, shownMax: 100, shownDays: 30, keepDays: 90, logKeepDays: 365 } as const satisfies Readonly<Record<string, number>>;
@@ -180,7 +175,7 @@ const IDENTIFY_TICKET_TTL_MS = 10 * 60_000;
 export const IDENTIFY_RETURN_PARAM = 'identity';
 
 /** カレンダーのカードの項目の数の上限 */
-export const CALENDAR_CARD_MAX = 3;
+export const CALENDAR_CARD_MAX = ViewCalendarSchema.properties.cards.maxItems;
 
 /** カレンダーの項目の元の名前 */
 export const calendarFieldSource = (f: CalendarField): string => `field:${f.collection}.${f.field}`;
@@ -212,15 +207,12 @@ export const boundedList = (defaultOrder: string, size: CollectionSize): ListSpe
 /** 行の数に上限のある一覧の上限のキー */
 type CollectionSize = NonNullable<ListSpec['bounded']>['size'];
 
-/** アプリの設定値の問題のコード */
-type SettingProblemCode = 'text' | 'integer_min' | 'integer_max' | 'boolean' | 'text_list' | 'choice' | 'duplicate' | 'required' | 'shape' | 'row_text';
-
 /** アプリの設定値の問題（key は設定値のキー、params は文に差し込む値。コアは name で見分ける） */
 export class SettingProblem extends Error {
   readonly key: string;
-  readonly problem: SettingProblemCode;
+  readonly problem: Gen.SettingProblemCode;
   readonly params: Readonly<Record<string, ParamValue>>;
-  constructor(key: string, problem: SettingProblemCode, params: Readonly<Record<string, ParamValue>> = {}) {
+  constructor(key: string, problem: Gen.SettingProblemCode, params: Readonly<Record<string, ParamValue>> = {}) {
     super(`app setting ${key}: ${problem}${Object.keys(params).length ? ` ${JSON.stringify(params)}` : ''}`);
     this.name = 'SettingProblem';
     this.key = key;

@@ -1,4 +1,5 @@
 import type { Inline, InlineComponent, Link, Mark, _Schema0 as List, TextStyle, TunasandRichText } from '../gen/rich-text.ts';
+import type { StyleKind } from '../gen/app/types.gen.ts';
 
 /* 本文 → HTML: サイトとアプリがブロックの JSON を自分で解釈しなくて済むようにする描画
    型: 本文の値の JSON Schema（@tunasand/spec の schemas/rich-text.schema.json）から生成した型
@@ -31,7 +32,7 @@ export type RenderOptions = Readonly<{
   /** ファイルの URL（なし・null は描画しない） */
   file?(file: BodyFile): Readonly<{ url: string }> | null;
   /** 名前に対応する CSS の値（undefined は元の値） */
-  named?(kind: 'color' | 'background' | 'size', name: string): string | undefined;
+  named?(kind: StyleKind, name: string): string | undefined;
   /** 名前のついた装飾の class */
   styleClass?(name: string): string;
   /** コンポーネントの描画（null は既定の描画） */
@@ -56,7 +57,7 @@ const isSafeHref = (href: string): boolean => SAFE_HREF.test(href);
 
 const CSS_COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.%\s,/]+\)|hsla?\(\s*[\d.%\sdeg,/]+\)|[a-z]{3,20})$/i;
 const CSS_SIZE = /^(\d{1,4}(\.\d{1,3})?(%|px|em|rem|pt)|xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i;
-const isSafeCssValue = (kind: 'color' | 'background' | 'size', value: string): boolean => (kind === 'size' ? CSS_SIZE : CSS_COLOR).test(value.trim());
+const isSafeCssValue = (kind: StyleKind, value: string): boolean => (kind === 'size' ? CSS_SIZE : CSS_COLOR).test(value.trim());
 
 const CSS_PROPERTY = { color: 'color', background: 'background-color', size: 'font-size' } as const;
 

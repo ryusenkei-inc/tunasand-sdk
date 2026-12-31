@@ -1,5 +1,6 @@
 import { log, logCode, logId } from '@ryusenkei/core';
 import type { Collection } from '../internal/schemaDocument.ts';
+import type { IssueSeverity } from '../gen/app/types.gen.ts';
 import { isRecord } from '../internal/guards.ts';
 import { listParams, type ListQuery, type Page, type QueryParams, searchParamsOf } from './query.ts';
 import type { ChangesPage } from './changes.ts';
@@ -57,7 +58,7 @@ const errorFieldsOf = (body: string): ErrorFields => {
 };
 
 /** エラーの本文の検査の結果の1件（API の Issue と同じ形。このクライアントは契約のパッケージに依存しない） */
-type Issue = Readonly<{ path: string; code: string; message: string; params?: Readonly<Record<string, string | number>>; severity: 'error' | 'warning' }>;
+type Issue = Readonly<{ path: string; code: string; message: string; params?: Readonly<Record<string, string | number>>; severity: IssueSeverity }>;
 
 /**
  * 配信 API の取得の失敗

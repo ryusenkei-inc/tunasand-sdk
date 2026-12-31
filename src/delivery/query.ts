@@ -1,6 +1,8 @@
 import type { ListPage } from '../api/pages.ts';
 import type { Collection, FieldDef } from '../internal/schemaDocument.ts';
 import { isRecord } from '../internal/guards.ts';
+import type { FilterOp } from '../gen/app/types.gen.ts';
+import { FilterOpSchema } from '../gen/app/schemas.gen.ts';
 import type { FieldPath } from './fields.ts';
 import type { EntitledField, FieldsOf, Item, SingleValue, UndeliveredField } from './values.ts';
 
@@ -20,9 +22,6 @@ type Scalar<F extends FieldDef> = F extends { type: 'reference' } ? string : Non
 
 /** 演算ごとの値（in は値の配列、exists は値あり・なしの真偽） */
 type Ops<V, O extends FilterOp> = Readonly<{ [K in O]?: K extends 'in' ? readonly V[] : K extends 'exists' ? boolean : V }>;
-
-/** 絞り込みの演算（サーバーが実装する範囲） */
-type FilterOp = 'eq' | 'ne' | 'in' | 'gte' | 'lte' | 'begins' | 'exists';
 
 /** 項目の種類ごとの絞り込みの値（値だけの指定は一致） */
 type FilterValue<F extends FieldDef> = F extends UndeliveredField | EntitledField
@@ -78,7 +77,7 @@ export type Page<I = Item> = ListPage<I>;
 /** どのコレクションの一覧の指定も受け取る形（型の検査は ListQuery の側） */
 type QueryShape = Readonly<{ limit?: number; cursor?: string | null; order?: readonly string[]; ids?: readonly string[]; fields?: readonly string[]; filter?: Readonly<Record<string, unknown>> }>;
 
-const OPS: readonly FilterOp[] = ['eq', 'ne', 'in', 'gte', 'lte', 'begins', 'exists'];
+const OPS: readonly FilterOp[] = FilterOpSchema.enum;
 
 /** クエリの組（配列の値はパラメーターの繰り返し） */
 export type QueryParams = Readonly<Record<string, string | readonly string[]>>;

@@ -1,5 +1,6 @@
 import type { SegmentCondition } from '../app/server/declarations.ts';
 import { collectionByRef, type CollectionSchema, fieldByRef } from '../internal/schemaDocument.ts';
+import { SegmentSchema } from '../gen/workspace/schemas.gen.ts';
 
 /* セグメントの条件の値の部品（形の検査はサーバーが行う） */
 
@@ -14,8 +15,11 @@ export type SegmentPredicate = Exclude<SegmentItem, { op: unknown }>;
 /** 入れ子の組み合わせ（述語を持つだけで、さらに入れ子にはしない） */
 export type SegmentPredicateGroup = Extract<SegmentItem, { op: unknown }>;
 
-/** セグメントの上限 */
-export const SEGMENT_LIMITS = { predicatesMax: 20, segmentsMax: 200, nameMaxChars: 50, descriptionMaxChars: 200, activityDaysMax: 365, activityTimesMax: 1000, pageMax: 500, matchMax: 50 } as const satisfies Readonly<Record<string, number>>;
+const SEGMENT_ITEMS = SegmentSchema.properties.condition.properties.items;
+const ACTIVITY_PREDICATE = SEGMENT_ITEMS.items.anyOf[0].oneOf[2].properties;
+
+/** セグメントの上限（述語の数とアクティビティの日数と回数は文書の Segment） */
+export const SEGMENT_LIMITS = { predicatesMax: SEGMENT_ITEMS.maxItems, segmentsMax: 200, nameMaxChars: 50, descriptionMaxChars: 200, activityDaysMax: ACTIVITY_PREDICATE.days.maximum, activityTimesMax: ACTIVITY_PREDICATE.times.maximum, pageMax: 500, matchMax: 50 } as const satisfies Readonly<Record<string, number>>;
 
 /** 条件の述語の一覧（入れ子を開く） */
 export const predicatesOf = (condition: SegmentCondition): readonly SegmentPredicate[] => condition.items.flatMap((item) => ('kind' in item ? [item] : item.items));

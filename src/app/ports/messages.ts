@@ -1,7 +1,6 @@
 import type * as Gen from '../../gen/app/types.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
-import type { FileMessage, MessageMediaState, MessageRecipient, MessageSkipReason, ReceivedMediaSource } from './types.ts';
-import { allOf } from '../../internal/allOf.ts';
+import type { FileMessage, MessageRecipient, ReceivedMediaSource } from './types.ts';
 
 /* メッセージの送受信のポートの値（型は文書 app.json の生成）
    - 中身に Blob を持つ型と、名前空間つきの本文（kind が `<名前空間>.<名前>`）を含む型はここで書く（文書の文字列の kind では本文の種類で絞れない） */
@@ -10,10 +9,6 @@ import { allOf } from '../../internal/allOf.ts';
 export const MESSAGE_RECEIVED = 'message.received';
 /** 画像と動画の取り込みの済んだイベント */
 export const MESSAGE_MEDIA_READY = 'message.media_ready';
-/** 取り込みの結果 */
-const MESSAGE_MEDIA_STATES = allOf<MessageMediaState>()(['ready', 'failed']);
-/** 送信しない理由 */
-const MESSAGE_SKIP_REASONS = allOf<MessageSkipReason>()(['no_identity', 'blocked', 'no_consent', 'suppressed', 'no_channel', 'test_environment', 'reply_unavailable', 'rate_limited']);
 
 /**
  * 上限（1回の送信のメッセージの数、テキストの字数、URL の字数、名前空間つきの本文のバイト数、受信の操作のデータの字数、

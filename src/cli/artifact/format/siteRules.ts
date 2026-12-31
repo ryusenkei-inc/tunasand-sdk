@@ -5,27 +5,12 @@
    パスは索引の静的ファイルと同じ正規の形（sitePathOf の結果）で比べる。型は文書 app.json の生成 */
 
 import type { SiteHeaderRule, SiteMediaRule, SiteRedirectRule, SiteRuleHeader, SiteRuleProblem, SiteRules, SiteRulesResult } from '../../../gen/app/types.gen.ts';
+import { SiteRedirectStatusSchema, SiteRuleHeaderSchema } from '../../../gen/app/schemas.gen.ts';
 
 /** 規則で付けられるヘッダー（小文字）。応答の意味、Cookie、CORS、中継、基盤のヘッダーは含めない */
-const SITE_RULE_HEADERS = [
-  'cache-control',
-  'content-disposition',
-  'content-language',
-  'content-security-policy',
-  'content-security-policy-report-only',
-  'cross-origin-embedder-policy',
-  'cross-origin-opener-policy',
-  'cross-origin-resource-policy',
-  'link',
-  'permissions-policy',
-  'referrer-policy',
-  'strict-transport-security',
-  'x-content-type-options',
-  'x-frame-options',
-  'x-robots-tag',
-] as const;
+const SITE_RULE_HEADERS = SiteRuleHeaderSchema.enum;
 
-const SITE_REDIRECT_STATUSES = [301, 302, 307, 308] as const;
+const SITE_REDIRECT_STATUSES = SiteRedirectStatusSchema.enum;
 
 /** 上限（値の長さは文字数） */
 const SITE_RULES_MAX = {

@@ -1,7 +1,7 @@
-import type { ImageAspect, ImageFormat, ImageQuality, MediaCompleted, MediaFailure, MediaFailureCode, MediaReportedUsage, SpeechFormat, SpeechRequest, SpeechVoice, TranscriptionOutcome, TranscriptionTimestamps } from './types.ts';
+import type { ImageAspect, ImageFormat, ImageQuality, MediaCompleted, MediaFailure, MediaFailureCode, MediaReportedUsage, SpeechRequest, SpeechVoice, TranscriptionOutcome, TranscriptionTimestamps } from './types.ts';
 import type { AppScope } from '../server/declarations.ts';
 import type { ImageInputTokenKind } from '../../gen/app/types.gen.ts';
-import { allOf } from '../../internal/allOf.ts';
+import { ImageAspectSchema, ImageFormatSchema, SpeechFormatSchema } from '../../gen/app/schemas.gen.ts';
 import type { CodeFetchInit } from '../code.ts';
 import type { PortFileReference, PortFileUrl } from './files.ts';
 
@@ -52,10 +52,9 @@ export function mediaFailureOfStatus(status: number): MediaFailureCode | null {
   return 'unsupported';
 }
 
-export const IMAGE_ASPECTS = allOf<ImageAspect>()(['1:1', '3:2', '2:3', '16:9', '9:16']);
-const IMAGE_QUALITIES = allOf<ImageQuality>()(['draft', 'standard', 'high']);
-export const IMAGE_FORMATS = allOf<ImageFormat>()(['png', 'webp', 'jpeg']);
-export const SPEECH_FORMATS = allOf<SpeechFormat>()(['mp3', 'wav', 'opus']);
+export const IMAGE_ASPECTS = ImageAspectSchema.enum;
+export const IMAGE_FORMATS = ImageFormatSchema.enum;
+export const SPEECH_FORMATS = SpeechFormatSchema.enum;
 
 /** 完了のイベント（ポートを uses に書いたアプリの on に配る） */
 const MEDIA_COMPLETED_EVENTS = { transcription: 'transcription.completed', image_generation: 'image_generation.completed', speech_synthesis: 'speech_synthesis.completed' } as const satisfies Readonly<Record<MediaCompleted['kind'], string>>;

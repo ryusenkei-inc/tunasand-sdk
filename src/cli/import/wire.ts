@@ -1,6 +1,8 @@
 /* 一括のインポートとエクスポートの線の上の値（エクスポートのアーカイブの形、追加の行の数、再送）
    対象、追加の行の数、形の名前が文書（@tunasand/spec）と同じであることは cli/openapi-contract.test.ts が確かめる */
 
+import { ImportSchema } from '../../gen/workspace/schemas.gen.ts';
+
 /** 一括のエクスポートの形（成果物の1行目のマニフェストの format と version） */
 export const EXPORT_FORMAT = { name: 'tunasand-export', version: 1 } as const;
 
@@ -11,7 +13,7 @@ export const EXPORT_BUNDLE = { jsonl: 'export.jsonl', filesDir: 'files/' } as co
 export const IMPORT_ROWS_PER_APPEND = 50;
 
 /** インポートの対象 */
-export const IMPORT_TARGETS = ['records', 'end_users', 'settings'] as const;
+export const IMPORT_TARGETS = ImportSchema.properties.target.enum;
 export type ImportTarget = (typeof IMPORT_TARGETS)[number];
 
 /** 読み取りの再送の回数と、最初の待ち（ミリ秒、回ごとに倍） */

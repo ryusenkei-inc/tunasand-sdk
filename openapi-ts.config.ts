@@ -9,6 +9,9 @@ import { defineConfig, type Plugins } from '@hey-api/openapi-ts';
 /** 文書のファイル（依存 @tunasand/spec の openapi/<名前>.json） */
 const documentOf = (name: string): string => createRequire(import.meta.url).resolve(`@tunasand/spec/openapi/${name}.json`);
 
+/** 契約の値（部品の JSON Schema を schemas.gen.ts の <名前>Schema に as const で。列挙、const、上限は SDK に写さずここから読む） */
+const CONTRACT_VALUES = { name: '@hey-api/schemas' as const, type: 'json' as const };
+
 /** 経路を持つ文書（型、関数、fetch のクライアント） */
 const HTTP_DOCUMENTS = ['workspace', 'console'] as const;
 
@@ -76,10 +79,14 @@ export default defineConfig([
     output: { path: `src/gen/${name}`, importFileExtension: '.ts' },
     // 使う操作のない部品は生成しない（orphans）
     parser: { filters: { orphans: false }, patch: { input: (spec: object) => [publicOperations, optionalIdempotencyKey].forEach((patch) => patch(spec as Spec)) } },
-    plugins: [{ name: '@hey-api/client-fetch' as const, baseUrl: false, throwOnError: true }, { name: '@hey-api/sdk' as const, auth: false, responseStyle: 'data' as const }],
+    plugins: [
+      { name: '@hey-api/client-fetch' as const, baseUrl: false, throwOnError: true },
+      { name: '@hey-api/sdk' as const, auth: false, responseStyle: 'data' as const },
+      ...(name === 'workspace' ? [CONTRACT_VALUES] : []),
+    ],
   })),
   // ファイルの配信の URL の問い合わせの型（配信のホストの操作 get_delivered_file。画像の変換の parameters）
   { input: documentOf('workspace'), output: { path: 'src/gen/delivery', importFileExtension: '.ts' }, parser: { filters: { operations: { include: ['GET /{file}'] }, orphans: false } }, plugins: [{ name: '@hey-api/typescript' as const }] },
   // コアとアプリのコードが受け渡す値の型（部品だけの文書）
-  { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }] },
+  { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }, CONTRACT_VALUES] },
 ]);
