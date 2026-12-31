@@ -1148,7 +1148,7 @@ function queryValuesOf(params: URLSearchParams, keys: Readonly<Record<string, Qu
 type RouteInputReader = (request: Request) => Promise<Omit<RouteInputValues, 'params'> | Response>;
 
 /** 宣言の入力の読み方（query は JSON Schema の型で読み、本文は JSON。どちらも zod で検査した値。要求の本文は処理が読めるように残す） */
-function routeInputReaderOf(declared: AppRouteRequest | undefined): RouteInputReader | null {
+export function routeInputReaderOf(declared: AppRouteRequest | undefined): RouteInputReader | null {
   const { query, body } = declared ?? {};
   if (!query && !body) return null;
   const keys = query ? queryKeysOf(query) : {};
