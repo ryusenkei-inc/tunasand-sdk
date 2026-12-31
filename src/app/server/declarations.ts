@@ -776,7 +776,7 @@ export type AppEndUsersPort = Readonly<{
  *   提供の範囲を限ったファイルはプロジェクトの署名の鍵で署名し、本体を暗号化したファイルは復号して返す配信 API の短い期限の URL、全員に提供するファイルは署名のない URL
  *   署名できなければ拒否: 読めないレコードと項目が指さないファイルは not_found、公開中でないファイルは invalid_state の not_published、
  *   鍵のないプロジェクトは invalid_state の signing_key_missing、配信の構成がなければ not_configured
- *   expiresInSec は期限までの秒（既定と上限は APP_FILE_LIMITS）
+ *   expiresInSec は期限までの秒（既定と上限はコアが決める）
  */
 export type AppFilesPort = Readonly<{
   read: (scope: AppScope, target: Readonly<{ collection: string; record: string; field: string }>) => Promise<AppPortResult<Blob | null>>;
@@ -828,7 +828,7 @@ export type AppSchedulePort = Readonly<{ wakeAt: (scope: AppScope, at: string) =
 /**
  * カレンダーのポートの口（マニフェストの uses と provides の宣言の範囲だけ。calendarPort.ts）
  * - 使う側（uses）: channels と channel はプロジェクトの、カレンダーのポートのプロバイダーのインストールに結んだ、カレンダーの能力のあるチャネル
- *   ほかのチャネルとプロバイダーのないチャネルは permanent。readBusy は同じチャネルと範囲の結果を CALENDAR_LIMITS.busyReuseSec 秒だけ再利用し、
+ *   ほかのチャネルとプロバイダーのないチャネルは permanent。readBusy は同じチャネルと範囲の結果をコアが決める短い間だけ再利用し、
  *   fresh は再利用しない。live の方針でない環境では、プロバイダーを呼ばず、空きは予定なし、書き込みと一覧は test_environment
  * - プロバイダー（provides）: eventChanged と channelStateChanged で受信を出す
  *   channelId はこのインストールに結んだチャネルだけ（ほかは invalid_input）

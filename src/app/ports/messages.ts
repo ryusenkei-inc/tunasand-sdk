@@ -1,4 +1,5 @@
 import type * as Gen from '../../gen/app/types.gen.ts';
+import { MessageAddressSchema, MessageReadRequestSchema, MessageReceivedInputSchema, MessageSenderSchema, MessageSendRequestSchema, PortMessageSchema, ReceivedItemSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import type { FileMessage, MessageRecipient, ReceivedMediaSource } from './types.ts';
 
@@ -11,27 +12,22 @@ export const MESSAGE_RECEIVED = 'message.received';
 export const MESSAGE_MEDIA_READY = 'message.media_ready';
 
 /**
- * 上限（1回の送信のメッセージの数、テキストの字数、URL の字数、名前空間つきの本文のバイト数、受信の操作のデータの字数、
- * イベントの ID の字数、既読の値の字数、返信の値の字数、アドレスの字数、名前の字数、
- * 1回の送信の添付の合計のバイト数。添付の数はメッセージの数の上限に含む、件名の字数、送信の上限のキーの字数、
- * 回答の送り主へ送れる回答の受付からの時間）
+ * 上限（文書の部品から。1回の送信のメッセージの数、テキストの字数、URL の字数、受信の操作のデータの字数、
+ * イベントの ID の字数、既読の値の字数、返信の値の字数、アドレスの字数、名前の字数、件名の字数、送信の上限のキーの字数）
  */
 export const MESSAGE_LIMITS = {
-  perSend: 5,
-  textMaxChars: 5000,
-  urlMaxChars: 2000,
-  extensionMaxBytes: 30_000,
-  actionDataMaxChars: 300,
-  eventIdMaxChars: 200,
-  readMarkMaxChars: 1000,
-  replyMarkMaxChars: 1000,
-  addressMaxChars: 254,
-  nameMaxChars: 200,
-  attachmentsMaxBytes: 10_485_760,
-  subjectMaxChars: 200,
-  throttleKeyMaxChars: 64,
-  submissionMaxAgeMs: 24 * 60 * 60 * 1000,
-} as const satisfies Readonly<Record<string, number>>;
+  perSend: MessageSendRequestSchema.properties.messages.maxItems,
+  textMaxChars: PortMessageSchema.anyOf[0].properties.text.maxLength,
+  urlMaxChars: PortMessageSchema.anyOf[1].properties.url.maxLength,
+  actionDataMaxChars: ReceivedItemSchema.anyOf[6].properties.data.maxLength,
+  eventIdMaxChars: MessageReceivedInputSchema.properties.eventId.maxLength,
+  readMarkMaxChars: MessageReadRequestSchema.properties.readMark.maxLength,
+  replyMarkMaxChars: MessageReceivedInputSchema.properties.replyMark.anyOf[0].maxLength,
+  addressMaxChars: MessageAddressSchema.properties.address.maxLength,
+  nameMaxChars: MessageSenderSchema.anyOf[1].properties.name.maxLength,
+  subjectMaxChars: MessageSendRequestSchema.properties.subject.maxLength,
+  throttleKeyMaxChars: MessageSendRequestSchema.properties.throttle.maxLength,
+} as const;
 
 /** 名前空間つきの本文（kind は `<名前空間>.<名前>`、ほかの項目はプロバイダーが決める） */
 type ExtensionItem = Readonly<{ kind: `${string}.${string}` }> & Readonly<Record<string, unknown>>;

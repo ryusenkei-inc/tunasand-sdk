@@ -1,5 +1,5 @@
 import type { SiteCodeRange, SiteErrorStatus, SiteFile, SiteGraphqlDocument, SiteIndex, SiteIndexProblem, SiteIndexResult, SiteMigrationFile, SiteModule, SiteRules } from '../../../gen/app/types.gen.ts';
-import { SiteCodeRangeSchema, SiteErrorStatusSchema, SiteRuntimeSchema } from '../../../gen/app/schemas.gen.ts';
+import { SiteCodeRangeSchema, SiteErrorStatusSchema, SiteFileSchema, SiteGraphqlDocumentSchema, SiteIndexSchema, SiteModuleSchema, SiteRuntimeSchema } from '../../../gen/app/schemas.gen.ts';
 import { SITE_MIGRATION, isSiteBindingName } from './siteResources.ts';
 import { checkSiteRules, isEmptySiteRules, siteRulesValue } from './siteRules.ts';
 
@@ -7,7 +7,7 @@ import { checkSiteRules, isEmptySiteRules, siteRulesValue } from './siteRules.ts
    型は文書 app.json の生成。正規形が文書の SiteIndex に合うことは cli/openapi-contract.test.ts が確かめる */
 
 /** 索引の形のバージョン */
-export const SITE_INDEX_VERSION = 1;
+export const SITE_INDEX_VERSION = SiteIndexSchema.properties.version.const;
 
 /** 中立の実行環境の版（固有の互換の設定は、アダプターが版から決める） */
 export const SITE_RUNTIMES = SiteRuntimeSchema.enum;
@@ -32,30 +32,26 @@ export const SITE_IMAGE_WARN_BYTES = 300 * 1024;
 export const largeSiteImages = (files: readonly SiteFile[]): readonly SiteFile[] =>
   files.filter((file) => file.content_type.startsWith('image/') && !file.content_type.startsWith('image/svg') && file.bytes > SITE_IMAGE_WARN_BYTES);
 
-/** 上限（大きさはバイト。modules と codeBytes は、カーネルの束の上限と同じ値） */
+/** 上限（大きさはバイト。数とファイルの大きさとパスと種類の字数は文書の SiteIndex と SiteFile、codeBytes はカーネルの束の上限と同じ値） */
 export const SITE_INDEX_MAX = {
   indexBytes: 4 * MIB,
-  modules: 1000,
+  modules: SiteIndexSchema.properties.modules.maxItems,
   codeBytes: 32 * MIB,
-  files: 20_000,
-  fileBytes: 25 * MIB,
+  files: SiteIndexSchema.properties.files.maxItems,
+  fileBytes: SiteFileSchema.properties.bytes.maximum,
   filesBytes: 500 * MIB,
-  pathLength: 1024,
-  contentTypeLength: 128,
+  pathLength: SiteFileSchema.properties.path.maxLength,
+  contentTypeLength: SiteFileSchema.properties.content_type.maxLength,
   /** 永続化クエリの数と1つの大きさ（環境ごとの数と任意のクエリの大きさの上限と同じ値） */
-  graphqlDocuments: 2000,
+  graphqlDocuments: SiteIndexSchema.properties.graphql_documents.maxItems,
   graphqlDocumentBytes: 16 * 1024,
+  migrations: SiteIndexSchema.properties.migrations.maxItems,
 } as const;
 
-
-
-
-
-const MODULE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
-const SHA256 = /^[0-9a-f]{64}$/;
-const DOCUMENT_ID = /^sha256:[0-9a-f]{64}$/;
-const TOKEN = "[a-z0-9!#$&^_.+-]+";
-const CONTENT_TYPE = new RegExp(`^${TOKEN}/${TOKEN}(?:; charset=utf-8)?$`);
+const MODULE_PATH = new RegExp(SiteModuleSchema.properties.path.pattern);
+const SHA256 = new RegExp(SiteFileSchema.properties.sha256.pattern);
+const DOCUMENT_ID = new RegExp(SiteGraphqlDocumentSchema.properties.id.pattern);
+const CONTENT_TYPE = new RegExp(SiteFileSchema.properties.content_type.pattern);
 /** 制御文字と、URL と保存先のパスで別の意味になる文字 */
 const FORBIDDEN = /[\u0000-\u001f\u007f?#\\]/;
 /** URL のパスの中でそのまま書く文字（残りはパーセントで表す） */
@@ -102,9 +98,6 @@ const byPath = (a: Readonly<{ path: string }>, b: Readonly<{ path: string }>): n
 const byId = (a: SiteGraphqlDocument, b: SiteGraphqlDocument): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const migrationKey = ({ database, name }: Pick<SiteMigrationFile, 'database' | 'name'>): string => `${database}/${name}`;
 const byMigration = (a: SiteMigrationFile, b: SiteMigrationFile): number => (migrationKey(a) < migrationKey(b) ? -1 : migrationKey(a) > migrationKey(b) ? 1 : 0);
-
-/** マイグレーションの数の上限（成果物の全体） */
-const MIGRATIONS_MAX = 4000;
 
 /** キーと、パスを持つものの順によらない、索引の正規形 */
 export function siteIndexJson({ version, runtime, entry, modules, files, errors, graphql_documents, manifest_version, migrations, rules }: SiteIndex): string {
@@ -225,7 +218,7 @@ function graphqlDocumentsOf(value: unknown): SiteGraphqlDocument[] {
 function migrationsOf(value: unknown, sizes: Map<string, number>): SiteMigrationFile[] {
   const taken = new Set<string>();
   const counts = new Map<string, number>();
-  return listOf(value, MIGRATIONS_MAX, 'too_many_migrations', 'migrations').map((given, i): SiteMigrationFile => {
+  return listOf(value, SITE_INDEX_MAX.migrations, 'too_many_migrations', 'migrations').map((given, i): SiteMigrationFile => {
     const at = `migrations[${i}]`;
     const item = recordOf(given, ['database', 'name', 'sha256', 'bytes'], at);
     const { database, name } = item;

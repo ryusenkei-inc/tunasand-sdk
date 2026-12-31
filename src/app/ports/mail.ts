@@ -1,16 +1,14 @@
 import type { AppMailDeclaration } from './types.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
-import { MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
+import { AppMailDomainSchema, MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
 /* メールの送信の値（型は文書 app.json の生成。中身に Blob と Uint8Array を持つ型はここで書く） */
 
 /** 能力の要素（送信） */
 const MAIL_CAPABILITIES = { send: 'mail:send' } as const satisfies Readonly<Record<keyof AppMailDeclaration, string>>;
-/** 上限（1回の送信の添付の数と合計のバイト数、添付の名前の字数） */
-const APP_MAIL_LIMITS = { attachmentsMax: 5, attachmentsMaxBytes: 10_485_760, attachmentNameMaxChars: 200 } as const satisfies Readonly<Record<string, number>>;
-/** 送るメールの上限（件名と本文の字数、References の数、アドレスと表示名とドメインの字数） */
-export const OUTGOING_MAIL_LIMITS = { subjectMaxChars: 200, textMaxChars: 20_000, referencesMax: 20, addressMaxChars: 254, nameMaxChars: 200, domainMaxChars: 253 } as const satisfies Readonly<Record<string, number>>;
+/** 送るメールの上限（アドレスの字数は RFC 5321 のパスの上限、ドメインの字数は文書の AppMailDomain） */
+export const OUTGOING_MAIL_LIMITS = { addressMaxChars: 254, domainMaxChars: AppMailDomainSchema.properties.domain.maxLength } as const;
 /** メールのドメインの確認の状態 */
 export type MailDomainStatus = Immutable<Gen.MailDomainStatus>;
 export const MAIL_DOMAIN_STATUSES = MailDomainStatusSchema.enum;
@@ -35,7 +33,7 @@ export type AppMailAttachment = Readonly<{ name: string; contentType: string; co
  * メールの送信の依頼（テキストと添付）
  * - from: 差出人、replyTo: 返信先（どちらもドメインはプロジェクトの検証済みのドメイン）
  * - inReplyTo、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（山括弧つき）
- * - purpose: 同意の目的、key: 依頼を見分ける鍵（重複を除くのは呼ぶアプリ）、attachments: 添付（APP_MAIL_LIMITS まで）
+ * - purpose: 同意の目的、key: 依頼を見分ける鍵（重複を除くのは呼ぶアプリ）、attachments: 添付
  */
 export type AppMailSendRequest = Readonly<{
   to: string;

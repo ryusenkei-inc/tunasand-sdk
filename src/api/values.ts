@@ -33,8 +33,8 @@ export const CREATED_AT = 'created_at';
 /** フォームの送信を宣言したアクティビティのコレクション */
 export const DECLARED_FORM = { declared: 'form' } as const;
 
-/** イベントの効果の上限（名前の数、人の数） */
-export const EVENT_EFFECT_LIMITS = { namesMax: EventEffectSchema.properties.names.maxItems, peopleMax: 100_000 } as const satisfies Readonly<Record<string, number>>;
+/** イベントの効果の上限（名前の数。文書の EventEffect） */
+export const EVENT_EFFECT_LIMITS = { namesMax: EventEffectSchema.properties.names.maxItems } as const;
 
 /** サイトの実行のログの種類（code はコードの出力、send は拒否した送信、run は失敗した実行） */
 export const RUN_LOG_KINDS = RunLogEntrySchema.properties.kind.enum;
@@ -55,7 +55,7 @@ export const JSON_BODY_MAX = 1024 * 1024;
 export const VIEW_AS_HEADER = 'tunasand-view-as';
 
 /** ラベルの上限（bulkMax は1回の付け外しの相手の数） */
-export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const satisfies Readonly<Record<string, number>>;
+export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const;
 
 /** ラベルの色（画面の部品の色の名前） */
 export const LABEL_COLORS = LabelColorSchema.enum;

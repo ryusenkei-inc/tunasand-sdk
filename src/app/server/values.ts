@@ -8,6 +8,7 @@ import { API_BASE } from '../../internal/apiBase.ts';
 import type { ListPage } from '../../api/pages.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import { ViewCalendarSchema } from '../../gen/workspace/schemas.gen.ts';
+import { SitePrerenderRuleSchema } from '../../gen/app/schemas.gen.ts';
 import { isBotUserAgent } from '@ryusenkei/web/analytics';
 
 /** 口の ID（マニフェストの requires と provides に書く名前） */
@@ -74,17 +75,8 @@ async function workspaceListAll<T>(workspace: WorkspaceClient, path: `/api/${str
 /** 設定値のないアプリの設定値の解釈 */
 export const NO_SETTINGS: AppSettings<Readonly<Record<string, never>>> = { parse: () => ({}) };
 
-/** 通知の上限（accountsMax は宛先の数、keyMaxChars はキーの字数、shownMax と shownDays は受信箱の表示、keepDays と logKeepDays は保存の日数） */
-const NOTICE_LIMITS = { accountsMax: 50, keyMaxChars: 200, shownMax: 100, shownDays: 30, keepDays: 90, logKeepDays: 365 } as const satisfies Readonly<Record<string, number>>;
-
-/** アプリ用の状態の置き場の上限（キーの字数、値の JSON の UTF-8 のバイト数、インストールごとのキーの数） */
-const APP_STATE_LIMITS = { keyMaxChars: 200, valueMaxBytes: 16_384, keysMax: 200 } as const satisfies Readonly<Record<string, number>>;
-
 /** レコードの絞り込みの上限（値の一覧の件数） */
-export const APP_RECORD_QUERY_LIMITS = { valuesMax: 100 } as const satisfies Readonly<Record<string, number>>;
-
-/** ファイルの読み出しの上限（readMaxBytes はバイト数、signTtlSec と signMaxTtlSec は署名の期限の既定と上限の秒） */
-const APP_FILE_LIMITS = { readMaxBytes: 10_485_760, signTtlSec: 3600, signMaxTtlSec: 86_400 } as const satisfies Readonly<Record<string, number>>;
+export const APP_RECORD_QUERY_LIMITS = { valuesMax: 100 } as const;
 
 /**
  * アプリの口の呼ぶ側の誤りのコード（アプリのコードを直すまで回復しない。結果にせず、このコードを code に持つ UsageError を投げる）
@@ -152,8 +144,8 @@ export const isBotRequest = (request: Request): boolean => isBotUserAgent(reques
 /** 公開の後の描き直しの提供者の設定のキー */
 export const SITE_PRERENDER_SETTING = 'prerender';
 
-/** 公開の後の描き直しの上限（rows は行の数、paths は1回の描き直しのパスの数、pathLength はパスの文字数） */
-export const SITE_PRERENDER_LIMITS = { rows: 20, paths: 20, pathLength: 256 } as const satisfies Readonly<Record<string, number>>;
+/** 公開の後の描き直しの上限（rows は行の数、pathLength はパスの文字数で文書の SitePrerenderRule） */
+export const SITE_PRERENDER_LIMITS = { rows: 20, pathLength: SitePrerenderRuleSchema.properties.path.maxLength } as const;
 
 /** 描き直しの宣言の1行（collection はコレクションの ID、空はすべての公開） */
 export type SitePrerenderRule = Immutable<Gen.SitePrerenderRule>;
