@@ -1,9 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import appDocument from '@tunasand/spec/openapi/app.json' with { type: 'json' };
 import consoleDocument from '@tunasand/spec/openapi/console.json' with { type: 'json' };
 import workspaceDocument from '@tunasand/spec/openapi/workspace.json' with { type: 'json' };
+import richTextSchema from '@tunasand/spec/schemas/rich-text.schema.json' with { type: 'json' };
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildArtifact } from '../app/artifact.ts';
@@ -39,6 +42,15 @@ const CONSOLE_DOCUMENT = consoleDocument as unknown as Document;
 const WORKSPACE_DOCUMENT = workspaceDocument as unknown as Document;
 const APP_DOCUMENT = appDocument as unknown as Document;
 
+/** 包の中のファイルの URL（文書の相対の参照 ../schemas/… の基底） */
+const specUrl = (path: string) => pathToFileURL(createRequire(import.meta.url).resolve(`@tunasand/spec/${path}`)).href;
+const DOCUMENT_URLS = new Map([
+  [CONSOLE_DOCUMENT, specUrl('openapi/console.json')],
+  [WORKSPACE_DOCUMENT, specUrl('openapi/workspace.json')],
+  [APP_DOCUMENT, specUrl('openapi/app.json')],
+]);
+const RICH_TEXT_URL = specUrl('schemas/rich-text.schema.json');
+
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
 /** 文書の経路（パスの引数は1つの区間で、`:` の動詞の手前まで） */
@@ -65,14 +77,14 @@ const operationOf = (document: Document, operationId: string) => {
 /** 要求の本文の JSON Schema（application/json） */
 const bodySchemaOf = (document: Document, operationId: string) => operationOf(document, operationId).operation.requestBody?.content['application/json']?.schema as Schema & { properties: Record<string, Schema> };
 
-const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
 const validators = new WeakMap<Schema, ValidateFunction>();
 
-/** 値が文書の部品を含む JSON Schema に合わないところ */
+/** 値が文書の部品と文書の参照する本文のスキーマを含む JSON Schema に合わないところ（スキーマの基底は文書の URL） */
 function mismatches(document: Document, schema: Schema, value: unknown): string[] {
   let validate = validators.get(schema);
   if (!validate) {
-    validate = ajv.compile({ ...schema, components: document.components });
+    const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true }).addSchema(richTextSchema, RICH_TEXT_URL);
+    validate = ajv.compile({ $id: DOCUMENT_URLS.get(document), ...schema, components: document.components });
     validators.set(schema, validate);
   }
   return validate(value) ? [] : (validate.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? ''}`);
@@ -440,6 +452,8 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     const resolved = {
       kind: 'standard', title_field: 'name', body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
       layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, record_values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', record_pages: true, added_field_audience: 'public', fields: {},
+      page_value_keys: ['_slug'], slug_editable: true, capabilities: [], summary_fields: [], value_fields: ['name'], title_field_candidates: ['name'], image_field_candidates: [], sources_field: null,
+      end_user_fields: [], person_field: null, profile_eligible: false, calendar_attachments: {}, field_keys: {},
       delivered_values_schema: { type: 'object', properties: { _id: { type: 'string' }, _slug: { type: 'string' }, name: { type: ['string', 'null'] } }, required: ['_id', '_slug'], additionalProperties: false },
     };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({

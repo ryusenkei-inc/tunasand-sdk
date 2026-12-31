@@ -4,8 +4,8 @@ import type { Schema } from '../gen/workspace/types.gen.ts';
 import { API_BASE } from '../internal/apiBase.ts';
 
 /* 値の型の定義の生成（リポに置き、サーバーとのずれを検査で止める）。生成は json-schema-to-typescript、出力は安定した文字列（同じスキーマから同じ文）
-   - typesSourceOf: get_schema の resolved_collections の delivered_values_schema（配信の値。配信しないコレクションは null）から、tunasand types
-   - appTypesSourceOf: check_organization_app_manifests の collections の record_values_schema（保存したレコードの値。計算の項目とシステムの値を含む）から、tunasand types --app */
+   - typesSourceOf: get_schema の resolved_collections の delivered_values_schema（配信の値。record_values_schema と同じ値の型で、ファイルは実体、参照は { _id, _slug }。配信しないコレクションは null）から、tunasand types
+   - appTypesSourceOf: check_organization_app_manifests の collections の record_values_schema（API が返す保存したレコードの値。項目は値か null、参照は { _id, _slug, _label }、要るキーは _id だけ）から、tunasand types --app */
 
 /** 定義の名前が同じで中身の違う部品 */
 export class ConflictingDefinitionError extends Error {

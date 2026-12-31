@@ -92,14 +92,14 @@ describe('tunasand build', () => {
     const requests: Request[] = [];
     const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push(new Request(input, init));
-      return Response.json({ collections: { items: { values_schema: { type: 'object', properties: { size: { type: 'number' } }, additionalProperties: false }, record_values_schema: { type: 'object', properties: { _id: { type: 'string', readOnly: true }, size: { type: 'number' } }, required: ['_id'], additionalProperties: false }, delivered_values_schema: null } } });
+      return Response.json({ collections: { items: { values_schema: { type: 'object', properties: { size: { type: 'number' } }, additionalProperties: false }, record_values_schema: { type: 'object', properties: { _id: { type: 'string', readOnly: true }, size: { type: ['number', 'null'] } }, required: ['_id'], additionalProperties: false }, delivered_values_schema: null } } });
     }) as typeof fetch;
     expect(await runTypesCli(['--app', '--dir', dir], env, fetcher)).toBe(TYPES_EXIT_CODES.failed);
     expect(lines.join('\n')).toContain('org_required');
     expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
     expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([`POST /v0/organizations/${ORG}/app-manifests:check`]);
     expect(await requests[0]!.json()).toMatchObject({ name: 'sample', manifest: { collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] } });
-    expect(readFileSync(join(dir, 'src/collections.ts'), 'utf8')).toContain('export interface Items {\n_id: string\nsize?: number\n}');
+    expect(readFileSync(join(dir, 'src/collections.ts'), 'utf8')).toContain('export interface Items {\n_id: string\nsize?: (number | null)\n}');
     expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG, '--check'], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
     expect(existsSync(join(dir, 'dist'))).toBe(false);
 

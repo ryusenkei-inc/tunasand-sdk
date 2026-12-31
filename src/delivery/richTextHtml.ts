@@ -1,4 +1,4 @@
-import type { _Schema0 as List, TunasandRichText } from '../gen/rich-text.ts';
+import type { Inline, InlineComponent, Link, Mark, _Schema0 as List, TextStyle, TunasandRichText } from '../gen/rich-text.ts';
 
 /* 本文 → HTML: サイトとアプリがブロックの JSON を自分で解釈しなくて済むようにする描画
    型: 本文の値の JSON Schema（@tunasand/spec の schemas/rich-text.schema.json）から生成した型
@@ -16,12 +16,10 @@ export type ComponentBlock = Extract<Block, { type: 'component' }>;
 /** 本文が指すファイル（保存の値は ID、配信の値は実体） */
 export type BodyFile = Extract<Block, { type: 'image' }>['file'];
 type Rich = Extract<Block, { type: 'paragraph' }>['content'];
-type Inline = Rich[number];
-type TextInline = Exclude<Inline, string | { component: string }>;
-type Link = NonNullable<TextInline['link']>;
-type TextStyle = NonNullable<TextInline['style']>;
 type Cell = NonNullable<Extract<Block, { type: 'table' }>['rows']>[number][number];
-type Mark = NonNullable<TextInline['marks']>[number];
+
+/** 断片がインラインのコンポーネントか（文字の断片は component を持たない） */
+export const isInlineComponent = (i: Inline): i is InlineComponent => typeof i === 'object' && typeof i.component === 'string';
 
 /** 画像の描画の値 */
 export type RenderedImage = Readonly<{ url: string; width?: number; height?: number; alt?: string }>;
@@ -111,7 +109,7 @@ export function richTextToHtml(body: Body, options: RenderOptions): string {
 
   const inline = (i: Inline): string => {
     if (typeof i === 'string') return esc(i).replaceAll('\n', '<br>');
-    if ('component' in i) {
+    if (isInlineComponent(i)) {
       const custom = options.inlineComponent?.(i.component, i.props ?? {}, i.text ?? '');
       return custom ?? esc(i.text ?? '');
     }

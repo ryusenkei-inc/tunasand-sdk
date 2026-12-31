@@ -1,4 +1,4 @@
-import type { Block, Body } from './richTextHtml.ts';
+import { type Block, type Body, isInlineComponent } from './richTextHtml.ts';
 
 /* 本文の値から作る値（サーバーが保存のときに作る計算の項目と同じ規則。保存の前の値のプレビューにも使う）
    - 抜き出し（計算の項目 excerpt）: 最初の見出しより前の段落の文字だけ（リンクと装飾は文字、インラインのコンポーネントは中の文字、注は文字を持たない）
@@ -41,7 +41,7 @@ export const plainOf = (rich: RichText): string => rich.map((i) => (typeof i ===
 
 /** 本文の注が参照する出典の ID（出現の順、重複あり） */
 export const citesOf = (body: Body): string[] =>
-  richIn(body).flatMap((rich) => rich.flatMap((i) => (typeof i === 'object' && 'component' in i && i.component === CITE && i.props?.id ? [i.props.id] : [])));
+  richIn(body).flatMap((rich) => rich.flatMap((i) => (isInlineComponent(i) && i.component === CITE && i.props?.id ? [i.props.id] : [])));
 
 /** 本文の導入の文字（最初の見出しまでの段落をつなげたもの。導入がなければ空） */
 export function excerptOf(body: Body): string {

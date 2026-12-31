@@ -20,7 +20,7 @@ The `tunasand` command is installed with the package (`npx tunasand --help`).
 
 | | |
 | --- | --- |
-| API contract | `@tunasand/spec` `0.6.7` |
+| API contract | `@tunasand/spec` `0.6.10` |
 | Routes | `/v0` |
 
 The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version. A new contract version is adopted in a new SDK version.
