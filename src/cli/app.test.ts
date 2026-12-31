@@ -62,6 +62,26 @@ describe('tunasand build', () => {
     expect(existsSync(dist('ui'))).toBe(false);
   });
 
+  it('マニフェストにコレクションがあれば、組織のマニフェストの検査の応答からsrc/collections.tsに型を書き、組織がなければ作らないこと', { timeout: 60_000 }, async () => {
+    const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
+    const config = join(dir, '.config');
+    mkdirSync(config);
+    writeFileSync(join(config, 'credentials.json'), JSON.stringify({ console: 'https://console.example', refreshToken: 'r', access: { token: 'tns_cat_x', expiresAt: Math.floor(Date.now() / 1000) + 3600 } }));
+    const env = { TUNASAND_CONFIG_DIR: config, TUNASAND_CREDENTIAL_STORE: 'file' };
+    const requests: Request[] = [];
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(new Request(input, init));
+      return Response.json({ collections: { items: { values_schema: { type: 'object', properties: { size: { type: 'number' } }, additionalProperties: false }, delivered_values_schema: null } } });
+    }) as typeof fetch;
+    put({ 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [], collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }) });
+    expect(await runAppCli('build', ['--dir', dir], env, fetcher)).toBe(1);
+    expect(lines.join('\n')).toContain('org_required');
+    expect(await runAppCli('build', ['--dir', dir, '--org', ORG], env, fetcher)).toBe(0);
+    expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([`POST /v0/organizations/${ORG}/app-manifests:check`]);
+    expect(await requests[0]!.json()).toMatchObject({ name: 'sample', manifest: { collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] } });
+    expect(readFileSync(join(dir, 'src/collections.ts'), 'utf8')).toContain('export interface Items {\nsize?: number\n}');
+  });
+
   it.each([
     ['画面の宣言があってsrc/screens.tsxがない', { 'src/hosted.ts': hostedOf(MANIFEST) }, 'app_screens_missing'],
     ['画面の宣言がなくsrc/screens.tsxがある', { 'src/hosted.ts': hostedOf({ ...MANIFEST, ui: [] }), 'src/screens.tsx': SCREENS }, 'app_screens_unused'],

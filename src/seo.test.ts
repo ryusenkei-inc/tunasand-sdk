@@ -43,6 +43,8 @@ const resolvedOf = (collection: Collection, facts: Partial<Pick<ResolvedCollecti
   rules: [],
   values_schema: {},
   delivered_values_schema: {},
+  page_path_template: null,
+  added_field_audience: 'public',
   fields: Object.fromEntries(collection.fields.map((f) => [f.key, { input: f.computed === undefined, fixed_reason: null, indexed: false, audience: 'public' }])),
   ...facts,
 });

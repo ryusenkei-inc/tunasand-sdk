@@ -7,6 +7,7 @@ import schema from '@tunasand/spec/schemas/tunasand-app.schema.json' with { type
 import { type AppManifest, manifestDocumentOf } from '../app/manifest.ts';
 import { BUILD_FILE } from '../app/build.ts';
 import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
+import { writeAppTypes } from './appTypes.ts';
 import { buildSite } from './artifact/site.ts';
 import { checkCode, type CodeProblem } from './artifact/check-code.ts';
 import { manifestWithoutSchema } from './artifact/manifest.ts';
@@ -18,6 +19,7 @@ import { manifestWithoutSchema } from './artifact/manifest.ts';
      dist/build/: コードの束（server/index.js）と tunasand-build.json
      dist/artifact/: サイトの成果物（tunasand site build と同じ buildSite）
      dist/ui/: 画面のコード（src/screens.tsx の束 index.js。マニフェストに画面のコードで描く画面があるアプリだけ。束に zod を入れない）
+     src/collections.ts（--types）: マニフェストのコレクションの保存の値の型（コレクションのあるアプリだけ。コンソールの検査の応答から、appTypes.ts）
    - check: dist/ を読み、tunasand-app.json をマニフェストの JSON Schema（@tunasand/spec、SDK の束に含める）に当て、画面の束の読み込みを検査する
      --manifest <tunasand-app.json> はそのマニフェストだけを検査する（サイト）
    - 公開は tunasand publish（dist/ を読む、login.ts） */
@@ -30,12 +32,14 @@ export const APP_DIST = { dir: 'dist', manifest: 'tunasand-app.json', app: 'app.
 const ENTRY = 'index.js';
 const HOSTED_ENTRY = join('src', 'hosted.ts');
 const SCREENS_ENTRY = join('src', 'screens.tsx');
+/** アプリのコレクションの型のファイル（--types で変える） */
+const APP_TYPES_FILE = join('src', 'collections.ts');
 
 /** 画面の束が読んではいけないもの（実行環境の固有のモジュールと、外のURL） */
 const UI_IMPORT_PROBLEMS: readonly CodeProblem[] = ['platform_import', 'node_import', 'remote_import'];
 
 const MESSAGES = {
-  usage: 'usage: tunasand build [--dir <app>] [--env-dir <dir>] | check [--dir <app>] [--manifest <tunasand-app.json>]',
+  usage: 'usage: tunasand build [--dir <app>] [--env-dir <dir>] [--org <org>] [--types <file>] | check [--dir <app>] [--manifest <tunasand-app.json>]',
   entryMissing: (file: string) => `app_entry_missing: ${file}`,
   appMissing: (file: string) => `app_missing: ${file}`,
   notHosted: (file: string) => `app_runtime_not_hosted: ${file}`,
@@ -90,7 +94,7 @@ async function buildScreens(dir: string, out: string): Promise<void> {
 }
 
 /** アプリの dist/ を作り直す */
-async function buildApp(dir: string, envDir: string, env: Env): Promise<number> {
+async function buildApp(dir: string, envDir: string, options: Options, env: Env, fetcher: typeof fetch): Promise<number> {
   const entry = join(dir, HOSTED_ENTRY);
   if (!existsSync(entry)) return (console.error(MESSAGES.entryMissing(entry)), APP_EXIT_CODES.failed);
   const out = join(dir, APP_DIST.dir);
@@ -110,6 +114,9 @@ async function buildApp(dir: string, envDir: string, env: Env): Promise<number> 
   const present = existsSync(join(dir, SCREENS_ENTRY));
   if (needed !== present) return (console.error(needed ? MESSAGES.screensMissing(SCREENS_ENTRY) : MESSAGES.screensUnused(SCREENS_ENTRY)), APP_EXIT_CODES.failed);
   if (present) await buildScreens(dir, out);
+
+  const typesFailure = await writeAppTypes(resolve(dir, options.types ?? APP_TYPES_FILE), app.name ?? null, join(out, APP_DIST.manifest), options, env, fetcher);
+  if (typesFailure) return (console.error(typesFailure), APP_EXIT_CODES.failed);
 
   const site = await buildSite({ from: description, out: join(out, APP_DIST.artifact), manifestVersion: 1, envDir }, env);
   if (site !== APP_EXIT_CODES.ok) return site;
@@ -160,13 +167,13 @@ function checkApp(dir: string, manifest: string | undefined): number {
 }
 
 /** CLI の本体（command は build か check。終了の状態を返す。process.exit を呼ばない） */
-export async function runAppCli(command: 'build' | 'check', argv: readonly string[], env: Env): Promise<number> {
-  const options = optionsOf(argv, command === 'build' ? ['dir', 'env-dir'] : ['dir', 'manifest']);
+export async function runAppCli(command: 'build' | 'check', argv: readonly string[], env: Env, fetcher: typeof fetch = fetch): Promise<number> {
+  const options = optionsOf(argv, command === 'build' ? ['dir', 'env-dir', 'org', 'console', 'types'] : ['dir', 'manifest']);
   if (!options) return (console.error(MESSAGES.usage), APP_EXIT_CODES.failed);
   const dir = resolve(options.dir ?? '.');
   try {
     if (command === 'check') return checkApp(dir, options.manifest === undefined ? undefined : resolve(options.manifest));
-    return await buildApp(dir, resolve(options['env-dir'] ?? dir), env);
+    return await buildApp(dir, resolve(options['env-dir'] ?? dir), options, env, fetcher);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     return APP_EXIT_CODES.failed;

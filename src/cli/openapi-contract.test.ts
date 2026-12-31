@@ -19,6 +19,7 @@ import { IMPORT_EXIT_CODES, runImportCli } from './import.ts';
 import { LOGIN_EXIT_CODES, runLoginCli } from './login.ts';
 import { runSiteCli, SITE_EXIT_CODES } from './site.ts';
 import { runTypesCli, TYPES_EXIT_CODES } from './types.ts';
+import { writeAppTypes } from './appTypes.ts';
 
 /* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/spec）にあり、要求の本文と応答の形が文書に合うこと
    - CLI を本物のまま動かし、送り先だけを試験の応答に替える。送り先の前に文書の検査を挟み、要求と応答を文書に照らす
@@ -268,6 +269,22 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
+  it('build のアプリのコレクションの型が、コンソールの check_organization_app_manifests の本文と応答の形に合い、values_schema から型を書くこと', async () => {
+    const { dir, env } = signedIn();
+    const manifest = written(dir, 'tunasand-app.json', { ...MANIFEST, collections: [{ name: 'items', fields: [{ key: 'size', type: 'number' }] }] });
+    const values = { type: 'object', properties: { size: { type: ['number', 'null'], 'x-problem': 'invalid_number' } }, additionalProperties: false };
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      [`POST /v0/organizations/${ORG}/app-manifests:check`]: () => reply({ collections: { items: { values_schema: values, delivered_values_schema: null } } }),
+    }));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const file = join(dir, 'collections.ts');
+    expect(await writeAppTypes(file, 'mypage', manifest, { org: ORG }, env, fetcher)).toBeNull();
+    expect(readFileSync(file, 'utf8')).toContain('export interface Items {');
+    expect(readFileSync(file, 'utf8')).toContain('export const COLLECTION_NAMES = ["items"] as const;');
+    expect(calls).toEqual(['check_organization_app_manifests']);
+    expect(problems).toEqual([]);
+  });
+
   it('app register と publish と list が、文書の操作で本文と応答の形が合うこと（サーバーの側のコードは開始、足りない中身、完了）', async () => {
     const { dir, env } = signedIn();
     const manifest = written(dir, 'tunasand-app.json', MANIFEST);
@@ -421,7 +438,7 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     const TAG = '01a1e1a7-4c00-7b10-8b10-0000000000e1';
     const resolved = {
       kind: 'standard', title_field: 'name', body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
-      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, fields: {},
+      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', added_field_audience: 'public', fields: {},
       delivered_values_schema: { type: 'object', properties: { _id: { type: 'string' }, _slug: { type: 'string' }, name: { type: ['string', 'null'] } }, required: ['_id', '_slug'], additionalProperties: false },
     };
     const { fetcher, calls, problems } = documented(DOCUMENTS, serve({

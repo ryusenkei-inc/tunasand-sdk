@@ -23,8 +23,8 @@ importers:
         specifier: ^0.17.0
         version: 0.17.0
       '@tunasand/spec':
-        specifier: ^0.6.4
-        version: 0.6.4
+        specifier: ^0.6.5
+        version: 0.6.5
       ajv:
         specifier: ^8.20.0
         version: 8.21.0
@@ -429,8 +429,8 @@ packages:
   '@schummar/icu-type-parser@1.21.5':
     resolution: {integrity: sha512-bXHSaW5jRTmke9Vd0h5P7BtWZG9Znqb8gSDxZnxaGSJnGwPLDPfS+3g0BKzeWqzgZPsIVZkM7m2tbo18cm5HBw==}
 
-  '@tunasand/spec@0.6.4':
-    resolution: {integrity: sha512-3HaCReUxpB5UnqFijVBhXIvYoMxUFlroMWbg21SOvIto2qkkCe/OntfArD02SP8DtnAC8+Bt6kTfRam4QYpxFQ==}
+  '@tunasand/spec@0.6.5':
+    resolution: {integrity: sha512-SetODi3NWikIKI7M3leTLwhrWYpl/AYBkrL1itBVruSIzO7VfgXQMvjQeDm9T0KozlqABAGxpvFQyR/ItWCe7w==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1352,7 +1352,7 @@ snapshots:
 
   '@schummar/icu-type-parser@1.21.5': {}
 
-  '@tunasand/spec@0.6.4': {}
+  '@tunasand/spec@0.6.5': {}
 
   '@types/chai@5.2.3':
     dependencies:
