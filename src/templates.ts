@@ -13,8 +13,8 @@ export type ProjectTemplateRole = NonNullable<ProjectTemplate['roles']>[number];
 /** テンプレートのコレクション（アプリの雛形の外に足すコレクション。参照の to は <apps のキー>:<アプリのコレクションの名前>） */
 export type ProjectTemplateCollection = NonNullable<ProjectTemplate['collections']>[number];
 
-/** テンプレートのアプリを引く登録簿のアプリ（インストールできるアプリの一覧の行。publisher は発行者のスラッグ、previous_names は短い名前の前の名前） */
-export type TemplateCatalogApp = Readonly<{ id: string; name: string | null; publisher: string | null; previous_names: readonly string[] }>;
+/** テンプレートのアプリを引く登録簿のアプリ（インストールできるアプリの一覧の行。publisher は発行者のスラッグ） */
+export type TemplateCatalogApp = Readonly<{ id: string; name: string | null; publisher: string | null }>;
 
 /** apps のキーの指すアプリの表記（発行者のスラッグと短い名前） */
 export type TemplateAppRef = Readonly<{ publisher: string; name: string }>;
@@ -25,11 +25,10 @@ export function templateAppRefOf(key: string): TemplateAppRef {
   return { publisher: key.slice(0, at), name: key.slice(at + 1) };
 }
 
-/** apps のキーの指すアプリ（発行者の今の短い名前、なければ前の名前で引く。apps はインストールできるアプリ。引けなければ null） */
+/** apps のキーの指すアプリ（発行者の今の短い名前で引く。apps はインストールできるアプリ。引けなければ null） */
 export function templateAppOf<A extends TemplateCatalogApp>(key: string, apps: readonly A[]): A | null {
   const ref = templateAppRefOf(key);
-  const ofPublisher = apps.filter((a) => a.publisher === ref.publisher);
-  return ofPublisher.find((a) => a.name === ref.name) ?? ofPublisher.find((a) => a.previous_names.includes(ref.name)) ?? null;
+  return apps.find((a) => a.publisher === ref.publisher && a.name === ref.name) ?? null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
