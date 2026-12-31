@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sitePathOf } from './sitePath.ts';
+import { sitePathOf } from './siteIndex.ts';
 
 const KIJI = encodeURIComponent('記事');
 

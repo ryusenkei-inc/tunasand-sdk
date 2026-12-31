@@ -1,10 +1,9 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import type { SiteFile, SiteGraphqlDocument, SiteIndex, SiteMigrationFile, SiteModule, SiteRuntime } from '../../gen/app/types.gen.ts';
-import { checkSiteIndex, isSiteModulePath, parseSiteIndex, sha256Hex, SITE_INDEX_MAX, SITE_INDEX_VERSION, siteCodeRanges, siteFilePathOf, siteIndexJson } from './format/siteIndex.ts';
+import { checkSiteIndex, isSiteModulePath, parseSiteIndex, sha256Hex, SITE_INDEX_MAX, SITE_INDEX_VERSION, siteCodeRanges, siteFilePathOf, siteIndexJson, sitePathOf } from './format/siteIndex.ts';
 import { SITE_MIGRATION, siteMigrationSqlProblem } from './format/siteResources.ts';
 import type { Reviewed, SiteBuild } from '../../app/build.ts';
-import { sitePathOf } from '../../internal/sitePath.ts';
 import { checkCode, type CodeFinding, type CodeProblem, REVIEWABLE } from './check-code.ts';
 import { checkText, type TextProblem, type TextTargets } from './check-text.ts';
 import { contentTypeOf, isTextType } from './content-type.ts';

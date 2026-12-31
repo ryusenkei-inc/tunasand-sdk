@@ -1,7 +1,7 @@
 import type { ComputedKind } from './gen/app/types.gen.ts';
 import type { Collection, FieldDef, ResolvedCollection, ResolvedField } from './internal/schemaDocument.ts';
 import type { DeliveryClient } from './delivery/client.ts';
-import { sitePathOf } from './internal/sitePath.ts';
+import { sitePathOf } from './cli/artifact/format/siteIndex.ts';
 import type { Body } from './delivery/richTextHtml.ts';
 import { excerptOf } from './delivery/richTextValues.ts';
 

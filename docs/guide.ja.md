@@ -26,7 +26,7 @@
 | `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
-| `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む） |
+| `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
 | `@tunasand/sdk/app/artifact` | ビルドの出力を検査して公開する成果物にする`buildArtifact`と、索引のダイジェスト`siteDigestOf`（Node。枠組みのアダプターとその試験が使う） |
 | `@tunasand/sdk/app/screen-test` | `tunasand build`の`dist/`の画面を、画面のホストと同じ文書とCSPでブラウザーに開いて確かめる`screenProblems`（Node。ブラウザーは`playwright-core`をアプリの試験が起こす） |
 | `@tunasand/sdk/app/eslint` | アプリのESLintの設定`tunasandApp`（公開のSDKの入口だけを読む、画面の束にzodを入れない、APIの経路を文字で書かない） |

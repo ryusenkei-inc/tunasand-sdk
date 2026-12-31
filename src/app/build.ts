@@ -1,6 +1,7 @@
 import type { SiteErrorStatus, SiteHeaderRule, SiteMediaRule, SiteRedirectRule } from '../gen/app/types.gen.ts';
+export { sitePathOf } from '../cli/artifact/format/siteIndex.ts';
 
-/* 公開の SDK のエントリポイント app/build: ビルドの出力の場所（tunasand-build.json）。フレームワークのアダプターか、サイトが書き、tunasand site build が読む */
+/* 公開の SDK のエントリポイント app/build: ビルドの出力の場所（tunasand-build.json）と、そのパスの正規の形 sitePathOf。フレームワークのアダプターか、サイトが書き、tunasand site build が読む */
 
 export const BUILD_FILE = 'tunasand-build.json';
 
