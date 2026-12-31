@@ -4,6 +4,7 @@ import type { SiteFile, SiteGraphqlDocument, SiteIndex, SiteMigrationFile, SiteM
 import { checkSiteIndex, isSiteModulePath, parseSiteIndex, sha256Hex, SITE_INDEX_MAX, SITE_INDEX_VERSION, siteCodeRanges, siteFilePathOf, siteIndexJson } from './format/siteIndex.ts';
 import { SITE_MIGRATION, siteMigrationSqlProblem } from './format/siteResources.ts';
 import type { Reviewed, SiteBuild } from '../../app/build.ts';
+import { sitePathOf } from '../../internal/sitePath.ts';
 import { checkCode, type CodeFinding, type CodeProblem, REVIEWABLE } from './check-code.ts';
 import { checkText, type TextProblem, type TextTargets } from './check-text.ts';
 import { contentTypeOf, isTextType } from './content-type.ts';
@@ -45,15 +46,8 @@ function filesIn(dir: string, findings: BuildFinding[], prefix = ''): readonly F
   });
 }
 
-/** 規則のパスを索引の正規の形にする（末尾の `/*` は残す。正しくないものは、そのまま索引の検査に渡す） */
-function rulePathOf(path: unknown): unknown {
-  if (typeof path !== 'string') return path;
-  const splat = path.endsWith('/*');
-  const base = splat ? path.slice(0, -2) : path;
-  if (splat && base === '') return path;
-  const normal = siteFilePathOf(base);
-  return normal === null ? path : `${normal}${splat ? '/*' : ''}`;
-}
+/** 規則のパスを索引の正規の形にする（正しくないものは、そのまま索引の検査に渡す） */
+const rulePathOf = (path: unknown): unknown => (typeof path === 'string' ? (sitePathOf(path, '/*') ?? path) : path);
 
 /** 書いた規則を索引の形にする（パスを正規の形に、ヘッダーの名前を小文字に） */
 function rulesOf(rules: NonNullable<SiteBuild['rules']>): unknown {
@@ -147,16 +141,18 @@ export async function buildArtifact({ dir, build, manifestVersion, targets: give
   for (const { problem, code: text } of unused()) refuse('unused_review', problem, text);
 
   const files: SiteFile[] = [];
+  const immutablePrefixes = (build.immutable ?? []).map((prefix) => sitePathOf(prefix, '/') ?? prefix);
   const pages = new Map(Object.entries(build.pages ?? {}));
   for (const found of build.client === undefined ? [] : listed(build.client)) {
-    const path = siteFilePathOf(pages.get(found.path) ?? `/${found.path}`);
+    const page = pages.get(found.path);
+    const path = page === undefined ? siteFilePathOf(`/${found.path}`) : sitePathOf(page);
     pages.delete(found.path);
     if (UNUSED.test(found.path)) refuse('unused_file', found.path, found.path);
     else if (path === null) refuse('file_path', found.path, found.path);
     else {
       const { bytes, sha256 } = await contentOf(found);
       const content_type = contentTypeOf(found.path);
-      const immutable = (build.immutable ?? []).some((prefix) => path.startsWith(prefix));
+      const immutable = immutablePrefixes.some((prefix) => path.startsWith(prefix));
       files.push({ path, sha256, bytes: bytes.byteLength, content_type, immutable });
       // 大きすぎるものは、索引の検査が拒む
       if (isTextType(content_type) && bytes.byteLength <= SITE_INDEX_MAX.fileBytes) {
@@ -178,7 +174,7 @@ export async function buildArtifact({ dir, build, manifestVersion, targets: give
     }
   }
 
-  const errors = Object.fromEntries(Object.entries(build.errors ?? {}).map(([status, path]) => [status, siteFilePathOf(path) ?? path]));
+  const errors = Object.fromEntries(Object.entries(build.errors ?? {}).map(([status, path]) => [status, sitePathOf(path) ?? path]));
   const checked = checkSiteIndex({ version: SITE_INDEX_VERSION, runtime: RUNTIME, entry: build.entry, modules, files, errors, graphql_documents: graphqlDocuments,
     manifest_version: manifestVersion, migrations, ...(build.rules && { rules: rulesOf(build.rules) }) });
   if (!checked.ok) {

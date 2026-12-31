@@ -76,6 +76,29 @@ describe('成果物の作成', () => {
     expect(rules?.redirects).toEqual([{ path: '/old', to: '/', status: 301 }]);
   });
 
+  it('%符号化したパス（レコードの_path）と復号した文字のパスを、ページ、失敗の応答、変わらないファイル、規則で同じ正規の形にする', async () => {
+    put({ ...SITE, 'client/post.html': '<p>記事</p>', 'client/記事/a.css': 'a{}' });
+    const encoded = `/${encodeURIComponent('記事')}/${encodeURIComponent('春(2026)')}`;
+    const { artifact } = await build({
+      pages: { ...BUILD.pages, 'post.html': encoded },
+      errors: { 500: '/500' },
+      immutable: [`/${encodeURIComponent('記事')}/`],
+      rules: { redirects: [{ path: '/記事/春(2026)/old', to: '/', status: 301 }, { path: `${encoded}/older`, to: '/', status: 301 }] },
+    });
+    const { files, rules } = artifact!.index;
+    const canonical = `/${encodeURIComponent('記事')}/${encodeURIComponent('春')}(2026)`;
+    expect(files.map((f) => [f.path, f.immutable])).toContainEqual([canonical, true]);
+    expect(files.map((f) => [f.path, f.immutable])).toContainEqual([`/${encodeURIComponent('記事')}/a.css`, true]);
+    expect(rules?.redirects.map((r) => r.path)).toEqual([`${canonical}/old`, `${canonical}/older`]);
+  });
+
+  it.each([
+    ['区間に/を符号化したもの', '/a%2Fb'],
+    ['%符号化の誤り', '/100%'],
+  ])('ページのパスが%sなら作らないこと', async (_, page) => {
+    expect(await found({ 'client/post.html': '<p>記事</p>' }, { pages: { ...BUILD.pages, 'post.html': page } })).toEqual(['post.html:0 file_path']);
+  });
+
   it.each([
     [{ headers: [{ path: '/*', headers: { 'set-cookie': 'a=1' } }] }, 'rules.headers[0].headers.set-cookie:0 index header_not_allowed'],
     [{ redirects: [{ path: '/a', to: '//evil.example', status: 301 }] }, 'rules.redirects[0].to:0 index invalid_redirect'],

@@ -1,6 +1,7 @@
 import type { ComputedKind } from './gen/app/types.gen.ts';
 import type { Collection, FieldDef, ResolvedCollection, ResolvedField } from './internal/schemaDocument.ts';
 import type { DeliveryClient } from './delivery/client.ts';
+import { sitePathOf } from './internal/sitePath.ts';
 
 /* 公開の SDK のエントリポイント seo: ページの head の実効の値（SEO のアプリ）
    - サイトのコード、ワークスペースの画面、公開の前のチェック、MCP のルートが同じ関数で同じ値を得る
@@ -9,7 +10,7 @@ import type { DeliveryClient } from './delivery/client.ts';
    - 項目の解決: 題はコレクションの表示名のフィールド、説明・画像・Event の開始は SEO のアプリのコレクションごとの設定、
      検索に出さない・canonical・改稿日は固定の key の項目（SEO_FIELD_KEYS）
    - 本文から作る値（説明の既定の抜粋、内部リンク）は、サーバーが保存のときに作る本文の計算の項目の値
-   - ページのパスは、サーバーがスキーマから決めたレコードの _path
+   - ページのパスは、サーバーがスキーマから決めたレコードの _path（%符号化）を、サイトの正規の形（sitePathOf）にそろえた値
    - サイトは返した値を自分の head（title、meta、link、JSON-LD）に描く。Tunasand は HTML を書き換えない */
 
 /** 構造化データの種類（none は出さない） */
@@ -195,7 +196,10 @@ export async function seoSitemapOf(client: Pick<DeliveryClient, 'get'>, origin: 
     let cursor: string | null = null;
     do {
       const page: SeoSitemapPages = await client.get<SeoSitemapPages>(SEO_DELIVERY_PATHS.pages, { collection: collection.id, ...(cursor && { cursor }) });
-      entries.push(...page.data.map((p) => ({ loc: new URL(p.path, origin).href, lastmod: p.lastmod })));
+      entries.push(...page.data.flatMap((p) => {
+        const path = sitePathOf(p.path, '/');
+        return path === null ? [] : [{ loc: new URL(path, origin).href, lastmod: p.lastmod }];
+      }));
       cursor = page.next_cursor;
     } while (cursor);
   }
@@ -231,15 +235,15 @@ const fileUrlOf = (v: unknown): string | null => (v && typeof v === 'object' && 
 /** ファイルの項目に値があるか */
 const hasFile = (v: unknown): boolean => Boolean(v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string');
 
-/** 雛形のパスにレコードの値を当てた値（値がなければ null） */
+/** 雛形のパスにレコードの値を当てた、サイトのファイルの正規の形のパス（値は1つの区間。値がないか、パスにならなければ null） */
 const filledPath = (path: string, record: SeoRecord): string | null => {
   let missing = false;
   const filled = path.replace(/\{([A-Za-z0-9_-]+)\}/g, (_, key: string) => {
     const v = record[key];
     if (v === undefined || v === null) missing = true;
-    return String(v ?? '');
+    return encodeURIComponent(String(v ?? ''));
   });
-  return missing ? null : filled;
+  return missing ? null : sitePathOf(filled);
 };
 
 const absolute = (origin: string | null, path: string | null): string | null => (origin && path ? new URL(path, origin).href : null);
@@ -280,7 +284,7 @@ const titleFrom = (template: string, valueOf: TemplateValueOf): string => templa
  */
 export function pageHeadOf(record: SeoRecord, collection: SeoCollection, settings: SeoSite, site: Readonly<{ origin: string | null }>): PageHead {
   const value = (field: SeoField): unknown => (collection.fields[field] === undefined ? undefined : record[collection.fields[field]]);
-  const path = typeof record._path === 'string' ? record._path : null;
+  const path = typeof record._path === 'string' ? sitePathOf(record._path, '/') : null;
   const url = absolute(site.origin, path);
   const name = trimmedOf(value('title'));
   const valueOf = (siteName: string): TemplateValueOf => (variable) =>

@@ -202,6 +202,14 @@ describe('ページの head の実効の値', () => {
     expect(pageHeadOf(RECORD, column, SITE, { origin: null })).toMatchObject({ path: '/column/planner', url: null, canonical: null, json_ld: [] });
   });
 
+  it('ページのパスと OG の雛形のパスを、%符号化したレコードの_pathと同じ正規の形にすること', () => {
+    const KIJI = encodeURIComponent('記事');
+    const head = pageHeadOf({ ...RECORD, _slug: '春(2026)', _path: `/${KIJI}/%E6%98%A5%282026%29/` }, { ...column, og: '/og/{_slug}.jpg' }, SITE, ORIGIN);
+    const spring = `${encodeURIComponent('春')}(2026)`;
+    expect([head.path, head.url, head.og.image]).toEqual([`/${KIJI}/${spring}/`, `https://site.example/${KIJI}/${spring}/`, `https://site.example/og/${spring}.jpg`]);
+    expect(pageHeadOf({ ...RECORD, _slug: 'a/b?c' }, { ...column, og: '/og/{_slug}.jpg' }, SITE, ORIGIN).og.image_source).not.toBe('og_template');
+  });
+
   it('字数は全角を1、半角を0.5で数えること', () => {
     expect(displayLengthOf('題 | SAMPLE')).toBe(5.5);
   });
@@ -212,15 +220,16 @@ describe('サイトマップ', () => {
   const responses: Record<string, unknown> = {
     '/apps/seo/settings': settings,
     [`/apps/seo/pages?collection=${COLUMN.id}`]: { data: [{ path: '/column/planner', lastmod: '2026-11-03T00:00:00.000Z' }], next_cursor: 'c2' },
-    [`/apps/seo/pages?collection=${COLUMN.id}&cursor=c2`]: { data: [{ path: '/column/dress', lastmod: null }], next_cursor: null },
+    [`/apps/seo/pages?collection=${COLUMN.id}&cursor=c2`]: { data: [{ path: '/column/dress', lastmod: null }, { path: '/コラム/%E6%98%A5%282026%29', lastmod: null }], next_cursor: null },
     [`/apps/seo/pages?collection=${WRITERS.id}`]: { data: [], next_cursor: null },
   };
   const delivery = async (url: string) => (url in responses ? Response.json(responses[url]) : new Response('', { status: 404 }));
 
-  it('検索の対象のコレクションごとに続きのページまで読み、絶対 URL で返すこと', async () => {
+  it('検索の対象のコレクションごとに続きのページまで読み、正規の形のパスの絶対 URL で返すこと', async () => {
     expect(await seoSitemapOf(createDeliveryClient(delivery), 'https://site.example')).toEqual([
       { loc: 'https://site.example/column/planner', lastmod: '2026-11-03T00:00:00.000Z' },
       { loc: 'https://site.example/column/dress', lastmod: null },
+      { loc: `https://site.example/${encodeURIComponent('コラム')}/${encodeURIComponent('春')}(2026)`, lastmod: null },
     ]);
   });
 
