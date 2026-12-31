@@ -45,7 +45,7 @@ describe('メモリの records の口', () => {
   it('作成は id と _version と _transition_id を付け、更新は送った項目だけを置き換えて版を進め、削除で消すこと', async () => {
     const records = staff();
     const { id } = portValue(await records.create(scope, 'staff', { title: 'a', rank: 1 }));
-    expect(portValue(await records.get(scope, 'staff', id))).toEqual({ _id: id, _version: 1, _transition_id: null, title: 'a', rank: 1 });
+    expect(portValue(await records.get(scope, 'staff', id))).toEqual({ _id: id, _created_at: expect.any(String), _updated_at: expect.any(String), _version: 1, _transition_id: null, title: 'a', rank: 1 });
     expect(await records.update(scope, 'staff', id, { title: 'b' })).toEqual({ ok: true, value: undefined });
     expect(portValue(await records.get(scope, 'staff', id))).toMatchObject({ title: 'b', rank: 1, _version: 2 });
     expect(await records.delete(scope, 'staff', id)).toEqual({ ok: true, value: undefined });
@@ -74,11 +74,10 @@ describe('メモリの records の口', () => {
   it('一覧と query は作成の新しい順で、作成の日時があればそれで、ないものは保存の後ろを新しいとすること', async () => {
     const records = staff([{ _id: 's1', title: 'a' }, { _id: 's2', title: 'b' }, { _id: 's3', title: 'c', _created_at: '2026-01-01' }, { _id: 's4', title: 'd', _created_at: '2026-02-01' }]);
     expect(titles(await records.list(scope, 'staff'))).toEqual(['d', 'c', 'b', 'a']);
-    const { id } = portValue(await records.create(scope, 'staff', { title: 'e' }));
-    expect(titles(await records.query(scope, 'staff', {}))).toEqual(['d', 'c', 'e', 'b', 'a']);
-    expect(id).toBe('staff-1');
-    await records.create(scope, 'staff', { title: 'f' }, undefined, { createdAt: '2026-03-01' });
-    expect(titles(await records.list(scope, 'staff'))[0]).toBe('f');
+    await records.create(scope, 'staff', { title: 'e' });
+    expect(titles(await records.query(scope, 'staff', {}))).toEqual(['e', 'd', 'c', 'b', 'a']);
+    await records.create(scope, 'staff', { title: 'f' }, undefined, { createdAt: '2026-01-15' });
+    expect(titles(await records.list(scope, 'staff'))).toEqual(['e', 'd', 'f', 'c', 'b', 'a']);
   });
 
   it('一覧は limit と cursor で分け、limit の既定は50で1から100の整数だけ、続きがなければ next が null であること', async () => {

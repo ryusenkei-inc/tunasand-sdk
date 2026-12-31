@@ -1,4 +1,4 @@
-import { APP_RECORD_QUERY_LIMITS } from '../server.ts';
+import { APP_RECORD_QUERY_LIMITS, newUuidV7 } from '../server.ts';
 import type { AggregateRange, AggregateValues, AppPortFailure, AppPortResult, AppRecordAbsence, AppRecordCondition, AppRecordIntake, AppRecordOf, AppRecordPage, AppRecordQuery, AppRecordsPort, AppScope, AppWriteCondition } from '../server.ts';
 import type { AppPageRequest, AppWriteOptions } from '../server/types.ts';
 
@@ -45,7 +45,9 @@ const unset = (code: string, collection: string): never => {
   throw Object.assign(new Error(code), { collection });
 };
 
-const createdAtOf = (options: AppWriteOptions | undefined) => (options?.createdAt === undefined ? {} : { _created_at: options.createdAt });
+/** 更新の options.createdAt は、今の作成の日時より前のときだけ改める */
+const backdatedOf = (row: Row, options: AppWriteOptions | undefined) =>
+  options?.createdAt !== undefined && (typeof row._created_at !== 'string' || Date.parse(options.createdAt) < Date.parse(row._created_at)) ? { _created_at: options.createdAt } : {};
 
 /** 保存した行をコレクションの型の値に見る（口の型 AppRecordOf は呼ぶ名前で決まるので、保存した行はここで型を付ける） */
 const recordOf = <C, K extends string>(row: Row): AppRecordOf<C, K> => ({ ...row }) as AppRecordOf<C, K>;
@@ -104,7 +106,8 @@ function pageOf<R>(rows: readonly R[], { cursor, limit }: AppPageRequest): AppPo
  * メモリの records の口（C は tunasand types --app の AppCollections。試験の偽の口）
  * - 型は本物の口と同じ AppRecordsPort<C>。読み取りは C にある名前のレコードを C[K] で、ほかの名前とコレクションの id は AppRecord で返す
  * - 本物の口と同じ既定で動く: 一覧と query と find は作成の新しい順（_created_at があればそれ、なければ保存の後ろが新しい。seed は古い順に書く）、limit は既定50で1から100の整数（外れは invalid_input）、値の一覧は APP_RECORD_QUERY_LIMITS.valuesMax 件まで（超えは invalid_input）、null は空の項目に当たる
- * - create は id（<名前>-<連番>）、_version（1）、_transition_id（null）を付け（options.createdAt は _created_at に入る）、update は送った項目だけを置き換えて _version を進める。conditionOf で書き込みの条件にできる
+ * - create は id（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、_created_at と _updated_at（ISO 8601 の UTC。options.createdAt は _created_at に入る）、_version（1）、_transition_id（null）を付ける。seed の _id と日時はそのまま持つ
+ * - update は送った項目だけを置き換えて _version を進め、_updated_at を改める（options.createdAt は今の作成の日時より前のときだけ改める）。conditionOf で書き込みの条件にできる
  * - 書き込みの条件 when は、レコードの版の一致と、重なりの不在（absent、where、except、overlaps）を判定する。外れは invalid_state の condition_unmet
  * - query は where（一致、値の一覧、範囲）と q（options.search の項目に、大文字小文字と全角半角とかなの違いを問わず当てる）。find は options.unique の組の項目で1件（組に合わない key は invalid_input）
  * - 宣言を知らないと本物に揃えられない操作は、server_test_ で始まる例外にする: q（server_test_search_unset）、find（server_test_unique_unset）、range と rollup（server_test_unsupported）
@@ -123,7 +126,9 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
   };
   for (const [name, rows] of Object.entries<unknown>(seed)) if (Array.isArray(rows)) rowsOf(name).push(...rows.filter(isRow).map((row) => ({ ...row })));
   const rebuilds: MemoryRebuild[] = [];
-  let sequence = 0;
+  let lastWrite = 0;
+  /** 書き込みの時刻（ミリ秒。同じミリ秒の書き込みは1ずつ進めて、ID と作成の日時を書き込みの順にする） */
+  const writeTime = () => (lastWrite = Math.max(Date.now(), lastWrite + 1));
 
   const rowOf = (collection: string, id: string) => rowsOf(collection).find((row) => row._id === id);
   const unmet = (when: AppWriteCondition | undefined): boolean => {
@@ -136,9 +141,11 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
   };
   const overlapping = ({ absent, where, except, overlaps }: AppRecordAbsence) =>
     rowsOf(absent).some((row) => row._id !== except && matchesWhere(row, where) && (overlaps === undefined || (compare(row[overlaps.start], overlaps.to) === -1 && compare(row[overlaps.end], overlaps.from) === 1)));
-  const created = (collection: string, values: Readonly<Record<string, unknown>>): string => {
-    const id = `${nameOf(collection)}-${++sequence}`;
-    rowsOf(collection).push({ ...values, _id: id, _version: 1, _transition_id: null });
+  const created = (collection: string, values: Readonly<Record<string, unknown>>, createdAt?: string): string => {
+    const time = writeTime();
+    const at = new Date(time).toISOString();
+    const id = newUuidV7(time);
+    rowsOf(collection).push({ ...values, _id: id, _created_at: createdAt ?? at, _updated_at: at, _version: 1, _transition_id: null });
     return id;
   };
   const recordsPage = <K extends string>(result: AppPortResult<AppRecordPage<Row>>): AppPortResult<AppRecordPage<AppRecordOf<C, K>>> =>
@@ -168,7 +175,7 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
       const row = newestFirst(rowsOf(collection)).find((one) => keys.every((field) => one[field] === values[field]));
       return ok(row ? recordOf<C, K>(row) : null);
     },
-    create: async (_scope, collection, values, when, writeOptions) => (unmet(when) ? conditionUnmet() : ok({ id: created(collection, { ...values, ...createdAtOf(writeOptions) }) })),
+    create: async (_scope, collection, values, when, writeOptions) => (unmet(when) ? conditionUnmet() : ok({ id: created(collection, values, writeOptions?.createdAt) })),
     createLinked: async (_scope, collection, values, linked) => {
       const id = created(collection, values);
       return ok({ id, linked: linked.map((link) => created(link.collection, { ...link.values, [link.field]: id })) });
@@ -177,7 +184,7 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
       const row = rowOf(collection, id);
       if (!row) return failure('not_found');
       if (unmet(when)) return conditionUnmet();
-      Object.assign(row, values, createdAtOf(writeOptions), { _version: (typeof row._version === 'number' ? row._version : 0) + 1 });
+      Object.assign(row, values, backdatedOf(row, writeOptions), { _updated_at: new Date(writeTime()).toISOString(), _version: (typeof row._version === 'number' ? row._version : 0) + 1 });
       return ok(undefined);
     },
     delete: async (_scope, collection, id) => {
