@@ -20,7 +20,7 @@ The `tunasand` command is installed with the package (`npx tunasand --help`).
 
 | | |
 | --- | --- |
-| API contract | `@tunasand/spec` `0.6.12` |
+| API contract | `@tunasand/spec` `0.8.2` |
 | Routes | `/v0` |
 
 The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version, and so are the enumerations and limits the SDK exports (`LABEL_COLORS`, `EMBED_SLOTS`, `REPORT_BUCKETS` and others, in the order of the document). A new contract version is adopted in a new SDK version.
