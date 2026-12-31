@@ -202,17 +202,17 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(paths).toEqual(['/schema']);
   });
 
-  test('rules を publish_check に組み、段とコレクションが合う規則の問題を check の答えの前に足し、マニフェストの checks に規則のコレクションを足すこと', async () => {
+  test('rules を publish_check に組み、段とコレクションが合う規則の問題をコレクションの定義と resolved_collections の事実で点検して check の答えの前に足し、マニフェストの checks に規則のコレクションを足すこと', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
-    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }), '/schema': json({ schema }) });
-    const rule = (id: string, collection: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, collection, stages, check: ({ row, collection: c }: { row: Record<string, unknown>; collection: { slug: string } }) => [{ path: c.slug, code: id, message: String(row.title) }] });
+    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }), '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
+    const rule = (id: string, collection: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, collection, stages, check: ({ row, collection: c, resolved }: { row: Record<string, unknown>; collection: { slug: string }; resolved: { kind: string } }) => [{ path: c.slug, code: id, message: `${String(row.title)}:${resolved.kind}` }] });
     const rules = [rule('staff_publish', 'staff', ['publish']), rule('staff_submit', 'staff', ['submit']), rule('tag', 'tag', ['publish'])];
     const publish = (stage: 'submit' | 'publish') => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id: COLLECTION, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
     const only = appServerCode(server(() => ({ rules })));
-    expect(await only(publish('publish'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_publish', message: 't' }], values: null });
+    expect(await only(publish('publish'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_publish', message: 't:standard' }], values: null });
     expect(await only({ trigger: 'check', name: 'save_check', input: input({}, null) }, ops)).toEqual({ issues: [], values: null });
     const both = appServerCode(server(() => ({ rules, check: async () => ({ issues: [{ path: 'x', code: 'own', message: 'm' }], values: null }) })));
-    expect(await both(publish('submit'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_submit', message: 't' }, { path: 'x', code: 'own', message: 'm' }], values: null });
+    expect(await both(publish('submit'), ops)).toEqual({ issues: [{ path: 'staff', code: 'staff_submit', message: 't:standard' }, { path: 'x', code: 'own', message: 'm' }], values: null });
     const declared = { collection: 'tag', hook: 'publish_check', on_error: 'pass' } as const;
     const manifest = appServerManifest({ ...server(() => ({ rules })), app: { ...server(() => ({})).app, manifest: { ...server(() => ({})).app.manifest, checks: [declared] } } });
     expect(manifest.checks).toEqual([declared, { collection: 'staff', hook: 'publish_check', on_error: 'block' }]);
@@ -220,7 +220,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('publishChecks を publish_check に組み、読めるコレクションが宣言した検査の問題を返し、マニフェストの publish_checks に ID を足すこと', async () => {
     const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [], publish_checks: ['k.meta'] }] };
-    const { ops } = apiOf({ '/schema': json({ schema }) });
+    const { ops } = apiOf({ '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
     const check = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, stages, check: ({ row }: { row: Record<string, unknown> }) => [{ path: '', code: id, message: String(row.title) }] });
     const publishChecks = [check('k.meta', ['publish']), check('k.other', ['publish']), check('k.submit', ['submit'])];
     const publish = (stage: 'submit' | 'publish', id = COLLECTION) => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;

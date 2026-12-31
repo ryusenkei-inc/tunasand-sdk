@@ -1018,17 +1018,19 @@ const scheduledRunsOf = (parts: AppServerParts): readonly Readonly<{ name: strin
 const ruleChecksOf = (rules: readonly CollectionRule[]): NonNullable<AppManifest['checks']> =>
   [...new Set(rules.map((r) => r.collection).filter((c) => !COLLECTION_ID.test(c)))].map((collection) => ({ collection, hook: 'publish_check', on_error: 'block' }));
 
-/** 公開の前の検査で、段とコレクションが合う規則の問題（コレクションはインストールが読めるスキーマの定義） */
+/** 公開の前の検査で、段とコレクションが合う規則の問題（コレクションはインストールが読めるスキーマの定義と、その resolved_collections） */
 async function ruleProblemsOf(scope: AppScope, parts: AppServerParts, input: PublishCheckRequest): Promise<readonly Problem[]> {
   const rules = parts.rules ?? [];
   const targets = await Promise.all(rules.map(async (r) => (COLLECTION_ID.test(r.collection) ? r.collection : (await collectionTargetOf(scope, r.collection))?.collection)));
   const ruled = rules.filter((r, i) => r.stages.includes(input.stage) && targets[i] === input.collection.id);
   const provided = (parts.publishChecks ?? []).filter((r) => r.stages.includes(input.stage));
   if (!ruled.length && !provided.length) return [];
-  const collection = (await readableSchemaOf(scope)).schema.collections.find((c) => c.id === input.collection.id);
-  if (!collection) return [];
+  const readable = await readableSchemaOf(scope);
+  const collection = readable.schema.collections.find((c) => c.id === input.collection.id);
+  const resolved = readable.resolved_collections[input.collection.id];
+  if (!collection || !resolved) return [];
   const matching = [...ruled, ...provided.filter((r) => collection.publish_checks?.includes(r.id))];
-  const ctx = { scope, id: input.record?.id ?? '', row: input.values as AppRow, collection };
+  const ctx = { scope, id: input.record?.id ?? '', row: input.values as AppRow, collection, resolved };
   return (await Promise.all(matching.map((r) => r.check(ctx)))).flat();
 }
 

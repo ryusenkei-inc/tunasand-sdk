@@ -246,8 +246,8 @@ export type AppRoute = (Readonly<{ method: 'GET'; effect?: undefined }> | Readon
 /** 規則（C は点検の材料） */
 export type Rule<C> = Readonly<{ id: string; label: string; stages: readonly RuleStage[]; check: (ctx: C) => Promise<readonly Problem[]> | readonly Problem[] }>;
 
-/** コレクションの規則の材料 */
-export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: AppRow; collection: Collection }>;
+/** コレクションの規則の材料（resolved はコレクションのスキーマから決まる事実。get_schema の resolved_collections） */
+export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: AppRow; collection: Collection; resolved: ResolvedCollection }>;
 
 /** コレクションの規則（collection はコレクションの id かマニフェストのコレクションの名前、提出・公開の前にコアの規則の後で点検。名前は作ったか当てたコレクションに掛かる） */
 export type CollectionRule = Rule<RecordRuleContext> & Readonly<{ collection: string }>;
