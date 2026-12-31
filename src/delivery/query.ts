@@ -1,5 +1,5 @@
-import type { Collection, FieldDef } from '../schema/index.ts';
-import { isRecord } from '../schema/guards.ts';
+import type { Collection, FieldDef } from '../internal/schemaDocument.ts';
+import { isRecord } from '../internal/guards.ts';
 import type { FieldPath } from './fields.ts';
 import type { EntitledField, FieldsOf, Item, SingleValue, UndeliveredField } from './values.ts';
 

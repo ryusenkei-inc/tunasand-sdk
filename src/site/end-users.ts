@@ -25,7 +25,6 @@ import type * as Public from '../gen/workspace/types.gen.ts';
 import type { Issue } from '../app/server/types.ts';
 import { type Delivery, DeliveryError } from '../delivery/client.ts';
 import { hostedDelivery } from '../delivery/hosted.ts';
-import { epochMsOf } from '../datetime/values.ts';
 import type { Immutable } from '../internal/immutable.ts';
 import { END_USER_API_ERRORS, END_USER_EVENTS, END_USER_GRACE_SEC, SELF_API_ERRORS, type WebhookMessage } from '../internal/wire.ts';
 import type { EndUserApiEntitlement, EndUserApiResult, EndUserEnsureResult, EndUserEntitlementResult, EndUserEntitlementView, EndUserEventData, EndUserMergedEventData, EndUserTokens } from '../app/end-users/types.ts';
@@ -303,7 +302,7 @@ export function graceAccess(last: EndUserSnapshot, failure: unknown, requires: r
   if (requires === undefined) return { ok: true };
   if (!isTransientFailure(failure) || now >= graceDeadline(last)) return { ok: false, reason: 'unavailable' };
   const { result } = last;
-  return accessOf(result, requires, (e) => (e.expires_at != null && now >= epochMsOf(e.expires_at) ? 'expired' : entitlementPhase(e, result.today)));
+  return accessOf(result, requires, (e) => (e.expires_at != null && now >= Date.parse(e.expires_at) ? 'expired' : entitlementPhase(e, result.today)));
 }
 
 /** 見せてよくなければアクセス権の項目（keys、entitledKeysOf の値）を除いた1件 */

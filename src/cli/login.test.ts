@@ -84,7 +84,7 @@ describe('tunasand app', () => {
   it('register と publish はマニフェストの$schemaを外して送ること', async () => {
     const { dir, env } = signedInEnv();
     const file = join(dir, 'tunasand-app.json');
-    writeFileSync(file, JSON.stringify({ $schema: './node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted' }));
+    writeFileSync(file, JSON.stringify({ $schema: './node_modules/@tunasand/spec/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted' }));
     const bodies: unknown[] = [];
     const fetcher = (async (_url: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)));

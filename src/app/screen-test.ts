@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_TIME_ZONE } from '../datetime/defaults.ts';
 import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
-import { DEFAULT_CURRENCY } from '../money/currencies.ts';
+import { DEFAULT_CURRENCY } from '@tunasand/spec/tax';
 
 /* 公開の SDK のエントリポイント app/screen-test: アプリの画面の確かめ（アプリの src/screens.browser.test.ts が読む。Node の試験の道具）
    tunasand build の dist/ の画面の束（ui/index.js）を、画面のホストと同じ文書と CSP の iframe で読み、試験のホストで画面を開いてボタンを押す
@@ -85,7 +84,7 @@ const hostDocumentOf = (input: ScreenTestInput) =>
 /** frame の画面の試験のホストの文書（握手に init を返し、依頼を window.frameLog に記録する） */
 const frameHostOf = (slot: string, fixtures: ScreenFixtures) => `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
 const ns = 'tunasand.bridge', v = 2;
-const SLOT = ${scriptJson(slot)}, FIXTURES = ${scriptJson(fixtures)}, REGION = ${scriptJson({ currency: DEFAULT_CURRENCY, timeZone: DEFAULT_TIME_ZONE })};
+const SLOT = ${scriptJson(slot)}, FIXTURES = ${scriptJson(fixtures)}, REGION = ${scriptJson({ currency: DEFAULT_CURRENCY, timeZone: 'Asia/Tokyo' })};
 window.frameLog = { requests: [] };
 window.addEventListener('message', (e) => {
   if (e.data?.kind !== 'hello') return;

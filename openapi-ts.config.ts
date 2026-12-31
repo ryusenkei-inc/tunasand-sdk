@@ -2,12 +2,12 @@ import { createRequire } from 'node:module';
 import { defineConfig, type Plugins } from '@hey-api/openapi-ts';
 
 /* 公開の SDK の型とクライアント（src/gen/<文書>、追跡しない。インストールと型検査とビルドで作り直す）
-   - 元は本体が書き出す文書（@tunasand/openapi）。SDK は本体のコードを読まず、文書から生成する
+   - 元は本体が書き出す文書（@tunasand/spec）。SDK は本体のコードを読まず、文書から生成する
    - 呼び先は接続の設定の基点（文書の servers を使わない）
    - 冪等の鍵はクライアントが付ける（生成の引数では任意） */
 
-/** 文書のファイル（開発の依存 @tunasand/openapi の openapi/<名前>.json） */
-const documentOf = (name: string): string => createRequire(import.meta.url).resolve(`@tunasand/openapi/openapi/${name}.json`);
+/** 文書のファイル（依存 @tunasand/spec の openapi/<名前>.json） */
+const documentOf = (name: string): string => createRequire(import.meta.url).resolve(`@tunasand/spec/openapi/${name}.json`);
 
 /** 経路を持つ文書（型、関数、fetch のクライアント） */
 const HTTP_DOCUMENTS = ['workspace', 'console'] as const;
@@ -78,6 +78,8 @@ export default defineConfig([
     parser: { filters: { orphans: false }, patch: { input: (spec: object) => [publicOperations, optionalIdempotencyKey].forEach((patch) => patch(spec as Spec)) } },
     plugins: [{ name: '@hey-api/client-fetch' as const, baseUrl: false, throwOnError: true }, { name: '@hey-api/sdk' as const, auth: false, responseStyle: 'data' as const }],
   })),
+  // ファイルの配信の URL の問い合わせの型（配信のホストの操作 get_delivered_file。画像の変換の parameters）
+  { input: documentOf('workspace'), output: { path: 'src/gen/delivery', importFileExtension: '.ts' }, parser: { filters: { operations: { include: ['GET /{file}'] }, orphans: false } }, plugins: [{ name: '@hey-api/typescript' as const }] },
   // コアとアプリのコードが受け渡す値の型（部品だけの文書）
   { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }] },
 ]);

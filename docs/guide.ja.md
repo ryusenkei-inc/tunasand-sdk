@@ -4,7 +4,7 @@
 
 ## 責務
 
-導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表は`./i18n`）。
+導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表はuse-intlの`createTranslator`）。
 
 ## エントリポイント
 
@@ -12,7 +12,7 @@
 
 | エントリポイント | 内容 |
 | --- | --- |
-| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型`AppServer`、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、エラーのレスポンス（`appFailure`、`appPortResponse`、`appInvalid`）、ホスティングするアプリのコードへの変換`appServerCode`と`appServerManifest`。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
+| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型`AppServer`、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`、`appInvalid`）、ホスティングするアプリのコードへの変換`appServerCode`と`appServerManifest`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
 | `@tunasand/sdk/app/ports` | 口を提供するアプリと使うアプリの約束（決済、メッセージ、メール、メディア、カレンダー、検索、ホスティング、チャネル、接続、表示名の要求と応答の型と上限） |
 | `@tunasand/sdk/app/manifest` | マニフェストの文書（`tunasand-app.json`）の読み取り`manifestDocumentOf`（Node、ビルド） |
 | `@tunasand/sdk/app/code` | ホスティングするコード（サイト、アプリのサーバー）の呼び出しの種類と操作の型、`defineCode`、`codeErrorOf` |
@@ -26,33 +26,29 @@
 | `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
-| `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む） |
+| `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
 | `@tunasand/sdk/app/artifact` | ビルドの出力を検査して公開する成果物にする`buildArtifact`と、索引のダイジェスト`siteDigestOf`（Node。枠組みのアダプターとその試験が使う） |
 | `@tunasand/sdk/app/screen-test` | `tunasand build`の`dist/`の画面を、画面のホストと同じ文書とCSPでブラウザーに開いて確かめる`screenProblems`（Node。ブラウザーは`playwright-core`をアプリの試験が起こす） |
 | `@tunasand/sdk/app/eslint` | アプリのESLintの設定`tunasandApp`（公開のSDKの入口だけを読む、画面の束にzodを入れない、APIの経路を文字で書かない） |
 | `@tunasand/sdk/app/tsconfig.json` | アプリのTypeScriptの設定（`extends`で読む） |
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
 | `@tunasand/sdk/skill` | スキルの形`SkillContent`と検査（`skillContentProblems`、`skillWarnings`）、入口のファイル`SKILL_ENTRY`と上限 |
-| `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
+| `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
 | `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値。失敗は`DataApiError` |
-| `@tunasand/sdk/schema` | コンテンツスキーマの型・ページのパス・画像の切り抜き・値の表示・画面の設定の項目と配置・税 |
-| `@tunasand/sdk/rich-text` | 本文のブロックと本文の設定とコンポーネントの型、描画の補助 |
-| `@tunasand/sdk/money` | 通貨と金額の値、丸めと和、表示の書式、入力の解釈、国 |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
+| `@tunasand/sdk/tax` | 金額の値と税の計算（`Money`、通貨と国、`documentTax`、`withholdingTax`、`consumerPriceOf`）。`@tunasand/spec`の`./tax`をそのまま出す |
 | `@tunasand/sdk/brand` | 製品の表示の名前`BRAND_NAME`、ロゴの形`BRAND_MARK`と`BRAND_WORDMARK` |
 | `@tunasand/sdk/brand/palette.css` | 製品の原色のCSS変数（`--brand-*`） |
-| `@tunasand/sdk/search-text` | 検索の正規化（サーバーとブラウザーで同じ関数。`searchTextOf`、`searchMatcherOf`） |
 | `@tunasand/sdk/catalog` | Tunasandの人に見せる名前と文言のカタログ`CATALOGS`（操作、操作の履歴、スキルと作業、運営者の経路、設定の領域と管理の権限、イベントとWebhookの購読、画面、通知、申請、外部関数の時点、APIのエラーの文、検査の問題の文）と`catalogText`、エラーと問題の画面の文`errorLabel`、`errorTitle`、`issueLabel`、`problemLabel`、`mergeMessages`、エラーのコードの型`ErrorCode`と再試行できるコード`RETRYABLE_ERRORS`、本文の上限`FILE_SIZE_MAX`と`JSON_BODY_MAX` |
 | `@tunasand/sdk/workspace` | ワークスペースの画面のパス（`workspaceRecordPath`、`workspaceDataPath`、`workspacePagePath`、`workspaceChannelPath`、`workspaceImportPath`、`workspaceApprovalPath`）と、レコードを持つアプリのページ`recordPagesOf` |
 | `@tunasand/sdk/templates` | プロジェクトのテンプレート（パッケージ）の文書の読み。足りないアプリの引き当て`templateAppOf`、当てる計画に使う`resolvedSuites`と`resolvedTemplateCollection`、確認の画面のパス`packageConfirmPath`。文書は`GET /v0/templates`が返す |
-| `@tunasand/sdk/datetime` | 日付と時刻の値、厳密な解釈と入力の解釈、時間帯の変換、時計、暦と期間の計算、表示の書式（日付の範囲の名前`DATE_PRESETS`、流れの見出し`formatDayHeading`、グラフの区間`calendarAxisLabel`、時間帯の表示`timeZoneParts`ほか） |
-| `@tunasand/sdk/i18n` | アプリの文言の表（ICU MessageFormat）とキーでの取り出し`createTranslator`（無いキーと差し込みの不足は型の誤り） |
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形 |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
-| `@tunasand/sdk/seo` | ページのheadの実効の値`pageHeadOf`（題、説明、canonical、robots、OG、種類ごとのJSON-LD、改稿日）。設定とコレクションごとの検索の設定（読む項目の`key`）はSEOのアプリの配信のルート`GET /v0/apps/seo/settings`、コレクションの定義とSEOのアプリの設定からは`seoCollectionOf`。サイトマップの全ページ（noindexを除く絶対URLとlastmod）は`seoSitemapOf`。長さの目安`SEO_LENGTHS`と字数`displayLengthOf` |
 | `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
 
-アップロードした実体の型は`File`（`@tunasand/sdk/schema`）。ブラウザのコードでブラウザの`File`と両方を使うときは、`import type { File as TunasandFile } from '@tunasand/sdk/schema'`と別名で読む。
+日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
+
+配信のファイルの型は`DeliveredFile`、表示の素材は`Media`（`@tunasand/sdk/site/delivery`）。
 
 署名と検証、トレースの仕組みはtoolkit（`@ryusenkei/web`、`@ryusenkei/core`）を直接importする。SDKはヘッダーの名前だけを持つ。
 
@@ -90,7 +86,7 @@ if (grant.state === 'denied') return new Response('too_many_requests', { status:
 - ルート: SDKの接続`Delivery`は基点からの相対パスとクエリ（`/collections`、`/bundle`、`/changes`、`recordsPath('post')`→`/collections/post/records`）を受け取り、接続の側が基点を前に付ける
 - バインディング（Cloudflare Workers）: `services: [{ "binding": "API", "service": "<API のサーバーの Worker>", "entrypoint": "Delivery" }]`。URLは公開のAPIと同じ形で、プロジェクトはホスト名から決まる
 - 手元の開発（`@tunasand/sdk/site/dev`）: `relayDelivery({ base, apiKey })`は基点`base`へ中継する。`serveDelivery`は受けたパスを基点からのパスとして扱い、戻り値の`origin`を手元のサイトの基点にする
-- CLI（`tunasand types`、`tunasand site`、`tunasand graphql`）: 環境変数`TUNASAND_DELIVERY_URL`に基点を指定する
+- CLI（`tunasand site`、`tunasand graphql`）: 環境変数`TUNASAND_DELIVERY_URL`に基点を指定する
 - 鍵: プロジェクトのワークスペースの「設定 → 連携」で発行したAPIの鍵
 - 鍵の権限: 鍵ごとに対象（コレクションのID、すべてのコレクションの`*`、エンドユーザーのAPIの`@end_users`）の段階`access`（`none`、`read`、`write`）と属性を選ぶ。`write`は`read`に加えて作成、更新、公開、削除を許す。読み取りの属性は`drafts`（公開中以外の版）と`entitled`（エンドユーザーだけの項目）で、`read`以上だけに付く。`submit`（フォームの送信）は段階と別に付く。権限のないコレクションのルートは403（`code: "api_key_forbidden"`）
   - `/collections`はどれかのコレクション、`/changes`とアプリのルートはすべてのコレクションの読み取りが要る。`fields`で展開する参照先のコレクションと、`/bundle`の各`path`も判定する
@@ -188,16 +184,17 @@ limit=20&offset=40                                       # レスポンスに to
   - 展開した参照は`_id`と`_slug`を常に返し、本文の種類の項目とほかのシステムの値は含めない。一覧で本文の種類の項目を選ぶと400
 - Tunasandが実装しない範囲: 部分一致・まとまりと複数の値の項目の条件・`total`・`or`の入れ子・深い展開は、DBで重く、クエリの多様さでキャッシュも効かない。重い検索や集計は、導入先が変更の一覧で自分の側にコピーして行う
 
-SDKの`ListQuery`は、スキーマを`as const`の定数で持つときに、項目のkeyと演算と値の型を絞り込む。`Selected`は`fields`の選択から1件の型を導く（参照先のコレクションはコンテンツスキーマから引く）。
+SDKの`client.page`は、一覧の指定（`limit`、`cursor`、`order`、`ids`、`fields`、`filter`。絞り込みの型は`ListFilter`）をこのクエリにする。`client.find`と`client.get`はクエリの組（`fields`はコンマで区切った文字）を受ける。返す1件の型は、`tunasand types`の生成の`ContentTypes`から渡す（`fields`の選択と展開は型に表さないので、選んだ項目は`Pick`で絞る）。
 
 ```ts
-import { createDeliveryClient, listParams, recordsPath, type Selected } from '@tunasand/sdk/site/delivery';
+import { createDeliveryClient, recordsPath } from '@tunasand/sdk/site/delivery';
+import type { ContentTypes } from './content-types.ts';
 
 const part = await client.page(recordsPath('parts'), { limit: 1, filter: { gtin: '4901234567894' } });
 const fields = ['title', 'writers.name', 'series.*'] as const;
-type Card = Selected<typeof POST, (typeof fields)[number], typeof MODEL>;
+type Card = Pick<ContentTypes['post'], '_id' | '_slug' | 'title' | 'writers' | 'series'>;
 const cards = await client.page<Card>(recordsPath('post'), { limit: 20, fields, filter: { title: { begins: 'GPU' } } });
-const one = await client.find<Card>(recordsPath('post', 'p1'), listParams({ fields }));
+const one = await client.find<Card>(recordsPath('post', 'p1'), { fields: fields.join(',') });
 ```
 
 ## 変更の一覧（0.16.0から）
@@ -240,20 +237,21 @@ try {
 | 値 | 置き場所 | 取り方 |
 | --- | --- | --- |
 | コードが前提にする形（コレクションのid、項目のkeyと種類、複数か、選択肢の値） | リポに置く生成のファイル | `tunasand types`で生成し、`--check`でずれを止める |
-| 編集で変わる値（表示名、文字数の上限、URLの形） | 置かない | 実行時に`GET <基点>/collections`を読み、`optionLabels`・`limitOf`・`pagePath`（`@tunasand/sdk/site/delivery`）に渡す |
+| 編集で変わる値（表示名、文字数の上限） | 置かない | 実行時に`GET <基点>/collections`を読み、`optionLabels`・`limitOf`（`@tunasand/sdk/site/delivery`）に渡す |
+| ページのパス | 置かない | レコードの`_path`と`_public_path`（Tunasandがコレクションの定義から作る） |
 | 本文の設定と部品の定義 | 置かない | Tunasandが保存のときに検査する。知らない部品は描画しない |
 
 ```sh
-# 生成（API の鍵は TUNASAND_API_KEY、公開の API の基点は --url か TUNASAND_DELIVERY_URL）
-npx tunasand types --out src/content-types.ts --url https://<プロジェクトのID>--api.tunasand.app/v0
+# 生成（資格は tunasand login と project use。CI は TUNASAND_WORKSPACE_URL と TUNASAND_ACCOUNT_TOKEN）
+npx tunasand types --out src/content-types.ts
 # ずれの検査（CI と pre-push。ワークスペースで項目を足すと失敗し、生成し直してコミットする）
 npx tunasand types --out src/content-types.ts --check
 ```
 
-- 生成のファイル: コレクションごとに`export type <PascalCase のコレクションのスラッグ>`（`ItemOf`と同じ値の形、参照は`RecordRef`）、全体の対応`ContentTypes`（キーはスラッグ）、スラッグの一覧`COLLECTION_SLUGS`。表示名・上限・配信しない項目は含めないので、ワークスペースでの表示名の変更ではずれにならない
+- 元: `GET /v0/schema`（`get_schema`）の`resolved_collections`の`delivered_values_schema`（配信の値のJSON Schema。配信しないコレクションは`null`で、型を作らない）。`json-schema-to-typescript`で型にする
+- 生成のファイル: コレクションごとに`export interface <PascalCase のコレクションのスラッグ>`、コレクションの`$defs`の部品、全体の対応`ContentTypes`（キーはスラッグ）、スラッグの一覧`COLLECTION_SLUGS`。同じ名前の部品がコレクションによって違えば`conflicting_definition`で失敗する。表示名・上限・配信しない項目は含めないので、ワークスペースでの表示名の変更ではずれにならない
 - 整形の対象から外す（`--check`は文字の一致で比べる。改行のCRLFは同じとみなす）
-- 識別子でないkey（`lab-note`など）は引用符で囲む（0.20.0から）
-- 終了の状態（0.20.0から、`TYPES_EXIT_CODES`）: 成功は`0`、ずれは`1`、引数と鍵の不足やTunasandの拒否（4xx）は`2`、Tunasandに届かない（接続の失敗、5xx）ときは`3`。Tunasandが止まったときに検査を省くなら、`3`だけを通す
+- 終了の状態（0.20.0から、`TYPES_EXIT_CODES`）: 成功は`0`、ずれは`1`、引数と資格の不足やTunasandの拒否（4xx）、応答の形の誤りは`2`、Tunasandに届かない（接続の失敗、5xx）ときは`3`。Tunasandが止まったときに検査を省くなら、`3`だけを通す
 - MCPの`get_schema`も同じ文を返す（`format: "typescript"`）。ワークスペースの「設定 → データ」の型定義のエクスポートも同じ文
 
 ## GraphQLのエンドポイント
@@ -320,7 +318,7 @@ npx tunasand logout
 ```
 
 - 資格はOSの資格の保存に置く。WindowsはDPAPIで暗号化したファイル、macOSはキーチェーン、LinuxはSecret Service（`secret-tool`）とし、ない環境だけホームのファイル（権限600）に置く。値は標準出力に出さない
-- マニフェスト（`tunasand-app.json`）の先頭に`"$schema": "./node_modules/@tunasand/openapi/schemas/tunasand-app.schema.json"`を書くと、エディターが項目の補完と検査をする。スキーマは契約のマニフェストの型から生成する。`app register`と`publish`は、読んだマニフェストから`$schema`を外してから使う
+- マニフェスト（`tunasand-app.json`）の先頭に`"$schema": "./node_modules/@tunasand/spec/schemas/tunasand-app.schema.json"`を書くと、エディターが項目の補完と検査をする。スキーマは契約のマニフェストの型から生成する。`app register`と`publish`は、読んだマニフェストから`$schema`を外してから使う
 - 取り消しは`tunasand logout`か、ワークスペースのつないだAIの一覧（Tunasand CLI）で行う。取り消すと、すべてのプロジェクトで次の要求から拒否される
 - `api-key`、`secret`、`site`、`graphql`、`import`、`api`は、環境変数の資格（`TUNASAND_ACCOUNT_TOKEN`、アプリのアカウント）がなければ`tunasand login`の資格を使う。CIなど人のいない環境は環境変数の資格を使う
 - `app secret`の`set`と`delete`は、`tunasand login`の本人の確認から10分の間だけ通る。過ぎたら`reauth_required`を出すので、`tunasand login`をし直す。`list`は名前、モード、状態、クライアントのID、末尾の4字、更新の日時を出し、`--env-file`を渡すと末尾が同じ`.env`のキーを`local:`に並べる。登録の反映は最大1分かかる
@@ -331,8 +329,10 @@ npx tunasand logout
 アプリのテンプレート（1つのアプリの1つのリポ）を複製して作る。命令はどれも1つのアプリ（`--dir`、既定は今のディレクトリ）を対象とし、複数のアプリは`pnpm -r`で流す。
 
 ```sh
-# src/hosted.ts（既定のエクスポートがコード、app がマニフェスト）と src/screens.tsx を束ね、dist/ を作り直す
+# src/hosted.ts（既定のエクスポートがコード、app は src/index.ts の app の宣言にサーバーの経路などを足したマニフェスト）と src/screens.tsx を束ね、dist/ を作り直す
 npx tunasand build [--dir <アプリ>] [--env-dir <dir>]
+# コレクションのあるアプリ: src/index.ts の app のマニフェストのコレクションの型を src/collections.ts に書く（build は要らない。--check はずれの検査）
+npx tunasand types --app [--dir <アプリ>] [--org <組織>] [--out <ファイル>] [--check]
 # dist/ のマニフェストを JSON Schema に当て、画面の束の読み込みを確かめる（--manifest はそのファイルだけ）
 npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
 # dist/ を1つのバージョンで公開する。アプリは --app（ID か短い名前）か dist/app.json の名前で引き、なければ登録してから公開する
@@ -342,6 +342,8 @@ pnpm -r --no-bail exec tunasand publish --json
 ```
 
 - `dist/`は`tunasand-app.json`（登録の形のマニフェスト）、`app.json`（短い名前）、`build/`（コードの束と`tunasand-build.json`）、`artifact/`（サーバーの側の成果物）、`ui/`（画面のコード`index.js`。マニフェストに画面のコードで描く画面があるときだけ）とする
+- `build`と`check`はネットワークとTunasandの資格を使わない
+- コレクションの型: `tunasand types --app`は、`build`と同じ手順（esbuildで束ねて`app`を読み、`manifestDocumentOf`で登録の形にする）で`src/index.ts`の`app`の宣言から作ったマニフェストをコンソールの`check_organization_app_manifests`（`POST /v0/organizations/{organization}/app-manifests:check`）で検査し、コレクションの`name`ごとの`record_values_schema`（保存したレコードの値のJSON Schema。計算の項目とシステムの値`_id`、`_path`などを含む）から`json-schema-to-typescript`で型を書く（既定は`src/collections.ts`、`--out`で変える）。中身はコレクションごとの`export interface <PascalCase の name>`、全体の対応`AppCollections`（キーは`name`）、名前の一覧`COLLECTION_NAMES`。`AppServer<S, AppCollections>`にすると、`records`の口の読み取り（`get`、`getMany`、`list`、`query`、`find`）は`AppCollections`にある名前のレコードを`AppCollections[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す。どちらのレコードも`conditionOf(collection, record)`で書き込みの条件（読んだ時点の`_version`と`_transition_id`）にできる。出力はコミットし、マニフェストのコレクションを変えたら生成し直す（`--check`は文字の一致で比べ、終了の状態は`TYPES_EXIT_CODES`）。束ねるのは`src/index.ts`から読み込むモジュールだけで、サーバーと画面のコード（`src/hosted.ts`ほか）は読まない。`dist/`と`build`の成功は要らないので、型がまだなくて`build`が通らないアプリや、サーバーのコードが消えた入口を読むアプリでも先に型を作れる。`src/index.ts`は`app`（`name`と`manifest`を持つ`AppDefinition`）を出し、`src/collections.ts`がない間は、そのファイルを`import type`でだけ読むこと（値を読むと束ねられない）。組織と資格は`publish`と同じ（`--org`か`TUNASAND_ORG`、`tunasand login`か`TUNASAND_PUBLISH_KEY`の組織の鍵）
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`
@@ -393,6 +395,7 @@ npx tunasand site switch --installation <インストールの ID> --version <�
 - Astroのサイトは、別のパッケージ`@tunasand/astro`のアダプターでビルドする（設定の項目はそのREADME）
 - `tunasand publish --artifact .tunasand tunasand-app.json`は、索引を送り、Tunasandにない中身だけを送る。出力はバージョンのIDと、インストールごとのプレビューのページのURLとする。`--json`は[アプリの道具](#アプリの道具)と同じ1行のJSONを出す
 - 索引の知らないキー、上限を超える索引、同意したマニフェストのバージョンと違う索引、ハッシュと長さの一致しないファイルは拒まれる
+- `tunasand-build.json`のURLのパス（`pages`の値、`errors`、`immutable`、`rules`）は、%符号化したパス（レコードの`_path`と`_public_path`）でも復号した文字でもよい。成果物を作るときに区間を復号した正規の形（日本語は%符号化、`!$&'()*+,;=:@`はそのまま）にそろえる。`/`を符号化した区間と`?`、`#`は使えない
 - 公開はサイトを替えない。切り替えと前のバージョンへの戻しは、`site switch`か、ワークスペースのインストールのバージョンの一覧で行う。`site switch`は新しいバージョンにも前のバージョンにも同じ道（計画の`preview_installations`、そのダイジェストでの適用`apply_installations`）で切り替える。増える能力かデータの扱いの同意が要るバージョンと、ほかのアプリも替える計画は適用せず、`consent_required`か`plan_changes_other_apps`と出す（同意はワークスペースで行う）。資格は`tunasand api`と同じ
 - 秘密の値と変数は送らない。サイトのコードに秘密の値を渡さず、宣言した宛先への送信でTunasandが付ける
 - 公開の鍵は交換の鍵（`TUNASAND_APP_KEY`）と別にし、サイトの秘密の値に入れない。交換の鍵では公開できず、公開の鍵ではトークンを取れず切り替えもできない
@@ -492,22 +495,28 @@ const client = createDeliveryClient(cachedDelivery(delivery, { cache: caches.def
 `richTextToHtml`は本文のブロックのJSONをHTMLにする。サイトがブロックを自分で解釈しなくて済む。
 
 - 文字と属性はエスケープし、リンク先は`https:`・`http:`・`mailto:`・ページ内だけを通す
+- 本文の形は`@tunasand/spec`の本文のJSON Schemaから作った型`Body`。画像とファイルのブロックはファイルのID（`BodyFile`の`{ id }`）だけを持ち、URLは`image`と`file`で渡す
 - 文字の色・背景・大きさ: 本文の設定で定義した名前（`style.color.name`など）があれば`named`の対応で、なければ元のCSSの値で描く。値は色と大きさの形だけを通す
 - 名前のついた装飾（`style.styles`、microCMSのカスタムclass）: `class`に名前を出す（`styleClass`で変えられる）
-- 埋め込み（`embed`）: YouTube・Vimeo・X・Instagram・Spotify・Apple Podcastsの決まったhttpsのURLだけを、制限つきの`iframe`で描く。本文は`iframe`のHTMLを持たない
+- 埋め込み（`embed`）: YouTube・Vimeo・X・Instagram・Spotify・Apple Podcastsの決まったhttpsのURLだけを、制限つきの`iframe`で描く。ほかの提供元は描かない。本文は`iframe`のHTMLを持たない
 - 表の結合（`colspan`・`rowspan`）、見出しのセル、揃え、画像のリンクと横の位置、コードのファイル名を描く
 - HTMLのブロックは既定で描かない（`allowHtml: true`で生のまま）。コンポーネントは`component`が文字列を返せばそれ、`null`なら既定（`link-card`・`embed`・`gallery`）
 
 ```ts
-import { richTextToHtml } from '@tunasand/sdk/rich-text';
+import { richTextToHtml } from '@tunasand/sdk/site/delivery';
 
 const html = richTextToHtml(record.body, {
-  image: (m) => ({ url: m.url, width: m.width, height: m.height, alt: m.alt }),
+  image: (f) => ({ url: `https://${PROJECT_ID}.tunasandusercontent.com/${f.id}` }),
   named: (kind, name) => (kind === 'color' ? `var(--color-${name})` : undefined),
 });
 ```
 
-章の分割などで見出しの文字を使うときは、`plainOf(heading.content)`で文字にする（インポートは見出しの文字を変えない）。
+本文の値から作る値は、`richTextToHtml`と同じ入口（`@tunasand/sdk/site/delivery`と`@tunasand/sdk/app/server`）の関数で作る。サーバーが保存のときに作る計算の項目と同じ規則で、保存の前の値（プレビュー）にも使える。
+
+- `plainOf(content)`: 断片の列の文字（装飾とリンクは文字、インラインのコンポーネントは中の文字）。章の分割などで見出しの文字を使うときに使う
+- `excerptOf(body)`: 最初の見出しより前の段落の文字（計算の項目`excerpt`と同じ）
+- `linksOf(body)`: `/`で始まるサイト内へのリンク先（計算の項目`links`と同じ）
+- `citesOf(body)`: 注（インラインのコンポーネント`cite`）の出典のID（出現の順）
 
 ## 非公開のファイル（0.18.0から）
 
@@ -524,19 +533,17 @@ const html = richTextToHtml(record.body, {
 
 URLは`https://<プロジェクトのID>.tunasandusercontent.com/<ファイルのID>`。種類、寸法、拡張子、名前を含まない。
 
-- 配信APIの`url`があればそれを使う。実体のID（UUID）だけを持っているときは`mediaUrlOf`で作る（自分で組み立てない）。`project`にUUIDの形を渡すと`null`を返す
+- 配信APIの`url`があればそれを使う。実体のID（UUID）だけを持っているとき（本文の画像）は、プロジェクトの配信のオリジンにIDを足す
 - 寸法は配信APIのレスポンスの`width`と`height`から読む。`parseMediaPath`はファイルのIDだけを返す
-- 変換はクエリ（`w`、`h`、`fit`、`rect`、`q`、`fm`、`auto`）。`w`と`h`は段階（160〜3840）に切り上げる。返す画像の大きさは指定と異なることがある。`fm`がなければ、ブラウザーの`Accept`でAVIF、WebP、元の形式の順に返す（`auto`の有無によらない）。変換の量が多いと429を返すことがある。知らないクエリは無視する
+- 変換はクエリ（`w`、`h`、`fit`、`rect`、`q`、`fm`、`auto`）。型`ImageParams`は配信の操作`get_delivered_file`の文書の`parameters`で、値はクエリの文字（`rect`は`rectParam`で作る）。`w`と`h`は段階（160〜3840）に切り上げる。返す画像の大きさは指定と異なることがある。`fm`がなければ、ブラウザーの`Accept`でAVIF、WebP、元の形式の順に返す（`auto`の有無によらない）。変換の量が多いと429を返すことがある。知らないクエリは無視する
 - `?download`で、ダウンロードとして返す
 - 画像は、埋め込まれたメタ情報のうち、向き、色のプロファイル、著作権、作成者だけを残して返す（位置、撮影日時、カメラ、C2PAは返さない）。動画と文書はそのまま返す
 
 ```ts
-import { mediaUrlOf, signMediaUrl, withImageParams } from '@tunasand/sdk/site/delivery';
-
-const src = mediaUrlOf('https://{project}.tunasandusercontent.com', { project: PROJECT_ID, id: file.id });
+import { signMediaUrl, withImageParams } from '@tunasand/sdk/site/delivery';
 
 // 変換を足してから署名する
-const sized = withImageParams(image.url, { w: 480 });
+const sized = withImageParams(image.url, { w: '480' });
 const thumb = image.visibility === 'private' ? await signMediaUrl(sized, env.MEDIA_SIGNING_KEY, { expiresInSec: 1800 }) : sized;
 ```
 

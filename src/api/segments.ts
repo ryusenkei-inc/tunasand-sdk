@@ -1,5 +1,5 @@
 import type { SegmentCondition } from '../app/server/declarations.ts';
-import { collectionByRef, type CollectionSchema, fieldByRef } from '../schema.ts';
+import { collectionByRef, type CollectionSchema, fieldByRef } from '../internal/schemaDocument.ts';
 
 /* セグメントの条件の値の部品（形の検査はサーバーが行う） */
 

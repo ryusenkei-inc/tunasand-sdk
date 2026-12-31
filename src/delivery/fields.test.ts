@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { DeliveredFile } from '../schema/index.ts';
+import type { DeliveredFile } from './media.ts';
 import type { FieldPath, Selected } from './fields.ts';
 import { listParams, type ListQuery } from './query.ts';
 import type { RecordRef } from './values.ts';

@@ -2,7 +2,7 @@
    - ヘッダー: パスごとに、許す一覧のヘッダーだけを付ける。Cache-Control は静的ファイルとメディアの応答だけに当てる
    - 転送: パスから、サイトの中のパスか https の URL へ。状態は301、302、307、308
    - メディア: パスを、環境のレコードのファイルの項目が指す公開中のファイルにする（参照はコレクション、レコード、項目で、ファイルの ID でない）
-   パスは索引の静的ファイルと同じ正規の形（siteRequestPathOf の結果）で比べる。型は文書 app.json の生成 */
+   パスは索引の静的ファイルと同じ正規の形（sitePathOf の結果）で比べる。型は文書 app.json の生成 */
 
 import type { SiteHeaderRule, SiteMediaRule, SiteRedirectRule, SiteRuleHeader, SiteRuleProblem, SiteRules, SiteRulesResult } from '../../../gen/app/types.gen.ts';
 

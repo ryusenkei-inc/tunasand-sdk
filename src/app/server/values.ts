@@ -2,8 +2,7 @@
 
 import type { AppCheckAnswer, AppCheckCall, AppDeclaredSave, AppPageRequest, AppPortErrorCode, AppRecord, AppRecordCondition, AppRecordPage, AppSettingRowField, CalendarField, ListSpec } from './types.ts';
 import type { AppEvent, AppPortResult, AppScope, AppSettings, AppRouteRequest, SaveCheck, SettingRow, WorkspaceClient, WorkspaceRecordPage } from './declarations.ts';
-import { formatMessage, type ParamsArg, type ParamValue } from '../../i18n/index.ts';
-import { problemOf, problemText } from '../../i18n/problems.ts';
+import { formatMessage, type ParamsArg, type ParamValue, problemOf, problemText } from '../../internal/messages.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
 import type { Immutable } from '../../internal/immutable.ts';
@@ -120,8 +119,8 @@ export const checkOfSaveChecks = (collectionId: (scope: AppScope, collection: st
 };
 
 /** 一覧のページを next が尽きるまで読む（ページ送りの画面を持たない利用者の仮の形。1要求ごとの上限は効き、拒否はそのページの拒否） */
-export async function allRecordPages(read: (page: AppPageRequest) => Promise<AppPortResult<AppRecordPage>>): Promise<AppPortResult<AppRecord[]>> {
-  const records: AppRecord[] = [];
+export async function allRecordPages<R>(read: (page: AppPageRequest) => Promise<AppPortResult<AppRecordPage<R>>>): Promise<AppPortResult<R[]>> {
+  const records: R[] = [];
   let cursor: string | undefined;
   do {
     const page = await read(cursor === undefined ? {} : { cursor });
@@ -132,8 +131,11 @@ export async function allRecordPages(read: (page: AppPageRequest) => Promise<App
   return { ok: true, value: records };
 }
 
-/** 読んだ時点の版と遷移の印を書き込みの条件にする */
-export const conditionOf = (collection: string, record: AppRecord): AppRecordCondition => ({ collection, record: record._id, version: Number(record._version), transition_id: typeof record._transition_id === 'string' ? record._transition_id : null });
+/** 読んだ時点の版と遷移の印を書き込みの条件にする（record は records の口のレコード。版を読んでいないレコードは例外） */
+export function conditionOf(collection: string, record: Pick<AppRecord, '_id' | '_version' | '_transition_id'>): AppRecordCondition {
+  if (record._version === undefined) throw new Error('record_version_unread');
+  return { collection, record: record._id, version: record._version, transition_id: record._transition_id ?? null };
+}
 
 /** ホスティングの提供者の設定のキー（enabled のほかは text。値の形は SITE_PWA_PATTERNS） */
 export const SITE_PWA_SETTINGS = {

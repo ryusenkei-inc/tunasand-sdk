@@ -1,4 +1,4 @@
-import type { CollectionSchema, Collection, FieldDef } from '../schema/index.ts';
+import type { CollectionSchema, Collection, FieldDef } from '../internal/schemaDocument.ts';
 import type { EntitledField, FieldsOf, FieldValue, ItemOf, ItemSystemValues, UndeliveredField } from './values.ts';
 
 /* 配信 API の項目の選択と参照の展開（クエリ fields）の型: 選択から応答の1件の型を導く

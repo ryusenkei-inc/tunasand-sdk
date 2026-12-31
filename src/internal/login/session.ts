@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Client, createClient } from '../../gen/console/client/index.ts';
+import { listOrganizations } from '../../gen/console/sdk.gen.ts';
+import { isUuid } from '../wire.ts';
 import { configDirOf, type CredentialStore, type StoredCredential } from './credentialStore.ts';
 import { CLI_AUTH_PATHS, type CliHandoff, type CliProjectTokenResponse, type CliTokenResponse } from './wire.ts';
 import { keyedHeaders } from '../idempotency.ts';
@@ -16,6 +18,16 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 /** 本番のコンソール */
 export const DEFAULT_CONSOLE = 'https://console.tunasand.jp';
+
+/** 送り先のコンソールのオリジン（--console、TUNASAND_CONSOLE_URL、ログインの設定、本番の順） */
+export const consoleOriginOf = (given: string | undefined, env: Env): string => (given || env.TUNASAND_CONSOLE_URL || readConfig(env).console || DEFAULT_CONSOLE).replace(/\/+$/, '');
+
+/** --org の組織の ID（UUID の形はそのまま、ほかはスラッグとして所属の組織から引く。なければ null） */
+export async function organizationIdOf(session: ConsoleClient, ref: string): Promise<string | null> {
+  const id = ref.trim().toLowerCase();
+  if (isUuid(id)) return id;
+  return (await listOrganizations({ client: session.api })).data.find((o) => o.slug === ref)?.id ?? null;
+}
 
 /** 期限の何秒前に作り直すか */
 const RENEW_BEFORE_SEC = 300;

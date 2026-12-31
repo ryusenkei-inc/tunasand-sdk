@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import type * as Gen from '../gen/workspace/types.gen.ts';
 import type { IndicatorValue } from '../app/server/types.ts';
-import { DEFAULT_WEEK_START, isCalendarDate, type PeriodCalendar, type PeriodUnit, periodKeyOf, periodRange, type Weekday } from '../datetime/index.ts';
 import { Temporal } from 'temporal-polyfill';
 import type { Immutable } from '../internal/immutable.ts';
+import { plainDateOf } from '../internal/temporal.ts';
 
 /** 項目の参照（key か内部の id） */
 const FIELD_REF_PATTERN = /^(?:[a-z][a-z0-9_]{0,63}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-const CALENDAR_DATE = z.string().refine((v): boolean => isCalendarDate(v), { message: 'calendar_date' });
+const CALENDAR_DATE = z.string().refine((v): boolean => plainDateOf(v) !== null, { message: 'calendar_date' });
 
 /* カスタムレポート（集計表）の定義と、集計の読み取りの形
    - 定義は分析のアプリのコレクション report のレコードが持つ。コアは集計の読み取り（POST /v0/records:summarize）だけを持つ
@@ -175,13 +175,20 @@ export const REPORT_DEFINITION = z.strictObject({
 
 /* 期間 */
 
-const UNIT_OF = { day: 'day', week: 'week', month: 'month', quarter: 'quarter', year: 'fiscal_year' } as const satisfies Record<ReportBucket, PeriodUnit>;
+/** 週の始まり（0が日曜。プロジェクトの一般の設定の week_start） */
+type Weekday = Gen.GetGeneralSettingsResponses[200]['week_start'];
+const SUNDAY: Weekday = 0;
+
 const MONTHS_OF = { month: 1, quarter: 3, year: 12 } as const satisfies Record<ReportPeriodUnit, number>;
-const calendarOf = (weekStart: Weekday): PeriodCalendar => ({ weekStart, fiscalYearStart: 1 });
-const bucketRangeOf = (date: string, bucket: ReportBucket, weekStart: Weekday) => {
-  const calendar = calendarOf(weekStart);
-  return periodRange(UNIT_OF[bucket], periodKeyOf(UNIT_OF[bucket], date, calendar), calendar)!;
-};
+const rangeOf = (from: Temporal.PlainDate, length: Temporal.DurationLike) => ({ from: from.toString(), to: from.add(length).toString() });
+/** 日付を含む区切り（週は weekStart から、四半期と年は1月から） */
+function bucketRangeOf(date: string, bucket: ReportBucket, weekStart: Weekday): Readonly<{ from: string; to: string }> {
+  const day = Temporal.PlainDate.from(date);
+  if (bucket === 'day') return rangeOf(day, { days: 1 });
+  if (bucket === 'week') return rangeOf(day.subtract({ days: (day.dayOfWeek - weekStart + 7) % 7 }), { weeks: 1 });
+  const months = MONTHS_OF[bucket];
+  return rangeOf(day.with({ month: day.month - ((day.month - 1) % months), day: 1 }), { months });
+}
 
 /** 日付を含む区切りの最初の日（週は weekStart から） */
 export const bucketStartOf = (date: string, bucket: ReportBucket, weekStart: Weekday): string => bucketRangeOf(date, bucket, weekStart).from;
@@ -202,7 +209,7 @@ export function bucketStartsOf(range: Readonly<{ from: string; to: string }>, bu
 /** 期間の日付の組（today はプロジェクトのタイムゾーンの今日。to は含まない） */
 export function reportRangeOf(period: ReportPeriod, today: string): Readonly<{ from: string; to: string }> {
   if (period.kind === 'fixed') return { from: period.from, to: period.to };
-  const current = bucketRangeOf(today, period.unit, DEFAULT_WEEK_START);
+  const current = bucketRangeOf(today, period.unit, SUNDAY);
   const to = period.current ? current.to : current.from;
   return { from: Temporal.PlainDate.from(to).toPlainYearMonth().subtract({ months: period.last * MONTHS_OF[period.unit] }).toPlainDate({ day: 1 }).toString(), to };
 }
@@ -257,7 +264,7 @@ export function sharedCollectionOf(values: readonly ReportValue[]): string | nul
  * 定義の誤り（画面、API、MCP の保存で同じ規則。today があれば相対の期間の区切りも確かめる。週の区切りの数は weekStart で数える）
  * - コレクションと項目があるか、読めるか、軸に使える種類かは、集計の読み取りが値ごとと軸ごとに返す（消えた項目の定義も保存は残す）
  */
-export function reportProblems(value: unknown, today?: string, weekStart: Weekday = DEFAULT_WEEK_START): ReportProblem[] {
+export function reportProblems(value: unknown, today?: string, weekStart: Weekday = SUNDAY): ReportProblem[] {
   const parsed = REPORT_DEFINITION.safeParse(value);
   if (!parsed.success) return parsed.error.issues.slice(0, 1).map((i) => ({ path: i.path.join('.'), code: 'invalid' }));
   const d = parsed.data as ReportDefinition;

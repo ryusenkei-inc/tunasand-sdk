@@ -60,7 +60,8 @@ export type AppRecordAbsence = Immutable<Gen.AppRecordAbsence>;
 export type AppRecordCondition = Immutable<Gen.AppRecordCondition>;
 export type AppRecordFilter = Immutable<Gen.AppRecordFilter>;
 export type AppRecordIntake = Immutable<Gen.AppRecordIntake>;
-export type AppRecordPage = Immutable<Gen.AppRecordPage>;
+/** レコードの1ページ（R は records の口のレコードの型） */
+export type AppRecordPage<R = AppRecord> = Omit<Immutable<Gen.AppRecordPage>, 'records'> & Readonly<{ records: readonly R[] }>;
 export type AppRecordQuery = Immutable<Gen.AppRecordQuery>;
 export type AppRecordSaved = Immutable<Gen.AppRecordSaved>;
 export type AppRegion = Immutable<Gen.AppRegion>;

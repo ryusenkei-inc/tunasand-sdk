@@ -3,7 +3,7 @@ import { defineConfig } from 'tsdown';
 
 /* 公開の SDK のビルド: 外部の依存は利用側で解決
    出力: ESM と型（dist/<エントリポイント>.js、.d.ts）、公開の前にscripts/check-dist.ts で内容を検査
-   - 開発の依存は束に入る（CLI の tunasand check が当てるマニフェストの JSON Schema は @tunasand/openapi から）
+   - 開発の依存は束に入る
    - 画面の確かめの試験のホスト（dist/app/screen-test/host.js）は依存も含めた1つのブラウザーの束（app/screen-test が文字で返す） */
 
 /** 公開の入口（package.json の exports。dist/<名前>.js の名前は src/<名前>.ts のソースから） */

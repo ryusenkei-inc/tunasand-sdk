@@ -1,18 +1,19 @@
 import type { SiteErrorStatus, SiteHeaderRule, SiteMediaRule, SiteRedirectRule } from '../gen/app/types.gen.ts';
+export { sitePathOf } from '../cli/artifact/format/siteIndex.ts';
 
-/* 公開の SDK のエントリポイント app/build: ビルドの出力の場所（tunasand-build.json）。フレームワークのアダプターか、サイトが書き、tunasand site build が読む */
+/* 公開の SDK のエントリポイント app/build: ビルドの出力の場所（tunasand-build.json）と、そのパスの正規の形 sitePathOf。フレームワークのアダプターか、サイトが書き、tunasand site build が読む */
 
 export const BUILD_FILE = 'tunasand-build.json';
 
 /**
- * 経路の規則（検査と正規の形は成果物の索引の rules と同じ。パスは URL のパスで、成果物を作るときに正規の形にする）
+ * 経路の規則（検査と正規の形は成果物の索引の rules と同じ。パスは URL のパス（%符号化したレコードの _path も、復号した文字も）で、成果物を作るときに区間を復号した正規の形にする）
  * - headers: パスごとのヘッダー（名前は許す一覧だけ、値は印字できる ASCII。非 ASCII のファイル名は filename* に RFC 8187の形で書く）
  * - redirects: 転送（パスの末尾の `/*` の残りは、転送の先の :splat に入れる）
  * - media: パスと、ファイルの項目を持つレコード（コレクション、スラッグか ID、項目のキー）
  */
 export type SiteBuildRules = Readonly<{ headers?: readonly SiteHeaderRule[]; redirects?: readonly SiteRedirectRule[]; media?: readonly SiteMediaRule[] }>;
 
-/** パスは、すべて tunasand-build.json の場所から。区切りは / */
+/** ディレクトリのパスは tunasand-build.json の場所から、区切りは /。URL のパス（pages の値、errors、immutable、rules）は%符号化しても、復号した文字でもよい */
 export type SiteBuild = Readonly<{
   version: 1;
   /** 入口のモジュール（server からのパス） */

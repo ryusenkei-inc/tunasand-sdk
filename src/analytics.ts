@@ -1,6 +1,6 @@
 import { isBotUserAgent } from '@ryusenkei/web/analytics';
 import type * as Gen from './gen/app/types.gen.ts';
-import { zonedOf } from './datetime/index.ts';
+import { Temporal } from 'temporal-polyfill';
 import type { Delivery } from './delivery/client.ts';
 import { hostedDelivery } from './delivery/hosted.ts';
 import type { Immutable } from './internal/immutable.ts';
@@ -41,7 +41,7 @@ export function viewOf(request: Request, response: Response, { classify, timeZon
   if (!response.headers.get('content-type')?.includes('text/html') || isBotRequest(request)) return null;
   const path = new URL(request.url).pathname;
   const { kind, id } = classify(path);
-  return { kind, id, path, date: zonedOf(Date.now(), timeZone).toPlainDate().toString(), event: 'view' };
+  return { kind, id, path, date: Temporal.Now.plainDateISO(timeZone).toString(), event: 'view' };
 }
 
 /** 閲覧の記録の公開の操作（閲覧の記録のアプリ content-views）の、配信 API の基点からのパス */

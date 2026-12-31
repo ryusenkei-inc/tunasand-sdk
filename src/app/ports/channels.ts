@@ -1,5 +1,4 @@
 import type { ChannelAddressKind, ChannelCapability, ChannelMode, ConnectionAccountSource, DataTraining } from './types.ts';
-import { epochMsOf } from '../../datetime/values.ts';
 import { allOf } from '../../internal/allOf.ts';
 
 /* チャネル、接続、データの扱い、表示名の取り直しの値（型は文書 app.json の生成） */
@@ -41,4 +40,4 @@ export const DISPLAY_NAME_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const DISPLAY_NAME_REFRESH_MAX = 100;
 /** 名前が取り直しの対象か（名前がないか、取得の日時がないか、鮮度の期間を過ぎた。now はエポックからのミリ秒） */
 export const displayNameStale = (name: string | null | undefined, fetchedAt: string | null | undefined, now: number): boolean =>
-  !name || !fetchedAt || !(epochMsOf(fetchedAt) > now - DISPLAY_NAME_MAX_AGE_MS);
+  !name || !fetchedAt || !(Date.parse(fetchedAt) > now - DISPLAY_NAME_MAX_AGE_MS);

@@ -9,7 +9,7 @@ describe('apiSend', () => {
   };
 
   it('GET でない要求は Idempotency-Key を持ち、GET は持たないこと', async () => {
-    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE'] as const) expect(new Headers((await sent(method)).headers).get('idempotency-key')).toMatch(/^[0-9a-f]{32}$/);
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE'] as const) expect(new Headers((await sent(method)).headers).get('idempotency-key')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(new Headers((await sent('GET')).headers).has('idempotency-key')).toBe(false);
   });
 

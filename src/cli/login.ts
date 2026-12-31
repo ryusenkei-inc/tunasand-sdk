@@ -34,7 +34,7 @@ import { CLI_VERSION } from '../internal/accountClient.ts';
 import { envFileEntries } from './credentials.ts';
 import { terminal } from '../internal/terminal.ts';
 import { credentialStoreOf } from '../internal/login/credentialStore.ts';
-import { appKeyClientOf, type CliSession, cliSessionOf, type ConsoleClient, consoleToken, DEFAULT_CONSOLE, LoginError, readConfig, type SelectedProject, userAgentOf, writeConfig } from '../internal/login/session.ts';
+import { appKeyClientOf, type CliSession, cliSessionOf, type ConsoleClient, consoleOriginOf, consoleToken, LoginError, organizationIdOf, readConfig, type SelectedProject, userAgentOf, writeConfig } from '../internal/login/session.ts';
 
 /* tunasand login、logout、whoami、org、project、app、publish（package.json の bin tunasand のサブコマンド）
    - login: ブラウザーでコンソールの承認の画面（/cli）を開き、ループバック（127.0.0.1 の空いたポート）で認可のコードを受けて交換する（PKCE S256）
@@ -139,11 +139,8 @@ function awaitCallback(state: string): Promise<Readonly<{ redirectUri: string; r
   });
 }
 
-/** 送り先のコンソール（--console、TUNASAND_CONSOLE_URL、設定、本番の順） */
-const consoleOriginOf = (options: Options, env: Env) => (options.console || env.TUNASAND_CONSOLE_URL || readConfig(env).console || DEFAULT_CONSOLE).replace(/\/+$/, '');
-
 async function login(options: Options, env: Env, fetcher: typeof fetch): Promise<number> {
-  const consoleOrigin = consoleOriginOf(options, env);
+  const consoleOrigin = consoleOriginOf(options.console, env);
   const verifier = randomValue();
   const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const state = randomValue();
@@ -339,13 +336,6 @@ async function appSecrets(session: CliSession, command: string | undefined, org:
   return LOGIN_EXIT_CODES.failed;
 }
 
-/** --org の組織の ID（UUID の形はそのまま、ほかはスラッグとして所属の組織から引く。なければ null） */
-async function organizationIdOf(session: CliSession, ref: string): Promise<string | null> {
-  const id = ref.trim().toLowerCase();
-  if (isUuid(id)) return id;
-  return (await listOrganizations({ client: session.api })).data.find((o) => o.slug === ref)?.id ?? null;
-}
-
 /** CLI の本体（area は login、logout、whoami、org、project、app、publish。終了の状態を返す。process.exit を呼ばない） */
 export async function runLoginCli(area: string, argv: readonly string[], env: Env, fetcher: typeof fetch = fetch): Promise<number> {
   const flat = area === 'login' || area === 'logout' || area === 'whoami' || area === 'publish';
@@ -410,7 +400,7 @@ export async function runLoginCli(area: string, argv: readonly string[], env: En
       const organizationKey = key.alg === ORGANIZATION_KEY_ALG;
       if (!organizationKey && !isUuid(ref)) return (terminal.error(MESSAGES.appIdRequired), LOGIN_EXIT_CODES.failed);
       const jwt = (audience: string) => (organizationKey ? signOrganizationJwt(key, org, audience) : signPublishJwt(key, ref, audience));
-      return await publish(appKeyClientOf(consoleOriginOf(options, env), jwt, fetcher, userAgentOf(CLI_VERSION.value)), org, ref, input, options.json === 'true');
+      return await publish(appKeyClientOf(consoleOriginOf(options.console, env), jwt, fetcher, userAgentOf(CLI_VERSION.value)), org, ref, input, options.json === 'true');
     }
     if (area === 'app' && org) return await appRegistry(session, command, org, options, positional[0]);
     terminal.error(MESSAGES.usage);

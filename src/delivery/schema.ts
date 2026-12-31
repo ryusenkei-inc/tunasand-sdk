@@ -1,9 +1,7 @@
-import { optionsOf, collectionByRef } from '../schema/collection.ts';
-import { pagePathOf } from '../schema/page.ts';
-import type { Collection, CollectionSchema, FieldDef, PageRecord } from '../schema/index.ts';
-import { type Clock, createClock } from '../datetime/index.ts';
+import { type Collection, collectionByRef, type CollectionSchema, type FieldDef } from '../internal/schemaDocument.ts';
+import { instantOf, plainDateOf, utcText } from '../internal/temporal.ts';
 
-/* スキーマの宣言から値を取る補助: 選択肢の表示名・項目の宣言・ページの URL・プロジェクトのタイムゾーンの日時
+/* スキーマの宣言から値を取る補助: 選択肢の表示名・項目の宣言・プロジェクトのタイムゾーンの日時（ページのパスはレコードの _path と _public_path）
    スキーマ: プロジェクトのコンテンツスキーマ（導入先の設定、コレクションのスラッグか id と項目の key は呼び出す側が指定） */
 
 /** コレクション（スラッグか id から、なければ例外: 導入先の設定の誤り） */
@@ -11,6 +9,14 @@ function collectionOf(schema: CollectionSchema, collection: string): Collection 
   const found = collectionByRef(schema, collection);
   if (!found) throw new Error(`content schema has no collection ${collection}`);
   return found;
+}
+
+/** 選択肢の項目の選択肢（まとまりの中の項目は `links.kind` の形、選択肢の項目でなければ空） */
+function optionsOf(collection: Collection, key: string) {
+  const [head, ...rest] = key.split('.');
+  let field = collection.fields.find((f) => f.key === head);
+  for (const k of rest) field = field?.type === 'object' ? field.fields.find((f) => f.key === k) : undefined;
+  return field?.type === 'select' || field?.type === 'status' ? field.options : [];
 }
 
 /** 選択肢の項目から表示名の表（値 → 表示名、key はまとまりの中なら `links.kind` の形、選択肢の項目でなければ空） */
@@ -31,22 +37,20 @@ export function limitOf(field: FieldDef, name: 'max_items' | 'max_length'): numb
   return value;
 }
 
-/** ページのパス（コレクションの宣言 pages から、ページのないコレクションは例外） */
-export function pagePath(schema: CollectionSchema, collection: string, record: PageRecord): string {
-  const path = pagePathOf(collectionOf(schema, collection), record);
-  if (path === null) throw new Error(`collection has no site page: ${collection}`);
-  return path;
-}
-
-/** プロジェクトのタイムゾーンでの日時の変換（表示用の日付と日時の組 dated を含む） */
-export type DeliveryClock = Clock &
-  Readonly<{
-    /** 日時の項目から、表示用のタイムゾーンの日付と `ISO 8601` の日時（日時の形でない値はそのまま） */
-    dated: (value: string) => Readonly<{ date: string; at: string }>;
-  }>;
+/** プロジェクトのタイムゾーンでの表示用の日付と日時の組（ほかの日時の計算は Temporal） */
+export type DeliveryClock = Readonly<{
+  timeZone: string;
+  /** 日時の項目から、タイムゾーンの日付と UTC の日時（日付だけの値はその日の始まり、日時の形でない値はそのまま） */
+  dated: (value: string) => Readonly<{ date: string; at: string }>;
+}>;
 
 /** 日時の変換を作成（timeZone はプロジェクトの設定にある IANA の名前） */
 export function createDeliveryClock(timeZone: string): DeliveryClock {
-  const clock = createClock({ timeZone });
-  return { ...clock, dated: (value) => ({ date: clock.dateOf(value), at: clock.storedInstant(value) ?? value }) };
+  const dated = (value: string): Readonly<{ date: string; at: string }> => {
+    const date = plainDateOf(value);
+    if (date) return { date: value, at: utcText(date.toZonedDateTime(timeZone).toInstant()) };
+    const at = instantOf(value);
+    return at ? { date: at.toZonedDateTimeISO(timeZone).toPlainDate().toString(), at: utcText(at) } : { date: value, at: value };
+  };
+  return { timeZone, dated };
 }

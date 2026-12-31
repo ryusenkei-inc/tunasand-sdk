@@ -3,10 +3,10 @@
 
 import type { Step } from '@ryusenkei/core/jobs';
 import type { z } from 'zod';
-import type { Weekday } from '../../datetime.ts';
-import type { ParamValue } from '../../i18n.ts';
-import type { Country, Currency } from '../../money.ts';
-import type { Collection, CollectionSchema } from '../../schema.ts';
+import type { ParamValue } from '../../internal/messages.ts';
+import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
+import type { Country, Currency } from '@tunasand/spec/tax';
+import type { Collection, CollectionSchema, ResolvedCollection } from '../../internal/schemaDocument.ts';
 import type {
   AppChannel,
   AppChannelFollow,
@@ -246,8 +246,8 @@ export type AppRoute = (Readonly<{ method: 'GET'; effect?: undefined }> | Readon
 /** 規則（C は点検の材料） */
 export type Rule<C> = Readonly<{ id: string; label: string; stages: readonly RuleStage[]; check: (ctx: C) => Promise<readonly Problem[]> | readonly Problem[] }>;
 
-/** コレクションの規則の材料 */
-export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: AppRow; collection: Collection }>;
+/** コレクションの規則の材料（resolved はコレクションのスキーマから決まる事実。get_schema の resolved_collections） */
+export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: AppRow; collection: Collection; resolved: ResolvedCollection }>;
 
 /** コレクションの規則（collection はコレクションの id かマニフェストのコレクションの名前、提出・公開の前にコアの規則の後で点検。名前は作ったか当てたコレクションに掛かる） */
 export type CollectionRule = Rule<RecordRuleContext> & Readonly<{ collection: string }>;
@@ -554,6 +554,9 @@ export type AppStatePort = Readonly<{
  */
 export type AppPortResult<T> = Readonly<{ ok: true; value: T }> | AppPortFailure;
 
+/** records の口が返すコレクション K のレコード（C にある名前は C[K]、ほかは AppRecord） */
+export type AppRecordOf<C, K extends string> = K extends keyof C ? C[K] : AppRecord;
+
 /**
  * 業務のデータの読み書きの口（collection はマニフェストのコレクションの名前）
  * - 主体はインストール済みアプリ自身で、変更の履歴と操作の履歴にインストールが残る。権限はマニフェストの宣言のコレクションだけ
@@ -562,19 +565,20 @@ export type AppPortResult<T> = Readonly<{ ok: true; value: T }> | AppPortFailure
  * - when の対象を読む主体は、同梱のアプリの管理の API の経路では呼んだ人、ほかはアプリ自身
  * - 規則の scope（DB だけの文脈）では使えない（app_scope_without_bindings）
  * - 保存前の検査の scope では読み取り（list、get、query、find）だけを使う
+ * - C は tunasand types --app が生成する AppCollections。読み取りは C にある名前のレコードを C[K] で返し、ほかの名前とコレクションの id は AppRecord
  */
-export type AppRecordsPort = Readonly<{
-  list: (scope: AppScope, collection: string, page?: AppPageRequest) => Promise<AppPortResult<AppRecordPage>>;
-  get: (scope: AppScope, collection: string, id: string) => Promise<AppPortResult<AppRecord | null>>;
+export type AppRecordsPort<C = Record<never, never>> = Readonly<{
+  list: <K extends string>(scope: AppScope, collection: K, page?: AppPageRequest) => Promise<AppPortResult<AppRecordPage<AppRecordOf<C, K>>>>;
+  get: <K extends string>(scope: AppScope, collection: K, id: string) => Promise<AppPortResult<AppRecordOf<C, K> | null>>;
   /** ID の列のレコード（get と同じ値で ID の順。ないものと読めないものは除き、重なりは1件にする。ids は APP_RECORD_QUERY_LIMITS.valuesMax 件まで、集計のコレクションは invalid_state） */
-  getMany: (scope: AppScope, collection: string, ids: readonly string[]) => Promise<AppPortResult<readonly AppRecord[]>>;
+  getMany: <K extends string>(scope: AppScope, collection: K, ids: readonly string[]) => Promise<AppPortResult<readonly AppRecordOf<C, K>[]>>;
   /** where と range の絞り込みの1ページ（where の条件は走査した行に当て、外れた行も走査の数に入る） */
-  query: (scope: AppScope, collection: string, query: AppRecordQuery & AppPageRequest) => Promise<AppPortResult<AppRecordPage>>;
+  query: <K extends string>(scope: AppScope, collection: K, query: AppRecordQuery & AppPageRequest) => Promise<AppPortResult<AppRecordPage<AppRecordOf<C, K>>>>;
   /**
    * 一意の組（コレクションの宣言 unique か、unique を付けたエンドユーザーへの参照のフィールド）の値で1件
    * - values のキーは組の項目と同じ集合。合う組がなければ invalid_input、読めないかなければ null
    */
-  find: (scope: AppScope, collection: string, values: Readonly<Record<string, string | number>>) => Promise<AppPortResult<AppRecord | null>>;
+  find: <K extends string>(scope: AppScope, collection: K, values: Readonly<Record<string, string | number>>) => Promise<AppPortResult<AppRecordOf<C, K> | null>>;
   create: (scope: AppScope, collection: string, values: Readonly<Record<string, unknown>>, when?: AppWriteCondition, options?: AppWriteOptions) => Promise<AppPortResult<Readonly<{ id: string }>>>;
   /**
    * レコードと、それを参照するレコードを1つの確定で作る（どれかが拒まれれば何も作らない）
@@ -801,24 +805,27 @@ export type AppConnections = Readonly<{
   'analytics-engine': Readonly<{ daily: (since: string) => Promise<readonly DailyViews[]> }>;
 }>;
 
+/** インストールが読めるコンテンツスキーマ（get_schema の応答の schema と、コレクションの id ごとのスキーマから決まる事実 resolved_collections） */
+export type ReadableSchema = Readonly<{ schema: CollectionSchema; resolved_collections: Readonly<Record<string, ResolvedCollection>> }>;
+
 /**
- * サーバーの側の組み立ての引数（settingsOf は画面で保存した値を含む設定値、schema は組み立ての時点のコンテンツスキーマ）
+ * サーバーの側の組み立ての引数（settingsOf は画面で保存した値を含む設定値、schema は組み立ての時点のコンテンツスキーマとスキーマから決まる事実の ReadableSchema）
  * - collections: マニフェストのコレクションの名前の解決。当てていない、コレクションかフィールドが今のスキーマにない、この環境に入っていなければ null
  * - boundCollectionOf: ほかの同梱のアプリ（app はアプリの id）がマニフェストのコレクションの名前に結んだコレクションの id
  *   入っていない、結んでいない、今のスキーマにない、プロジェクトの文脈の外（規則の scope）なら null。値は読めず、読むのは能力の範囲だけ
  * - resolveSlugs: 配信するコレクションのスラッグか id と、レコードのスラッグを id に
  *   配信の API が出す値だけを返し、配信しないコレクションは null
  * - connection: 外部の接続の読み込み元（この環境で接続していなければ null。接続の状態はコアがこの環境の読み込み元の有無で決める）
- * - readableSchema: 今のコンテンツスキーマのうち、アプリが読めるコレクション（結び付いたコレクションと、マニフェストの capabilities の能力で読むコレクション）
+ * - readableSchema: 今のコンテンツスキーマのうち、アプリが読めるコレクションと、その resolved_collections（ReadableSchema。結び付いたコレクションと、マニフェストの capabilities の能力で読むコレクション）
  *   能力で読むコレクションは、records の口に名前の代わりにコレクションの id を渡して読む
  * - channelFollows: プロジェクトの動いているチャネルのうち、種類が follow_url を宣言し、設定で URL を解決できたもの（どのアプリのチャネルも。値は公開の値）
  * - siteOrigins: プロジェクトのサイトのうち、公開のオリジンを持つもの（既定のサイトが先）
  * - identify: チャネルの本人確認の往復（AppIdentifyPort）
  */
-export type AppServerContext<S> = AppSetupContext<S> &
+export type AppServerContext<S, C = Record<never, never>> = AppSetupContext<S> &
   Readonly<{
     settingsOf: (scope: AppScope) => Promise<S>;
-    schema: CollectionSchema;
+    schema: ReadableSchema;
     state: AppStatePort;
     secrets: AppSecretsPort;
     messages: AppMessagesPort;
@@ -835,7 +842,7 @@ export type AppServerContext<S> = AppSetupContext<S> &
     channelFollows: (scope: AppScope) => Promise<readonly AppChannelFollow[]>;
     siteOrigins: (scope: AppScope) => Promise<readonly AppSiteOrigin[]>;
     identify: AppIdentifyPort;
-    records: AppRecordsPort;
+    records: AppRecordsPort<C>;
     files: AppFilesPort;
     endUsers: AppEndUsersPort;
     /** アプリの予定（AppSchedulePort） */
@@ -845,7 +852,7 @@ export type AppServerContext<S> = AppSetupContext<S> &
     collections: (scope: AppScope, name: string) => Promise<AppCollectionTarget | null>;
     boundCollectionOf: (scope: AppScope, app: string, name: string) => Promise<string | null>;
     resolveSlugs: (scope: AppScope, collection: string, slugs: readonly string[]) => Promise<ResolvedSlugs | null>;
-    readableSchema: (scope: AppScope) => Promise<CollectionSchema>;
+    readableSchema: (scope: AppScope) => Promise<ReadableSchema>;
     connection: <K extends keyof AppConnections>(scope: AppScope, id: K) => Promise<AppConnections[K] | null>;
     /** 閲覧の記録（AppViewsPort） */
     views: AppViewsPort;
@@ -873,10 +880,10 @@ export type AppServerContext<S> = AppSetupContext<S> &
     region: (scope: AppScope) => Promise<AppRegion>;
   }>;
 
-/** アプリのサーバーの側（S はアプリの設定値、create は組み立ての時点で1回） */
-export type AppServer<S = unknown> = Readonly<{
+/** アプリのサーバーの側（S はアプリの設定値、C は tunasand types --app の AppCollections、create は組み立ての時点で1回） */
+export type AppServer<S = unknown, C = Record<never, never>> = Readonly<{
   app: AppDefinition<S>;
-  create(ctx: AppServerContext<S>): AppServerParts;
+  create(ctx: AppServerContext<S, C>): AppServerParts;
   /**
    * アプリの単位の受信の振り分け（キーは dispatch: 'app' の inbound の name。運営の組織のアプリだけ。ホスティングするアプリは今のバージョンのコードで呼ぶ）
    * プロジェクトの文脈の外で呼ぶので create の外に置く。署名の検証は持ち主の秘密値（publisher）で行う
@@ -924,7 +931,7 @@ export type AppDefinition<S = Readonly<Record<string, never>>> = Readonly<{ key:
  */
 export type AppSetupContext<S> = Readonly<{
   settings: S;
-  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: Weekday }>;
+  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: GetGeneralSettingsResponses[200]['week_start'] }>;
 }>;
 
 /** 各側のアプリ（P は側ごとの内容、create は組み立ての時点で1回） */

@@ -1,9 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import appDocument from '@tunasand/openapi/openapi/app.json' with { type: 'json' };
-import consoleDocument from '@tunasand/openapi/openapi/console.json' with { type: 'json' };
-import workspaceDocument from '@tunasand/openapi/openapi/workspace.json' with { type: 'json' };
+import { pathToFileURL } from 'node:url';
+import appDocument from '@tunasand/spec/openapi/app.json' with { type: 'json' };
+import consoleDocument from '@tunasand/spec/openapi/console.json' with { type: 'json' };
+import workspaceDocument from '@tunasand/spec/openapi/workspace.json' with { type: 'json' };
+import richTextSchema from '@tunasand/spec/schemas/rich-text.schema.json' with { type: 'json' };
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildArtifact } from '../app/artifact.ts';
@@ -18,8 +21,9 @@ import { EXPORT_FORMAT, IMPORT_ROWS_PER_APPEND, IMPORT_TARGETS } from './import/
 import { IMPORT_EXIT_CODES, runImportCli } from './import.ts';
 import { LOGIN_EXIT_CODES, runLoginCli } from './login.ts';
 import { runSiteCli, SITE_EXIT_CODES } from './site.ts';
+import { runTypesCli, TYPES_EXIT_CODES } from './types.ts';
 
-/* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/openapi）にあり、要求の本文と応答の形が文書に合うこと
+/* CLI と本体の約束: CLI が呼ぶ操作が公開の OpenAPI の文書（@tunasand/spec）にあり、要求の本文と応答の形が文書に合うこと
    - CLI を本物のまま動かし、送り先だけを試験の応答に替える。送り先の前に文書の検査を挟み、要求と応答を文書に照らす
    - 応答の見本は文書の形で書く。文書が替われば、見本と CLI のどちらが合わなくなったかが試験の失敗で分かる
    - 文書が書かない所（OAuth の窓口の本文、プロジェクトのトークンの交換の応答）は、操作があることだけを確かめる */
@@ -37,6 +41,15 @@ type Document = Readonly<{ paths: Readonly<Record<string, Readonly<Record<string
 const CONSOLE_DOCUMENT = consoleDocument as unknown as Document;
 const WORKSPACE_DOCUMENT = workspaceDocument as unknown as Document;
 const APP_DOCUMENT = appDocument as unknown as Document;
+
+/** 包の中のファイルの URL（文書の相対の参照 ../schemas/… の基底） */
+const specUrl = (path: string) => pathToFileURL(createRequire(import.meta.url).resolve(`@tunasand/spec/${path}`)).href;
+const DOCUMENT_URLS = new Map([
+  [CONSOLE_DOCUMENT, specUrl('openapi/console.json')],
+  [WORKSPACE_DOCUMENT, specUrl('openapi/workspace.json')],
+  [APP_DOCUMENT, specUrl('openapi/app.json')],
+]);
+const RICH_TEXT_URL = specUrl('schemas/rich-text.schema.json');
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
@@ -64,14 +77,14 @@ const operationOf = (document: Document, operationId: string) => {
 /** 要求の本文の JSON Schema（application/json） */
 const bodySchemaOf = (document: Document, operationId: string) => operationOf(document, operationId).operation.requestBody?.content['application/json']?.schema as Schema & { properties: Record<string, Schema> };
 
-const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
 const validators = new WeakMap<Schema, ValidateFunction>();
 
-/** 値が文書の部品を含む JSON Schema に合わないところ */
+/** 値が文書の部品と文書の参照する本文のスキーマを含む JSON Schema に合わないところ（スキーマの基底は文書の URL） */
 function mismatches(document: Document, schema: Schema, value: unknown): string[] {
   let validate = validators.get(schema);
   if (!validate) {
-    validate = ajv.compile({ ...schema, components: document.components });
+    const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true }).addSchema(richTextSchema, RICH_TEXT_URL);
+    validate = ajv.compile({ $id: DOCUMENT_URLS.get(document), ...schema, components: document.components });
     validators.set(schema, validate);
   }
   return validate(value) ? [] : (validate.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? ''}`);
@@ -267,6 +280,24 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
+  it('types --app が、コンソールの check_organization_app_manifests の本文と応答の形に合い、record_values_schema から型を書くこと', { timeout: 60_000 }, async () => {
+    const { dir, env } = signedIn();
+    mkdirSync(join(dir, 'src'));
+    const manifest = { manifest_version: 1, runtime: 'hosted', label: 'マイページ', collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] };
+    written(dir, 'src/index.ts', `export const app = { name: 'mypage', manifest: ${JSON.stringify(manifest)} };\n`);
+    const values = { type: 'object', properties: { size: { type: ['number', 'null'], 'x-problem': 'invalid_number' } }, additionalProperties: false };
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      [`POST /v0/organizations/${ORG}/app-manifests:check`]: () => reply({ collections: { items: { values_schema: values, record_values_schema: { ...values, properties: { _id: { type: 'string', readOnly: true }, ...values.properties }, required: ['_id'] }, delivered_values_schema: null } } }),
+    }));
+    vi.spyOn(terminal, 'out').mockImplementation(() => undefined);
+    const file = join(dir, 'collections.ts');
+    expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG, '--out', file], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
+    expect(readFileSync(file, 'utf8')).toContain('export interface Items {');
+    expect(readFileSync(file, 'utf8')).toContain('export const COLLECTION_NAMES = ["items"] as const;');
+    expect(calls).toEqual(['check_organization_app_manifests']);
+    expect(problems).toEqual([]);
+  });
+
   it('app register と publish と list が、文書の操作で本文と応答の形が合うこと（サーバーの側のコードは開始、足りない中身、完了）', async () => {
     const { dir, env } = signedIn();
     const manifest = written(dir, 'tunasand-app.json', MANIFEST);
@@ -413,6 +444,25 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v2'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
     expect(await runSiteCli(['switch', '--installation', 'i1', '--version', 'v1'], ENV, fetcher)).toBe(SITE_EXIT_CODES.ok);
     expect(calls).toEqual(['get_installation', 'preview_installations', 'apply_installations', 'get_installation', 'preview_installations', 'apply_installations']);
+    expect(problems).toEqual([]);
+  });
+
+  it('types が、get_schema の文書の操作で応答の形が合い、配信の値の JSON Schema から型を書くこと', async () => {
+    const TAG = '01a1e1a7-4c00-7b10-8b10-0000000000e1';
+    const resolved = {
+      kind: 'standard', title_field: 'name', body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
+      layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, record_values_schema: { type: 'object' }, page_path_template: '/tags/{_slug}', record_pages: true, added_field_audience: 'public', fields: {},
+      page_value_keys: ['_slug'], slug_editable: true, capabilities: [], summary_fields: [], value_fields: ['name'], title_field_candidates: ['name'], image_field_candidates: [], sources_field: null,
+      end_user_fields: [], person_field: null, profile_eligible: false, calendar_attachments: {}, field_keys: {},
+      delivered_values_schema: { type: 'object', properties: { _id: { type: 'string' }, _slug: { type: 'string' }, name: { type: ['string', 'null'] } }, required: ['_id', '_slug'], additionalProperties: false },
+    };
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      'GET /v0/schema': () => reply({ schema: { collections: [{ id: TAG, slug: 'tag', label: 'タグ', fields: [{ key: 'name', label: '名前', type: 'text' }] }] }, revision: 1, resolved_collections: { [TAG]: resolved } }),
+    }));
+    const file = join(tempDir(), 'content-types.ts');
+    expect(await runTypesCli(['--out', file], ENV, fetcher)).toBe(TYPES_EXIT_CODES.ok);
+    expect(readFileSync(file, 'utf8')).toContain('export interface Tag {');
+    expect(calls).toEqual(['get_schema']);
     expect(problems).toEqual([]);
   });
 });

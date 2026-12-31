@@ -4,11 +4,11 @@
 
 ## 方針
 
-- 本体（非公開のリポ）のコードを読まない。API の型とクライアントは`@tunasand/openapi`（`devDependencies`、npm）の文書から`openapi-ts`で`src/gen`に作る（追跡しない。`pnpm install`、型検査、ビルドで作り直す）
+- 本体（非公開のリポ）のコードを読まない。API の型とクライアントは`@tunasand/spec`（`dependencies`、npm）の文書から`openapi-ts`で`src/gen`に作る（追跡しない。`pnpm install`、型検査、ビルドで作り直す）
 - 本体と重なる値（写しの組）は、本体の試験が照合する。写しを変えたら本体の側も合わせる
-- CLI が呼ぶ操作と線の上の値は、`@tunasand/openapi`の文書に対する試験（`src/cli/openapi-contract.test.ts`）が確かめる。CLI の呼び先を足したら、その試験にも足す
+- CLI が呼ぶ操作と線の上の値は、`@tunasand/spec`の文書に対する試験（`src/cli/openapi-contract.test.ts`）が確かめる。CLI の呼び先を足したら、その試験にも足す
 - 入口は`package.json`の`exports`が正。入口を足す、改名する、消すときは`exports`と`publishConfig.exports`を揃える。入口の改名は互換を切るのでマイナーを上げる
-- 版は`0.x`。互換を切る変更はマイナーで出す。`@tunasand/openapi`の版を上げるときは、READMEの「Supported API contract」も更新する
+- 版は`0.x`。互換を切る変更はマイナーで出す。`@tunasand/spec`の版を上げるときは、READMEの「Supported API contract」も更新する
 - 公開の内容に、導入先の名前、内部のホスト名、非公開のリポの文書や経路を書かない（コメントと文書を含む）。規則は`scripts/lib/dist-rules.ts`、値は`scripts/dist-rules.config.json`
 - 道具は`mise.toml`で宣言し、全体の設定とPCに入っている道具に頼らない
 - CHANGELOGは持たない。変更はコミットとリリースのタグで追う

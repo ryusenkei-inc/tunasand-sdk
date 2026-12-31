@@ -1,5 +1,5 @@
 /* 一括のインポートとエクスポートの線の上の値（エクスポートのアーカイブの形、追加の行の数、再送）
-   対象、追加の行の数、形の名前が文書（@tunasand/openapi）と同じであることは cli/openapi-contract.test.ts が確かめる */
+   対象、追加の行の数、形の名前が文書（@tunasand/spec）と同じであることは cli/openapi-contract.test.ts が確かめる */
 
 /** 一括のエクスポートの形（成果物の1行目のマニフェストの format と version） */
 export const EXPORT_FORMAT = { name: 'tunasand-export', version: 1 } as const;

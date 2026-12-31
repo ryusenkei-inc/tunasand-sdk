@@ -1,6 +1,6 @@
 import type { AppPortResult } from './server/declarations.ts';
 import type { AppPortFailure, ErrorCode, ErrorParams, Issue, IssueInput } from './server/types.ts';
-import { problemMessage, problemOf } from '../i18n/problems.ts';
+import { problemMessage, problemOf } from '../internal/messages.ts';
 import { PROBLEM_CONTENT_TYPE } from '../internal/wire.ts';
 import { ERROR_STATUS, newUuidV7 } from './server/values.ts';
 import type { z } from 'zod';
@@ -13,12 +13,14 @@ import type { z } from 'zod';
    - type、title、detail と、message のない問題の英語の文は基盤が経路の応答に付ける（対象の名前と問題の文はマニフェストの targets、en） */
 
 export type { AggregateExtent, AggregateRange, AggregateValues, AppCheckCall, AppDeclaredSave, AppDispatched, AppEmailConfirmation, AppEmailConfirmationSource, AppEndUserIdentity, AppEndUserIssuer, AppEntryNote, AppEventEffect, AppEventPreview, AppFormAnswerLine, AppInboundAccepted, AppInboundEvent, AppInboundTransition, AppMailKind, AppManifest, AppNotifyRequest, AppOrganization, AppOutbound, AppOutboundRate, AppPortFailure, AppRecord, AppRecordAbsence, AppRecordCondition, AppRecordFilter, AppRecordIntake, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppRow, AppSecretDeclaration, AppSettingDef, AppSettingRowField, AppUi, AppUiIcon, AppWriteCondition, CalendarField, CalendarItem, CreateTaskInput, DailyViews, DeletionImpact, ErrorBody, ErrorCode, ErrorParams, IndicatorRange, IndicatorUnit, IndicatorValue, Issue, IssueInput, ListSpec, Problem, ResolvedSlugs, RouteEffect } from './server/types.ts';
-export type { AggregateRebuild, AppCalendarPort, AppCalendarProvider, AppCallOptions, AppChannelsPort, AppContext, AppDefinition, AppDeliveryContext, AppDeliveryRoute, AppDispatchRequest, AppEndUsersPort, AppEvent, AppEventsPort, AppFilesPort, AppHeldEvent, AppHmacCheck, AppIdentifyPort, AppInboundHandler, AppInboundOutcome, AppInboundRequest, AppIndicatorHandler, AppJob, AppMessagesPort, AppNotifyPort, AppPortResult, AppPublisherSecrets, AppRecordListValues, AppRecordsPort, AppResolveNoticesPort, AppRoute, AppSchedulePort, AppScope, AppSearchPort, AppSearchProvider, AppServer, AppServerContext, AppServerParts, AppSettings, AppSitePageRoute, AppStatePort, AppStep, CollectionRule, IndicatorDeclaration, IndicatorSource, RecordRuleContext, Rule, SaveCheck, SaveCheckContext, SaveCheckResult, StoredSettingsContext, WorkspaceRecordPage } from './server/declarations.ts';
+export type { AggregateRebuild, AppCalendarPort, AppCalendarProvider, AppCallOptions, AppChannelsPort, AppContext, AppDefinition, AppDeliveryContext, AppDeliveryRoute, AppDispatchRequest, AppEndUsersPort, AppEvent, AppEventsPort, AppFilesPort, AppHeldEvent, AppHmacCheck, AppIdentifyPort, AppInboundHandler, AppInboundOutcome, AppInboundRequest, AppIndicatorHandler, AppJob, AppMessagesPort, AppNotifyPort, AppPortResult, AppPublisherSecrets, AppRecordListValues, AppRecordOf, AppRecordsPort, AppResolveNoticesPort, AppRoute, AppSchedulePort, AppScope, AppSearchPort, AppSearchProvider, AppServer, AppServerContext, AppServerParts, AppSettings, AppSitePageRoute, AppStatePort, AppStep, CollectionRule, IndicatorDeclaration, IndicatorSource, ReadableSchema, RecordRuleContext, Rule, SaveCheck, SaveCheckContext, SaveCheckResult, StoredSettingsContext, WorkspaceRecordPage } from './server/declarations.ts';
 export { newUuidV7 };
 export { allRecordPages, APP_RECORD_QUERY_LIMITS, appProblems, appRecordList, appRoutePathOf, boundedList, CALENDAR_CARD_MAX, CALENDAR_PORT, calendarFieldSource, checkOfSaveChecks, conditionOf, declaredSaveOf, DELEGABLE, DISPLAY_NAMES_PORT, ERROR_STATUS, FORM_EVENTS, HOSTING_PORT, IDENTIFY_RETURN_PARAM, IMAGE_GENERATION_PORT, isPrerenderPath, LIST_FILTER_IDS_MAX, MAIL_TRANSPORT_PORT, MESSAGE_PORT, NO_INPUT, NO_SETTINGS, PAGE_METRIC_SCORE_SCALE, PAGE_METRICS_SETTING, PAYMENT_PORT, PERSON, recordPagesOf, SEARCH_PORT, settingBoolean, settingDistinctTexts, SettingProblem, settingRowsOf, settingText, settingTexts, SITE_PRERENDER_LIMITS, SITE_PRERENDER_SETTING, SITE_PWA_PATTERNS, SITE_PWA_SETTINGS, type SitePrerenderRule, sitePrerenderRulesOf, SPEECH_TO_TEXT_PORT, TEXT_TO_SPEECH_PORT, workspacePagePath, workspaceRecordPath } from './server/values.ts';
-export { numberOf, textOf, textsOf } from '../schema/values.ts';
-export { referenceIdOf, referenceIdsOf } from '../schema/refs.ts';
 export type { ApiClient } from '../internal/apiClient.ts';
+export { sitePathOf } from '../cli/artifact/format/siteIndex.ts';
+export { type Body, type BodyFile, type RenderedImage, type RenderOptions, richTextToHtml } from '../delivery/richTextHtml.ts';
+export { citesOf, excerptOf, linksOf, plainOf, type RichText } from '../delivery/richTextValues.ts';
+export type { Collection, CollectionSchema, FieldDef, FormDef, FormFieldDef, FormSubmitter, ResolvedCollection, ResolvedField, SelectOption } from '../internal/schemaDocument.ts';
 export { portValue } from './server/code.ts';
 export { appCollectionCan, type AppUser, getAppPermissions } from './server/routes.ts';
 export { appServerCode, appServerManifest, idempotencyKeyOf } from './server/code.ts';
