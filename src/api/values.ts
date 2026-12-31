@@ -1,6 +1,7 @@
 /* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ。文書にある列挙と上限は生成の schemas.gen.ts から読む */
 
 import { EventEffectSchema, LabelColorSchema, RunLogEntrySchema } from '../gen/workspace/schemas.gen.ts';
+import type { Level } from '../gen/workspace/types.gen.ts';
 
 /** エンドユーザーの台帳を表す対象（アクティビティのコレクション、キーの対象） */
 export const END_USERS_KEY_TARGET = '@end_users';
@@ -126,7 +127,7 @@ export const ACTION_LEVELS = {
   publish: ['all', 'own', 'approval', 'none'],
   delete: ['all', 'own', 'none'],
   freeze_record: ['all', 'own', 'none'],
-} as const satisfies Readonly<Record<string, readonly ('all' | 'own' | 'approval' | 'none')[]>>;
+} as const satisfies Readonly<Record<string, readonly Level[]>>;
 
 /** API の鍵の発行の届け先の秘密値（delivered_to の <owner>:<id>/<key>。id はインストールかチャネルの ID、key は宣言された秘密値のキー） */
 export type ApiKeyDestination = Readonly<{ owner: 'installation' | 'channel'; id: string; key: string }>;
