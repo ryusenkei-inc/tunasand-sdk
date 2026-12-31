@@ -22,6 +22,9 @@ importers:
       '@ryusenkei/web':
         specifier: ^0.17.0
         version: 0.17.0
+      '@tanstack/react-query':
+        specifier: ^5.109.0
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@tunasand/spec':
         specifier: ^0.6.10
         version: 0.6.10
@@ -428,6 +431,18 @@ packages:
 
   '@schummar/icu-type-parser@1.21.5':
     resolution: {integrity: sha512-bXHSaW5jRTmke9Vd0h5P7BtWZG9Znqb8gSDxZnxaGSJnGwPLDPfS+3g0BKzeWqzgZPsIVZkM7m2tbo18cm5HBw==}
+
+  '@tanstack/query-core@5.109.0':
+    resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
+
+  '@tanstack/react-query@5.109.0':
+    resolution: {integrity: sha512-qjyRLMe2kAm2yfoKdj+epKcQ/OcFggVDvDAr1MHxrOnoRKTx9oHqdynnVXjuIG8NsP861td1QvwD4OTesUSdwg==}
+    peerDependencies:
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@tunasand/spec@0.6.10':
     resolution: {integrity: sha512-4BbBVdPe7Ec3yRQmsRS9YBSd8Zn14/DF7UrVuypV/TkvNHIL28sBWhhaoAp9H++Ql/thBEsFuO/kIphAn+4aUg==}
@@ -1351,6 +1366,15 @@ snapshots:
       '@ryusenkei/core': 0.9.0
 
   '@schummar/icu-type-parser@1.21.5': {}
+
+  '@tanstack/query-core@5.109.0': {}
+
+  '@tanstack/react-query@5.109.0(@types/react@19.3.4)(react@19.3.1)':
+    dependencies:
+      '@tanstack/query-core': 5.109.0
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   '@tunasand/spec@0.6.10': {}
 

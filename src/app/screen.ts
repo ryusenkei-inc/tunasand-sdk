@@ -5,6 +5,7 @@
      属性の中の関数は `<要素の ID>.<属性のパス>` のイベントの名前に置き換え、ワークスペースの知らせ invoke で呼ぶ
    - API の依頼、知らせ、確認、移動は橋渡し（bridge）の依頼。iframe は外へ通信できない（CSP）
    - 画面のセッション: ワークスペースは1つの iframe に画面ごとの init を送る。init のたびに画面を描き、知らせ end で外す
+   - 読みは useQuery と queryOptions（画面のセッションごとの QueryClient。key の変化と画面の終わりで signal が取り消される）、書き込みの後は useQueryClient の invalidateQueries。名前と権限は useDisplayNames と useCan、部品の status は screenStatusOf
    - 編集中のレコードの値は useValues（握手の直後の値を描画の前に受けても、最初の描画で読める）
    - 編集と設定の下書きは useDraft（save を EditScreen と SettingsScreen の save に渡す）
    - メニューのページとアプリの設定の下のパスは usePath（ワークスペースの側の移動と ListDetailItem のリンクで変わる。移すと URL に写す）
@@ -19,11 +20,13 @@ import type { BridgeTarget } from './bridge/protocol.ts';
 import { REMOTE_COMPONENTS, REMOTE_FORMATS, REMOTE_FRAME_MS, type RemoteComponentName, type RemoteCondition, type RemoteEventValue, remoteElementOf } from './bridge/remote.ts';
 import { type Bridge, BridgeConnectError, connectBridgePort, type PortBridge } from './bridge/port.ts';
 import { screenElement } from './screen/bridge.ts';
+import { screenQueryClient } from './screen/query.ts';
 import { encodeRecords, type RemoteHandlers } from './screen/records.ts';
 
 export type { RemoteComponentName, RemoteCondition, RemoteEventType, RemoteEventValue, RemoteInsert, RemoteMove, RemoteSort, RemoteUpload } from './bridge/remote.ts';
 export { useBridge, usePath, useRecordEdit, useValues } from './screen/bridge.ts';
 export { type Draft, type DraftSave, useDraft } from './screen/draft.ts';
+export { keepPreviousData, queryOptions, type QueryClient, type QueryKey, type ScreenStatus, screenStatusOf, skipToken, useCan, useDisplayNames, useMutation, useQueries, useQuery, useQueryClient, type UseMutationOptions, type UseMutationResult, type UseQueryOptions, type UseQueryResult } from './screen/query.ts';
 
 type Spec = (typeof REMOTE_COMPONENTS)[RemoteComponentName];
 
@@ -140,11 +143,13 @@ function mountScreen(bridge: PortBridge, screens: RemoteScreens): 'unsupported f
   document.body.append(container);
   const observer = new RemoteMutationObserver(connection);
   observer.observe(container);
+  const queryClient = screenQueryClient();
   const root = createRoot(container);
-  root.render(screenElement(bridge, Screen));
+  root.render(screenElement(bridge, Screen, queryClient));
   bridge.on('end', () => {
     observer.disconnect();
     root.unmount();
+    queryClient.clear();
     container.remove();
     bridge.close();
   });

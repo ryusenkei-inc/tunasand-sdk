@@ -23,7 +23,7 @@
 | `@tunasand/sdk/site/forms` | フォームの受付の定義の取得と送信`createFormsClient`、Tunasandに中継する受け取りの処理`formSubmissionHandler`、ボット対策のトークンの読み取り`botTokenOf`、web/formの届け先`formDestination`、ウィジェットのスクリプトとCSPの送り元`BOT_CHALLENGE_WIDGETS` |
 | `@tunasand/sdk/site/end-users` | サイトのサーバーのエンドユーザーのAPIの呼び出し（`createEndUsersClient`、`createSelfClient`）と、権利からエンドユーザーだけの項目を見せてよいかの判定（`endUserAccess`、`visibleItem`） |
 | `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（ブラウザ） |
-| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
+| `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読み`useQuery`ほか、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
 | `@tunasand/sdk/app/build` | ビルドの出力の場所`tunasand-build.json`の形（`tunasand build`と枠組みのアダプターが書き、成果物を作る段が読む）と、サイトのページのパスの正規の形（区間を復号した形、`sitePathOf`） |
@@ -680,6 +680,12 @@ void startRemoteScreens({ 'list.action:review': Review });
 - 公開は`tunasand build`の後の`npx tunasand publish`で行う（[アプリの道具](#アプリの道具)）。公開の後のバージョンのコードは変えられない
 - パネルと項目の入力の画面は、編集中のレコードの値を`useValues()`で読む（最後に受けた値。描画の前に届いた値も最初の描画で読め、値の変更のたびに描き直す。受ける前は`null`）。橋渡しの`values`も同じ値を返す
 - APIの依頼は`bridge.request`だけで行い、インストールの能力（マニフェストの`capabilities`）の範囲に限る。`fetch`はCSPで止まる。知らせと確認は`bridge.toast`と`bridge.confirm`で行う
+- 画面の読みは標準のTanStack Queryで行い、`@tunasand/sdk/app/screen`から`useQuery`、`useQueries`、`useMutation`、`useQueryClient`、`queryOptions`、`keepPreviousData`、`skipToken`と結果の型が出る。`QueryClient`はSDKが画面のセッション（`init`ごと）に1つ持ち、知らせ`end`で片付ける。既定は再試行なし、画面の焦点での読み直しなし
+  - `bridge.request`、`bridge.displayNames`、`bridge.can`はオプションの`signal`を受ける。`queryFn`の`({ signal })`を渡すと、keyの変化と画面の終わりで依頼が`AbortError`で拒まれ、後から来る応答は捨てられる（ワークスペースの側の実行は止まらず、`signal`は規約の本文に入らない）。`signal`を渡し忘れると古い応答が残る
+  - keyは`[資源の名前, ...引数]`（`['view', view]`）で、アプリの名前は付けない。`'tunasand.'`で始まるkeyはSDKの読み。読みは`queryOptions`の表にまとめ（`bookingQueries(bridge).view(view)`）、`queryFn`は失敗の応答を投げる。keyの変わる一覧は`placeholderData: keepPreviousData`で前の値を出す。依存の読みは`enabled`か`skipToken`、周期の読みは`refetchInterval`
+  - 書き込みは`useMutation`で行い、成功の後に`useQueryClient().invalidateQueries({ queryKey: [資源の名前] })`で読み直す（`reload`をpropsで渡さない）。`openDialog`の結果を受けた側も自分のセッションで無効化する。同じkeyの読み直しは`status`が`success`のまま`isFetching`になる
+  - `useDisplayNames(ids, { kind })`はIDの表示名（key`['tunasand.displayNames', kind, 並べたids]`、`ids`が空なら読まず、変わる間は前の名前を出す）、`useCan(areas)`は操作できる領域（key`['tunasand.can', 並べたareas]`）を返す。どちらも`useQuery`の結果
+  - `screenStatusOf(result)`は結果を部品の`status`にする（失敗は`error`、読み込み中とkeyを変えて前の値を出している間は`loading`、ほかは`ready`）
 - 部品の属性はJSONの値と関数（イベント）だけで、`style`、`className`、HTMLの要素は描かれない。部品の木の検査に通らない木は描かれず、ワークスペースは画面を表示できないことを示す
 - 大きな一覧は部品の側でページ送りにし、行は1つの親に100件までとする
 - 部品の選び方はワークスペースが属性から決める。`Select`は候補が10件を超えるか`onQuery`があればCombobox、`ShareChart`は5項目まではドーナツ、`Stat`は`delta`か`trend`があれば増減つき、`ListScreen`の中の`Table`は一覧の表で描く

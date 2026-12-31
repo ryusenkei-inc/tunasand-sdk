@@ -45,7 +45,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/manifest` | Reading the app manifest document `tunasand-app.json` (Node, build) |
 | `@tunasand/sdk/app/code` | Invocation kinds and operation types for hosted code, `defineCode`, `codeErrorOf` |
 | `@tunasand/sdk/app/end-user-screen` | Loader and page mounting for end-user screens of apps placed on a site, and the screen-side connection |
-| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge` and the public components (React, browser) |
+| `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads with TanStack Query (`useQuery`, `queryOptions`, `useMutation`, `useQueryClient`, `useDisplayNames`, `useCan`, `screenStatusOf`) and the public components (React, browser) |
 | `@tunasand/sdk/app/bridge` | Bridge between an embedded screen and the workspace: request, result and event types, limits, message guards |
 | `@tunasand/sdk/app/integrations` | Payload types and signature verification for external functions and webhooks |
 | `@tunasand/sdk/app/build` | The shape of `tunasand-build.json`, the build output location, and `sitePathOf`, the canonical site page path (segments decoded) |

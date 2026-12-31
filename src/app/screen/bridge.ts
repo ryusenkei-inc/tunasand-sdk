@@ -1,5 +1,6 @@
 /* remote DOM の画面の中の橋渡しの文脈（公開の入口は remote.ts）
    - 編集中のレコードの値は橋渡しが最後の知らせ values を持ち、useValues が描画の始まりで読む（描画の前に来た値も失わない） */
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentType, createContext, createElement, type ReactElement, useCallback, useContext, useState, useSyncExternalStore } from 'react';
 import { type Bridge, BridgeConnectError } from '../bridge/port.ts';
 import type { BridgeRecordEdit } from '../bridge/protocol.ts';
@@ -47,5 +48,5 @@ export function usePath(): readonly [string, (path: string) => void] {
   return [path, move];
 }
 
-/** 橋渡しを渡した画面の要素 */
-export const screenElement = (bridge: Bridge, Screen: ComponentType): ReactElement => createElement(BridgeOf.Provider, { value: bridge }, createElement(Screen));
+/** 橋渡しと画面のセッションの QueryClient を渡した画面の要素 */
+export const screenElement = (bridge: Bridge, Screen: ComponentType, queryClient: QueryClient): ReactElement => createElement(BridgeOf.Provider, { value: bridge }, createElement(QueryClientProvider, { client: queryClient }, createElement(Screen)));
