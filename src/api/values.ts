@@ -1,4 +1,6 @@
-/* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ */
+/* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ。文書にある列挙と上限は生成の schemas.gen.ts から読む */
+
+import { EventEffectSchema, LabelColorSchema, RunLogEntrySchema } from '../gen/workspace/schemas.gen.ts';
 
 /** エンドユーザーの台帳を表す対象（アクティビティのコレクション、キーの対象） */
 export const END_USERS_KEY_TARGET = '@end_users';
@@ -34,10 +36,10 @@ export const CREATED_AT = 'created_at';
 export const DECLARED_FORM = { declared: 'form' } as const;
 
 /** イベントの効果の上限（名前の数、人の数） */
-export const EVENT_EFFECT_LIMITS = { namesMax: 5, peopleMax: 100_000 } as const satisfies Readonly<Record<string, number>>;
+export const EVENT_EFFECT_LIMITS = { namesMax: EventEffectSchema.properties.names.maxItems, peopleMax: 100_000 } as const satisfies Readonly<Record<string, number>>;
 
 /** サイトの実行のログの種類（code はコードの出力、send は拒否した送信、run は失敗した実行） */
-export const RUN_LOG_KINDS = ['code', 'send', 'run'] as const;
+export const RUN_LOG_KINDS = RunLogEntrySchema.properties.kind.enum;
 
 /** 出来事を打ち消す種類（イベントの種類の一覧の undo。打ち消す種類のない出来事は載らない） */
 export const EVENT_UNDO: Readonly<Record<string, string>> = { 'record.published': 'record.unpublished', 'end_user.created': 'end_user.deleted', 'end_user.channel_linked': 'end_user.channel_unlinked', 'end_user.channel_blocked': 'end_user.channel_unblocked', 'label.attached': 'label.detached', 'activity.occurred': 'activity.retracted', 'activity.rescheduled': 'activity.retracted' };
@@ -58,7 +60,7 @@ export const VIEW_AS_HEADER = 'tunasand-view-as';
 export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const satisfies Readonly<Record<string, number>>;
 
 /** ラベルの色（画面の部品の色の名前） */
-export const LABEL_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
+export const LABEL_COLORS = LabelColorSchema.enum;
 
 /** 表にない対象の既定のキー */
 export const ANY_TARGET = '*';

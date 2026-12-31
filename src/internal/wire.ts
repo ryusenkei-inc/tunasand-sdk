@@ -1,6 +1,8 @@
 /* 線の上の名前と値（ヘッダー、クエリ、トークンの接頭辞、受け口のパス、配信の操作、エンドユーザーの API の失敗のコードとイベント）
    本体の同じ値の写し。公開の入口に出る値は本体の試験が照合し、CLI が呼ぶ操作と本文は openapi-contract.test.ts が文書に対して確かめる */
 
+import { EndUsersSettingsBodySchema } from '../gen/workspace/schemas.gen.ts';
+
 /** 失敗の応答の本文の形（RFC 9457） */
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 
@@ -70,8 +72,10 @@ export const END_USER_API_ERRORS = ['invalid_id_token', 'end_user_not_linked', '
 /** 本人のレコードのエンドポイント（/collections/<コレクション>/records）の業務の失敗のコード */
 export const SELF_API_ERRORS = ['not_found', 'forbidden', 'invalid_input', 'save_unmet', 'version_conflict', 'invalid_state', 'rate_limited', 'invalid_end_user_token'] as const;
 
-/** SDK の障害の間の猶予の秒の範囲（設定の grace_sec） */
-export const END_USER_GRACE_SEC = { min: 0, max: 86_400, initial: 0 } as const;
+const GRACE_SEC = EndUsersSettingsBodySchema.properties.grace_sec;
+
+/** SDK の障害の間の猶予の秒の範囲（設定の grace_sec。範囲は文書の EndUsersSettingsBody） */
+export const END_USER_GRACE_SEC = { min: GRACE_SEC.minimum, max: GRACE_SEC.maximum, initial: 0 } as const;
 
 /** 外へ送るイベントの本文 */
 export type WebhookMessage<T extends string = string, D = Readonly<Record<string, unknown>>> = Readonly<{ type: T; timestamp: string; data: D }>;

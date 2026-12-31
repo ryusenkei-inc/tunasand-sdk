@@ -1,4 +1,5 @@
 import type { SiteCodeRange, SiteErrorStatus, SiteFile, SiteGraphqlDocument, SiteIndex, SiteIndexProblem, SiteIndexResult, SiteMigrationFile, SiteModule, SiteRules } from '../../../gen/app/types.gen.ts';
+import { SiteCodeRangeSchema, SiteErrorStatusSchema, SiteRuntimeSchema } from '../../../gen/app/schemas.gen.ts';
 import { SITE_MIGRATION, isSiteBindingName } from './siteResources.ts';
 import { checkSiteRules, isEmptySiteRules, siteRulesValue } from './siteRules.ts';
 
@@ -9,12 +10,12 @@ import { checkSiteRules, isEmptySiteRules, siteRulesValue } from './siteRules.ts
 export const SITE_INDEX_VERSION = 1;
 
 /** 中立の実行環境の版（固有の互換の設定は、アダプターが版から決める） */
-export const SITE_RUNTIMES = ['web-1'] as const;
+export const SITE_RUNTIMES = [SiteRuntimeSchema.const] as const;
 
-export const SITE_MODULE_TYPES = ['js', 'wasm', 'text', 'data'] as const;
+export const SITE_MODULE_TYPES = SiteCodeRangeSchema.properties.type.enum;
 
 /** 失敗の応答に使う静的ファイルを置ける状態コード */
-export const SITE_ERROR_STATUSES = ['404', '500'] as const;
+export const SITE_ERROR_STATUSES = SiteErrorStatusSchema.enum;
 
 const MIB = 1024 * 1024;
 

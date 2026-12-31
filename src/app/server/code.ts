@@ -6,6 +6,7 @@ import type { AppChannel, AppChannelFollow, AppMailDomain, AppMailSendResult, Ap
 import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppDeliveryContext, AppEndUsersPort, UnexpectedHandlers, AppEvent, AppRouteRequest, SaveCheck, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
 import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
 import { codeKeysOf, wireKeysOf } from '../../internal/wireKeys.ts';
+import { SecretOwnerKindSchema } from '../../gen/app/schemas.gen.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
 import { appCallResponse } from './appCalls.ts';
 import { inboundCallResponse } from './inboundCalls.ts';
@@ -537,7 +538,7 @@ async function targetOf(res: Response): Promise<unknown> {
 }
 
 /** チャネルの口の拒否の target のうち、要求から来る値の不一致（ほかの target は宣言のない名前） */
-const CHANNEL_TARGETS: readonly unknown[] = ['channel', 'connection', 'installation'];
+const CHANNEL_TARGETS: readonly unknown[] = SecretOwnerKindSchema.enum;
 
 /** 宣言のない種類、秘密値のキー、受信の name（not_found で target がその名前）は、同梱と同じく呼ぶ側の誤りの例外にする */
 const channelDeclared = (target: unknown): void => {

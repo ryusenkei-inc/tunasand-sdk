@@ -1,6 +1,6 @@
-import type { AppMailDeclaration, AppMailSkipReason } from './types.ts';
+import type { AppMailDeclaration } from './types.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
-import { allOf } from '../../internal/allOf.ts';
+import { MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
 /* メールの送信の値（型は文書 app.json の生成。中身に Blob と Uint8Array を持つ型はここで書く） */
@@ -9,13 +9,11 @@ import type { Immutable } from '../../internal/immutable.ts';
 const MAIL_CAPABILITIES = { send: 'mail:send' } as const satisfies Readonly<Record<keyof AppMailDeclaration, string>>;
 /** 上限（1回の送信の添付の数と合計のバイト数、添付の名前の字数） */
 const APP_MAIL_LIMITS = { attachmentsMax: 5, attachmentsMaxBytes: 10_485_760, attachmentNameMaxChars: 200 } as const satisfies Readonly<Record<string, number>>;
-/** 送らなかった理由（suppressed: 抑止の一覧、no_consent: 同意の目的で送れない、domain_unverified: 差出人のドメインが未検証、test_environment: 送信の方針が live でない） */
-const APP_MAIL_SKIP_REASONS = allOf<AppMailSkipReason>()(['suppressed', 'no_consent', 'domain_unverified', 'test_environment']);
 /** 送るメールの上限（件名と本文の字数、References の数、アドレスと表示名とドメインの字数） */
 export const OUTGOING_MAIL_LIMITS = { subjectMaxChars: 200, textMaxChars: 20_000, referencesMax: 20, addressMaxChars: 254, nameMaxChars: 200, domainMaxChars: 253 } as const satisfies Readonly<Record<string, number>>;
 /** メールのドメインの確認の状態 */
 export type MailDomainStatus = Immutable<Gen.MailDomainStatus>;
-export const MAIL_DOMAIN_STATUSES = ['pending', 'verified', 'failed'] as const satisfies readonly MailDomainStatus[];
+export const MAIL_DOMAIN_STATUSES = MailDomainStatusSchema.enum;
 
 const ADDRESS = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 const DOMAIN = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;

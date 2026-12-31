@@ -1,6 +1,6 @@
-import type { CalendarFailureKind, SearchFailureKind, SearchGrouping, SearchPerformanceQuery, SearchPropertyAccess } from './types.ts';
+import type { CalendarFailureKind, SearchFailureKind, SearchPerformanceQuery } from './types.ts';
 import { plainDateOf } from '../../internal/temporal.ts';
-import { allOf } from '../../internal/allOf.ts';
+import { SearchGroupingSchema } from '../../gen/app/schemas.gen.ts';
 
 /* カレンダーと検索の実績のポートの値（型は文書 app.json の生成） */
 
@@ -16,8 +16,7 @@ const isCalendarKey = (key: string): boolean => key.length > 0 && key.length <= 
 export const SEARCH_CHANNEL_STATE_CHANGED = 'search.channel_state_changed';
 /** 上限（1回に読む行の数、URL の字数） */
 export const SEARCH_LIMITS = { rowsMax: 25_000, urlMaxChars: 2048 } as const satisfies Readonly<Record<string, number>>;
-export const SEARCH_GROUPINGS = allOf<SearchGrouping>()(['site', 'page', 'page_query']);
-const SEARCH_PROPERTY_ACCESSES = allOf<SearchPropertyAccess>()(['owner', 'full', 'restricted', 'unverified']);
+export const SEARCH_GROUPINGS = SearchGroupingSchema.enum;
 /** 検索の実績のポートの結果（失敗は区分だけ） */
 export type SearchResult<T> = Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; kind: SearchFailureKind }>;
 

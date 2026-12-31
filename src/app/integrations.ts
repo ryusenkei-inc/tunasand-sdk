@@ -8,8 +8,9 @@
    - 方式は JWKS の鍵の alg に従い、SESSION_TOKEN.algs（今は ML-DSA-44）だけを受ける
    - 検証は実行環境の Web Crypto だけで行う（Node 24.7以上、Workers は互換フラグ webcrypto_modern_algorithms） */
 import { EMBED_SLOTS, type EmbedSlot } from './bridge/protocol.ts';
-import type { FunctionHook, SessionTokenClaims, WebhookAction } from './integrations/types.ts';
+import type { SessionTokenClaims, WebhookAction } from './integrations/types.ts';
 import { type AsymmetricAlg, jwsKidOf, verifyBytes, verifyJws } from '../internal/jws.ts';
+import { FunctionHookSchema, WebhookActionSchema } from '../gen/app/schemas.gen.ts';
 
 export type { EmbedSlot };
 export type * from './integrations/types.ts';
@@ -48,10 +49,10 @@ export const OUTBOUND_SIGNING = {
 const signingKeysPath = (id: string): string => `/signing-keys/${id}`;
 
 /** 外部関数を依頼する時点（save_check はコレクションの保存前、publish_check は提出・公開の前の検査、list_column は一覧の列） */
-export const FUNCTION_HOOKS = ['save_check', 'publish_check', 'list_column'] as const satisfies readonly FunctionHook[];
+export const FUNCTION_HOOKS = FunctionHookSchema.enum;
 
 /** Webhook のレコードの変更の種類（購読の名前はこれか、名前つきのイベントのキー） */
-export const WEBHOOK_ACTIONS = ['published', 'unpublished', 'created', 'updated', 'deleted'] as const satisfies readonly WebhookAction[];
+export const WEBHOOK_ACTIONS = WebhookActionSchema.enum;
 
 /** 購読の名前がレコードの変更の種類か */
 export const isWebhookAction = (value: string): value is WebhookAction => (WEBHOOK_ACTIONS as readonly string[]).includes(value);

@@ -23,6 +23,7 @@ import {
   updateOrganizationAppPublisherSecret,
 } from '../gen/console/sdk.gen.ts';
 import type { AppManifest } from '../gen/console/types.gen.ts';
+import { ChannelModeSchema } from '../gen/app/schemas.gen.ts';
 import { siteIndexJson } from './artifact/format/siteIndex.ts';
 import { isUuid } from '../internal/wire.ts';
 import { APP_SECRET_TAIL, CLI_AUTH_PATHS, CLI_CALLBACK_PATH, PUBLISHER_SECRET_PREFIXES, secretPathParamsOf } from '../internal/login/wire.ts';
@@ -288,7 +289,7 @@ async function appSecrets(session: CliSession, command: string | undefined, org:
   if (command === 'list') {
     const [secrets, clients] = await Promise.all([listOrganizationAppPublisherSecrets({ client: session.api, path: at }), listOrganizationAppConnectionClients({ client: session.api, path: at })]);
     const data = [
-      ...secrets.data.flatMap((s) => (['live', 'sandbox'] as const).map((mode) => ({ name: `${PUBLISHER_SECRET_PREFIXES.publisher}${s.key}`, mode, ...s[mode] }))),
+      ...secrets.data.flatMap((s) => ChannelModeSchema.enum.map((mode) => ({ name: `${PUBLISHER_SECRET_PREFIXES.publisher}${s.key}`, mode, ...s[mode] }))),
       ...clients.data.map((c) => ({ ...c, name: `${PUBLISHER_SECRET_PREFIXES.connection}${c.kind}`, mode: 'none' })),
     ];
     const local = options['env-file'] ? [...readEnvFile(options['env-file'])].map(([name, value]) => [name, tailOf(value)] as const) : null;
