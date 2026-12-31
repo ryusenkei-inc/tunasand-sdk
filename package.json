@@ -44,7 +44,6 @@
     "./templates": "./src/templates.ts",
     "./reports": "./src/reports.ts",
     "./login": "./src/login.ts",
-    "./seo": "./src/seo.ts",
     "./analytics": "./src/analytics.ts"
   },
   "bin": {
@@ -178,10 +177,6 @@
       "./login": {
         "types": "./dist/login.d.ts",
         "default": "./dist/login.js"
-      },
-      "./seo": {
-        "types": "./dist/seo.d.ts",
-        "default": "./dist/seo.js"
       },
       "./analytics": {
         "types": "./dist/analytics.d.ts",

@@ -12,7 +12,7 @@ export type AppLintConfig = Readonly<{ files?: readonly string[]; ignores?: read
 const SDK = '@tunasand/sdk';
 
 /** アプリのコードが値を読める SDK の入口 */
-export const APP_ENTRIES: readonly string[] = ['app/server', 'app/ports', 'app/end-user-screen', 'app/code', 'decimal', 'tax', 'reports', 'api', 'analytics', 'seo'].map((entry) => `${SDK}/${entry}`);
+export const APP_ENTRIES: readonly string[] = ['app/server', 'app/ports', 'app/end-user-screen', 'app/code', 'decimal', 'tax', 'reports', 'api', 'analytics'].map((entry) => `${SDK}/${entry}`);
 
 /** 画面のコードが値を読める SDK の入口 */
 export const SCREEN_ENTRIES: readonly string[] = ['app/screen', 'app/server'].map((entry) => `${SDK}/${entry}`);

@@ -44,7 +44,6 @@
 | `@tunasand/sdk/templates` | プロジェクトのテンプレート（パッケージ）の文書の読み。足りないアプリの引き当て`templateAppOf`、当てる計画に使う`resolvedSuites`と`resolvedTemplateCollection`、確認の画面のパス`packageConfirmPath`。文書は`GET /v0/templates`が返す |
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形 |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
-| `@tunasand/sdk/seo` | ページのheadの実効の値`pageHeadOf`（題、説明、canonical、robots、OG、種類ごとのJSON-LD、改稿日）。設定とコレクションごとの検索の設定（読む項目の`key`）はSEOのアプリの配信のルート`GET /v0/apps/seo/settings`、コレクションの定義と`get_schema`の`resolved_collections`とSEOのアプリの設定からは`seoCollectionOf`。サイトマップの全ページ（noindexを除く絶対URLとlastmod）は`seoSitemapOf`。長さの目安`SEO_LENGTHS`と字数`displayLengthOf` |
 | `@tunasand/sdk/analytics` | サイトの閲覧の判定と記録（`viewOf`、`recordView`） |
 
 日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
@@ -396,7 +395,7 @@ npx tunasand site switch --installation <インストールの ID> --version <�
 - Astroのサイトは、別のパッケージ`@tunasand/astro`のアダプターでビルドする（設定の項目はそのREADME）
 - `tunasand publish --artifact .tunasand tunasand-app.json`は、索引を送り、Tunasandにない中身だけを送る。出力はバージョンのIDと、インストールごとのプレビューのページのURLとする。`--json`は[アプリの道具](#アプリの道具)と同じ1行のJSONを出す
 - 索引の知らないキー、上限を超える索引、同意したマニフェストのバージョンと違う索引、ハッシュと長さの一致しないファイルは拒まれる
-- `tunasand-build.json`のURLのパス（`pages`の値、`errors`、`immutable`、`rules`）は、%符号化したパス（レコードの`_path`と`_public_path`）でも復号した文字でもよい。成果物を作るときに区間を復号した正規の形（日本語は%符号化、`!$&'()*+,;=:@`はそのまま）にそろえる。`/`を符号化した区間と`?`、`#`は使えない。`@tunasand/sdk/seo`の`pageHeadOf`の`path`とURL、`seoSitemapOf`の`loc`も同じ形にそろえる
+- `tunasand-build.json`のURLのパス（`pages`の値、`errors`、`immutable`、`rules`）は、%符号化したパス（レコードの`_path`と`_public_path`）でも復号した文字でもよい。成果物を作るときに区間を復号した正規の形（日本語は%符号化、`!$&'()*+,;=:@`はそのまま）にそろえる。`/`を符号化した区間と`?`、`#`は使えない
 - 公開はサイトを替えない。切り替えと前のバージョンへの戻しは、`site switch`か、ワークスペースのインストールのバージョンの一覧で行う。`site switch`は新しいバージョンにも前のバージョンにも同じ道（計画の`preview_installations`、そのダイジェストでの適用`apply_installations`）で切り替える。増える能力かデータの扱いの同意が要るバージョンと、ほかのアプリも替える計画は適用せず、`consent_required`か`plan_changes_other_apps`と出す（同意はワークスペースで行う）。資格は`tunasand api`と同じ
 - 秘密の値と変数は送らない。サイトのコードに秘密の値を渡さず、宣言した宛先への送信でTunasandが付ける
 - 公開の鍵は交換の鍵（`TUNASAND_APP_KEY`）と別にし、サイトの秘密の値に入れない。交換の鍵では公開できず、公開の鍵ではトークンを取れず切り替えもできない
@@ -515,7 +514,7 @@ const html = richTextToHtml(record.body, {
 本文の値から作る値は、`richTextToHtml`と同じ入口（`@tunasand/sdk/site/delivery`と`@tunasand/sdk/app/server`）の関数で作る。サーバーが保存のときに作る計算の項目と同じ規則で、保存の前の値（プレビュー）にも使える。
 
 - `plainOf(content)`: 断片の列の文字（装飾とリンクは文字、インラインのコンポーネントは中の文字）。章の分割などで見出しの文字を使うときに使う
-- `excerptOf(body)`: 最初の見出しより前の段落の文字（計算の項目`excerpt`と同じ）。`@tunasand/sdk/seo`の`pageHeadOf`の説明の既定は、計算の項目`excerpt`の値がなければ（一覧で外した値、保存の前の値）本文からこれで作る
+- `excerptOf(body)`: 最初の見出しより前の段落の文字（計算の項目`excerpt`と同じ）
 - `linksOf(body)`: `/`で始まるサイト内へのリンク先（計算の項目`links`と同じ）
 - `citesOf(body)`: 注（インラインのコンポーネント`cite`）の出典のID（出現の順）
 
