@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { z } from 'zod';
-import { APP_RECORD_QUERY_LIMITS, type AppHeldEvent, type AppPortResult, type AppRecord, type AppRecordPage, type AppRecordsPort, type AppScope, type AppServerContext, type AppServerParts, appFailure, conditionOf, defineApp, NO_SETTINGS, PERSON, portValue } from './server.ts';
-import { memoryEvents, memoryFiles, memoryNotify, memoryRecords, type MemoryRecordsOptions, memoryState, serverTestContext, serverTestDeliveryRoutes, type ServerTestPorts, serverTestRoutes, testScope } from './server-test.ts';
+import { APP_RECORD_QUERY_LIMITS, type AppHeldEvent, type AppPortResult, type AppRecord, type AppRecordPage, type AppRecordsPort, type AppScope, type AppServer, type AppServerContext, type AppServerParts, appFailure, conditionOf, defineApp, NO_SETTINGS, PERSON, portValue, TEXT_TO_SPEECH_PORT } from './server.ts';
+import { memoryEvents, memoryFiles, memoryNotify, memoryRecords, type MemoryRecordsOptions, memoryState, type ServerTestApiRequest, serverTestCode, serverTestContext, serverTestDeliveryRoutes, type ServerTestPorts, serverTestRoutes, testScope } from './server-test.ts';
 
 /* tunasand types --app の AppCollections と同じ形（_id などのシステムの値を持つ interface） */
 interface Staff { _id: string; _created_at?: string; _updated_at?: string; _version?: number; _transition_id?: string | null; title?: string | null; rank?: number; tags?: string[] }
@@ -353,5 +353,77 @@ describe('サーバーの試験の経路の呼び出し', () => {
     const item = serverTestDeliveryRoutes(routed.deliveryRoutes, { item: async (_request, { params, query, endUser }) => Response.json({ item: params.item, limit: query.limit, endUser }) });
     expect((await item('item', { params: { item: 'i1' } })).body).toEqual({ item: 'i1', limit: 5, endUser: null });
     expect((await item('item', { params: { item: 'i1' }, query: { limit: 11 } })).status).toBe(400);
+  });
+});
+
+describe('サーバーの試験のコード', () => {
+  const coded = defineApp({
+    key: 'c',
+    name: 'c',
+    settings: NO_SETTINGS,
+    manifest: { manifest_version: 1, runtime: 'hosted', label: 'c', checks: [{ collection: 'staff', hook: 'save_check', on_error: 'block' }] },
+    routes: {
+      region: { method: 'POST', path: '/region', credentials: PERSON, effect: { external: [] }, summary: 's', response: { status: 200 } },
+      caller: { method: 'GET', path: '/caller', credentials: PERSON, summary: 's', response: { status: 200 } },
+      outside: { method: 'GET', path: '/outside', credentials: PERSON, summary: 's', response: { status: 200 } },
+    },
+    deliveryRoutes: { me: { method: 'GET', path: '/me', callers: ['end_user'], summary: 's', response: { status: 200 } } },
+  });
+  const server: AppServer<typeof coded> = {
+    app: coded,
+    create: ({ region, egress }) => ({
+      routes: {
+        region: async (_request, { scope }) => Response.json(await region(scope)),
+        caller: async (_request, { caller }) => Response.json({ caller }),
+        outside: async (_request, { scope }) => egress(scope, 'https://example.com/x'),
+      },
+      deliveryRoutes: { me: async (_request, { endUser }) => Response.json({ endUser }) },
+      saveChecks: { staff: ({ values }) => ({ values: { ...values, title: 'fixed' } }) },
+      provides: { [TEXT_TO_SPEECH_PORT]: { synthesize: async () => ({ status: 'failed', code: 'unsupported' }), voices: async () => [] } },
+    }),
+    endUserScreen: async (_request, context) => new Response(context?.apiBase ?? null, { headers: { 'content-type': 'text/html' } }),
+  };
+  const GENERAL = { id: 'p1', name: 'p', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy' };
+
+  it('経路を配る入口と同じ変換で呼び、公開の API の偽に組んだ要求（/v0 からの相対の path、url、headers、body）を渡すこと', async () => {
+    const seen: ServerTestApiRequest[] = [];
+    const { request } = serverTestCode(server, { api: (req) => (seen.push(req), Response.json(GENERAL)) });
+    const res = await request('/region', { method: 'POST', caller: { account: 'a1' } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ timeZone: 'Asia/Tokyo', country: 'JP' });
+    expect(seen.map(({ method, path, url, body }) => [method, path, url.pathname, body])).toEqual([['GET', '/settings/general', '/settings/general', null]]);
+    expect(seen[0]!.headers).toBeInstanceOf(Headers);
+  });
+
+  it('管理の経路の caller、公開の API の経路の endUser、画面の apiOrigin を呼び出しに渡すこと', async () => {
+    const { request, deliver, screen } = serverTestCode(server);
+    expect(await (await request('/caller', { caller: { account: 'a1' } })).json()).toEqual({ caller: { account: 'a1' } });
+    expect(await (await request('/caller')).json()).toEqual({ caller: null });
+    expect(await (await deliver('/me', { endUser: { id: 'u1', installationId: 'i1' } })).json()).toEqual({ endUser: { id: 'u1', installationId: 'i1' } });
+    expect(await (await deliver('/me')).json()).toEqual({ endUser: null });
+    expect(await (await screen()).text()).toBe('https://api.example.jp/v0');
+    expect(await (await screen('https://api.other.example')).text()).toBe('https://api.other.example/v0');
+  });
+
+  it('ポートの操作と保存の前の検査を呼び、検査は検査の答えを返すこと', async () => {
+    const { provide, check } = serverTestCode(server, { api: () => Response.json({ id: 'col-staff', fields: {} }) });
+    expect(await (await provide(TEXT_TO_SPEECH_PORT, 'voices', {})).json()).toEqual([]);
+    const form = new FormData();
+    form.set('input', JSON.stringify({ request: {} }));
+    expect(await (await provide(TEXT_TO_SPEECH_PORT, 'synthesize', form)).json()).toEqual({ status: 'failed', code: 'unsupported' });
+    const input = { hook: 'save_check', collection: { id: 'col-staff', slug: 'staff' }, record: null, values: { title: 'a' }, user: { id: 'u', role: 'admin' }, at: 't' };
+    expect(await check('save_check', input)).toEqual({ issues: [], values: { title: 'fixed' } });
+  });
+
+  it('渡さない操作と公開の API は server_test_operation_unset の例外にし、log は何もしないこと', async () => {
+    const { request, operations } = serverTestCode(server);
+    await expect(request('/region', { method: 'POST' })).rejects.toThrow(expect.objectContaining({ message: 'server_test_operation_unset', operation: 'open:api' }));
+    await expect(operations.call('x')).rejects.toThrow(expect.objectContaining({ operation: 'x' }));
+    await expect(operations.fetch('https://example.com/')).rejects.toThrow(expect.objectContaining({ operation: 'fetch' }));
+    await expect(operations.log('info', 'm')).resolves.toBeUndefined();
+    const fetched: string[] = [];
+    const egressed = serverTestCode(server, { fetch: async (input) => (fetched.push(String(input)), new Response(null, { status: 204 })) });
+    expect((await egressed.request('/outside')).status).toBe(204);
+    expect(fetched).toEqual(['https://example.com/x']);
   });
 });

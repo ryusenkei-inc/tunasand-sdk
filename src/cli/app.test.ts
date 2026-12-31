@@ -22,6 +22,11 @@ import { app } from './index.ts';
 export { app };
 export default appServerCode({ app, create: () => ({ ${handlers} }) });
 `;
+const serverOf = (handlers: string) => `import type { AppServer } from '@tunasand/sdk/app/server';
+import { app } from '../index.ts';
+const server: AppServer<typeof app> = { app, create: () => ({ ${handlers} }) };
+export default server;
+`;
 const appFiles = (manifest: unknown, routes?: string) => ({ 'src/index.ts': declarationOf(manifest, routes), 'src/hosted.ts': hostedOf(routes ? HANDLERS : '') });
 const SCREENS = `import { startRemoteScreens } from '@tunasand/sdk/app/screen';
 void startRemoteScreens({ 'page:home': () => null });
@@ -82,6 +87,26 @@ describe('tunasand build', () => {
     expect(existsSync(dist('tunasand-app.json'))).toBe(false);
   });
 
+  it('src/hosted.tsがなければ、src/server/index.tsの既定のエクスポートのサーバーを既定の入口で束ねること', { timeout: 60_000 }, async () => {
+    put({ 'src/index.ts': declarationOf({ ...MANIFEST, ui: [] }, ROUTES), 'src/server/index.ts': serverOf(HANDLERS) });
+    expect(await build()).toBe(0);
+    expect(JSON.parse(readFileSync(dist('app.json'), 'utf8'))).toEqual({ name: 'sample' });
+    expect(JSON.parse(readFileSync(dist('tunasand-app.json'), 'utf8'))).toMatchObject({ routes: [{ method: 'GET', path: '/items', credentials: 'person' }] });
+    expect(await check()).toBe(0);
+  });
+
+  it('既定の入口でも、宣言と処理の名前の過不足はコードの束の読み込みで見つけて作らないこと', { timeout: 60_000 }, async () => {
+    put({ 'src/index.ts': declarationOf({ ...MANIFEST, ui: [] }, ROUTES), 'src/server/index.ts': serverOf('') });
+    expect(await build()).toBe(1);
+    expect(lines.join('\n')).toContain('code_route_unhandled: list');
+  });
+
+  it('src/hosted.tsがあれば、src/server/index.tsでなくsrc/hosted.tsを入口にすること', { timeout: 60_000 }, async () => {
+    put({ ...appFiles({ ...MANIFEST, ui: [] }, ROUTES), 'src/server/index.ts': 'export const unused = 1;\n' });
+    expect(await build()).toBe(0);
+    expect(JSON.parse(readFileSync(dist('tunasand-app.json'), 'utf8'))).toMatchObject({ routes: [{ path: '/items' }] });
+  });
+
   it('先にdist/を消すこと', { timeout: 60_000 }, async () => {
     put({ ...appFiles({ ...MANIFEST, ui: [] }), 'dist/old.txt': 'x' });
     expect(await build()).toBe(0);
@@ -138,7 +163,8 @@ describe('tunasand build', () => {
     ['画面の宣言がなくsrc/screens.tsxがある', { ...appFiles({ ...MANIFEST, ui: [] }), 'src/screens.tsx': SCREENS }, 'app_screens_unused'],
     ['画面の束にzodが入る', { ...appFiles(MANIFEST), 'src/screens.tsx': `import { z } from 'zod';\nexport const s = z.string().parse('a');\n${SCREENS}` }, 'ui_bundle_zod'],
     ['runtimeがhostedでない', { ...appFiles({ ...MANIFEST, runtime: 'bundled', ui: [] }) }, 'app_runtime_not_hosted'],
-    ['src/hosted.tsがない', {}, 'app_entry_missing'],
+    ['src/hosted.tsとsrc/server/index.tsがない', { 'src/index.ts': declarationOf({ ...MANIFEST, ui: [] }) }, 'app_entry_missing'],
+    ['src/server/index.tsに既定のエクスポートがない', { 'src/index.ts': declarationOf({ ...MANIFEST, ui: [] }), 'src/server/index.ts': 'export const server = 1;\n' }, 'No matching export'],
   ])('%sときは作らないこと', { timeout: 60_000 }, async (_, files, code) => {
     put(files);
     expect(await build()).toBe(1);

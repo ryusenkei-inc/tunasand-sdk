@@ -7,10 +7,11 @@ import config from './dist-rules.config.json' with { type: 'json' };
 import { distProblems, packedProblems } from './lib/dist-rules.ts';
 
 const ROOT = process.cwd();
-type Manifest = { files?: string[]; dependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
+type Manifest = { name: string; files?: string[]; dependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as Manifest;
 const target = {
-  allowed: new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})]),
+  // 自分のパッケージの名前は、build がアプリのディレクトリで解く既定の実行の入口が読む
+  allowed: new Set([pkg.name, ...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})]),
   workspaceScope: config.workspaceScope,
   published: config.published,
 };
