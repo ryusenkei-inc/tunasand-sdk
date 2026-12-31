@@ -77,12 +77,12 @@ describe('tunasand build', () => {
     expect(existsSync(join(dir, 'src/collections.ts'))).toBe(false);
   });
 
-  it('tunasand types --appは、dist/とbuildの成功を要らず、src/index.tsのappから作ったマニフェストの検査の応答から型を書くこと', { timeout: 60_000 }, async () => {
+  it('tunasand types --appは、dist/とbuildの成功を要らず、src/index.tsのappから作ったマニフェストの検査の応答から型を書き、サーバーのコードが消えた入口を読んでいても作れること', { timeout: 60_000 }, async () => {
     const ORG = '01a1e1a7-4c00-7b10-8b10-0000000000a1';
     put({ ...appFiles({ ...MANIFEST, collections: [{ name: 'items', label: '品目', fields: [{ key: 'size', label: '大きさ', type: 'number' }] }] }) });
-    put({ 'src/hosted.ts': `import { COLLECTION_NAMES } from './collections.ts';\nexport const names = COLLECTION_NAMES;\n${HOSTED}` });
+    put({ 'src/hosted.ts': `import { pageHeadOf } from '@tunasand/sdk/seo';\nimport { COLLECTION_NAMES } from './collections.ts';\nexport const names = [pageHeadOf, COLLECTION_NAMES];\n${HOSTED}` });
     expect(await build()).toBe(1);
-    expect(lines.join('\n')).toContain('collections.ts');
+    expect(lines.join('\n')).toContain('@tunasand/sdk/seo');
     rmSync(join(dir, 'dist'), { recursive: true, force: true });
 
     const config = join(dir, '.config');
@@ -105,6 +105,10 @@ describe('tunasand build', () => {
 
     put({ 'src/index.ts': `import { COLLECTION_NAMES } from './gone.ts';\nexport const names = COLLECTION_NAMES;\n${declarationOf(MANIFEST)}` });
     expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG], env, fetcher)).toBe(TYPES_EXIT_CODES.failed);
+    expect(requests).toHaveLength(2);
+    rmSync(join(dir, 'src/index.ts'));
+    expect(await runTypesCli(['--app', '--dir', dir, '--org', ORG], env, fetcher)).toBe(TYPES_EXIT_CODES.failed);
+    expect(lines.join('\n')).toContain(`app_entry_missing: ${join(dir, 'src/index.ts')}`);
     expect(requests).toHaveLength(2);
   });
 
