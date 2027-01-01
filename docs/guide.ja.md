@@ -227,12 +227,14 @@ try {
 | --- | --- | --- |
 | コードが前提にする形（コレクションのid、項目のkeyと種類、複数か、選択肢の値） | リポに置く生成のファイル | `tunasand types`で生成し、`--check`でずれを止める |
 | 編集で変わる値（表示名、文字数の上限） | 置かない | 実行時に`GET <基点>/collections`を読み、`optionLabels`・`limitOf`（`@tunasand/sdk/site/delivery`）に渡す |
-| ページのパス | 置かない | レコードの`_path`と`_public_path`（Tunasandがコレクションの定義から作る） |
+| ページのパス | 置かない | レコードの`_path`と`_public_path`（Tunasandがコレクションの定義から作る）。それを持たない値（参照、選んだ項目）は`pagePath`・`publicRecordPathOf`で同じページの宣言から作る |
 | 本文の設定と部品の定義 | 置かない | Tunasandが保存のときに検査する。知らない部品は描画しない |
 
 ```sh
 # 生成（資格は tunasand login と project use。CI は TUNASAND_WORKSPACE_URL と TUNASAND_ACCOUNT_TOKEN）
 npx tunasand types --out src/content-types.ts
+# project use によらずプロジェクトを指定する（ID かホスト。login の資格だけ）
+npx tunasand types --out src/content-types.ts --project <プロジェクトの ID>
 # ずれの検査（CI と pre-push。ワークスペースで項目を足すと失敗し、生成し直してコミットする）
 npx tunasand types --out src/content-types.ts --check
 ```

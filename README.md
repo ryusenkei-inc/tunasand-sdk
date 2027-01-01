@@ -96,6 +96,24 @@ Hosted app screens read and write through the bridge with the hooks of `@tunasan
 | `pending` or `busy` state of a write | `write.pending` |
 | One `status` for several reads | `readsStatusOf([a, b])` |
 
+## Site helpers
+
+`@tunasand/sdk/site/delivery` exports the types and helpers a site needs to render bodies and link to record pages on its own.
+
+| Need | Function or type |
+| --- | --- |
+| Parts of a body | `Block`, `RichText` (a run of pieces), `Inline`, `InlineComponent`, `Mark`, `Link`, `List`, `ListItem` |
+| Table cells | `Cell`, `TableCell` (a cell with paragraphs and attributes), `isTableCell(cell)`, `cellParagraphs(cell)` (a cell of pieces only is one paragraph) |
+| A link target safe to render | `isSafeHref(href, origin)`: `http`, `https` and `mailto` URLs, and relative values that resolve inside `origin` (`//host` and `/\host` do not) |
+| The focus point of an image | `Hotspot` (`Media['hotspot']`) |
+| The content schema of `GET /collections` | `CollectionSchema` |
+| The page path of a record | `pagePath(schema, collection, values)`: the first page declaration of the collection whose `when` matches and whose path has variables, with the values filled in (URI-encoded); `undefined` if a value is missing |
+| The page path of a public record | `publicRecordPathOf(schema, collection, values, now?)`: `pagePath` only when every `public` rule of that declaration holds |
+
+Records from the delivery API already carry `_path` and `_public_path`. The two functions read the same page declarations, for values delivered without them (references, selected fields).
+
+`tunasand types --out <file> --project <id|host>` generates the delivery value types of a project the `tunasand login` credentials can reach, without `tunasand project use`. Unknown or misplaced arguments fail with `invalid_argument`.
+
 ## Development
 
 Tools are declared in `mise.toml`; the package manager is pinned by `packageManager`.

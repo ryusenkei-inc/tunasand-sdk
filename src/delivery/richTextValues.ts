@@ -1,3 +1,4 @@
+import type { Inline, InlineComponent, Link, Mark, _Schema0 as List } from '../gen/rich-text.ts';
 import { type Block, type Body, isInlineComponent } from './richTextHtml.ts';
 
 /* 本文の値から作る値（サーバーが保存のときに作る計算の項目と同じ規則。保存の前の値のプレビューにも使う）
@@ -8,14 +9,24 @@ import { type Block, type Body, isInlineComponent } from './richTextHtml.ts';
 /** 断片の列（段落、見出し、リストの項目、引用の段落、表のセルの文字） */
 export type RichText = Extract<Block, { type: 'paragraph' }>['content'];
 
-type List = Extract<Block, { type: 'list' }>;
-type Cell = Extract<Block, { type: 'table' }>['rows'][number][number];
+/** 断片（文字、装飾とリンクつきの文字 Text、インラインのコンポーネント）、装飾、リンク、リスト（入れ子のリストは項目の children） */
+export type { Inline, InlineComponent, Link, List, Mark };
+export type ListItem = List['items'][number];
+
+/** 表のセル（断片の列だけのセルと、段落の列と属性を持つセル TableCell） */
+export type Cell = Extract<Block, { type: 'table' }>['rows'][number][number];
+export type TableCell = Exclude<Cell, RichText>;
+
+/** セルが段落の列と属性を持つセルか */
+export const isTableCell = (cell: Cell): cell is TableCell => !Array.isArray(cell);
+
+/** セルの中の段落（断片の列だけのセルは1段落） */
+export const cellParagraphs = (cell: Cell): readonly RichText[] => (isTableCell(cell) ? cell.content : [cell]);
 
 /** 注のインラインのコンポーネントの名前 */
 const CITE = 'cite';
 
 const listRich = (list: List): RichText[] => list.items.flatMap((i) => [i.content, ...(i.children ? listRich(i.children) : [])]);
-const cellRich = (cell: Cell): readonly RichText[] => (Array.isArray(cell) ? [cell] : cell.content);
 
 /** 本文にある断片の列（段落、見出し、リスト、引用、表のセル） */
 function richIn(body: Body): RichText[] {
@@ -29,7 +40,7 @@ function richIn(body: Body): RichText[] {
       case 'quote':
         return [...b.content];
       case 'table':
-        return [...(b.head ?? []).flatMap(cellRich), ...b.rows.flat().flatMap(cellRich)];
+        return [...(b.head ?? []).flatMap(cellParagraphs), ...b.rows.flat().flatMap(cellParagraphs)];
       default:
         return [];
     }
@@ -57,3 +68,12 @@ const hrefs = (v: unknown): string[] =>
 
 /** 本文にあるサイト内へのリンク先（`/` で始まる href、出現の順で重複なし） */
 export const linksOf = (body: Body): string[] => [...new Set(hrefs(body).filter((h) => h.startsWith('/')))];
+
+/** リンク先に許可する URL の種類 */
+const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+
+/** リンク先に許可する形か（http・https・mailto の URL と、サイトの中の URL。相対の値は origin（サイトのオリジン）から解決し、別のオリジンになる値（//…、/\…）はサイトの中としない。javascript: などは不許可） */
+export function isSafeHref(href: string, origin: string): boolean {
+  const url = URL.parse(href, origin);
+  return url !== null && LINK_PROTOCOLS.has(url.protocol) && (URL.canParse(href) || url.origin === new URL(origin).origin);
+}
