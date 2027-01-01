@@ -396,7 +396,7 @@ export async function runLoginCli(area: string, argv: readonly string[], env: En
       const ref = options.app || input.name;
       if (!ref) return (terminal.error(MESSAGES.appNameMissing(input.nameFile)), LOGIN_EXIT_CODES.failed);
       if (!keyed) return await publish(session, org, ref, input, options.json === 'true');
-      const key = JSON.parse(env.TUNASAND_PUBLISH_KEY!) as Record<string, unknown>;
+      const key: JsonWebKey = JSON.parse(env.TUNASAND_PUBLISH_KEY!);
       const organizationKey = key.alg === ORGANIZATION_KEY_ALG;
       if (!organizationKey && !isUuid(ref)) return (terminal.error(MESSAGES.appIdRequired), LOGIN_EXIT_CODES.failed);
       const jwt = (audience: string) => (organizationKey ? signOrganizationJwt(key, org, audience) : signPublishJwt(key, ref, audience));

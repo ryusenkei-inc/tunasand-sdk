@@ -122,7 +122,7 @@ export type PortBridge = Bridge & Readonly<{ send: <K extends BridgeRequestKind>
  * - onSession: 画面のセッション。hello に sessions を付け、最初の init の後も同じ nonce の init のたびに、その画面の橋渡しを渡す
  */
 export function connectBridgePort(options: BridgeOptions = {}, onSession?: (bridge: PortBridge) => void): Promise<PortBridge> {
-  const win = options.window ?? browserWindow<BridgeWindow>();
+  const win: BridgeWindow | undefined = options.window ?? browserWindow();
   const parent: unknown = win?.parent;
   if (!win || parent === win) return Promise.reject(new BridgeConnectError('not inside an iframe'));
   return new Promise((resolve, reject) => {

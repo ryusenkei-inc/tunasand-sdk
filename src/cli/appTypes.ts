@@ -28,7 +28,7 @@ async function organizationClientOf(orgRef: string | undefined, consoleRef: stri
   if (!orgRef) return { error: MESSAGES.orgRequired };
   const userAgent = userAgentOf(CLI_VERSION.value);
   if (env.TUNASAND_PUBLISH_KEY) {
-    const key = JSON.parse(env.TUNASAND_PUBLISH_KEY) as Record<string, unknown>;
+    const key: JsonWebKey = JSON.parse(env.TUNASAND_PUBLISH_KEY);
     if (key.alg !== ORGANIZATION_KEY_ALG) return { error: MESSAGES.organizationKeyRequired };
     const org = orgRef.trim().toLowerCase();
     if (!isUuid(org)) return { error: MESSAGES.orgIdRequired };
