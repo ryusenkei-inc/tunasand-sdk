@@ -4,7 +4,7 @@
 
 ## 責務
 
-導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表はuse-intlの`createTranslator`）。
+導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表はICU MessageFormatで、書式はintl-messageformat）。
 
 ## エントリポイント
 
@@ -48,7 +48,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形。定義から集計の読み取り`summarizeRecords`の`body`を作る`summaryRequestOf` |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
 
-日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
+日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はICU MessageFormat（書式はintl-messageformat、差し込みの型はuse-intl）で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
 
 配信のファイルの型は`DeliveredFile`、表示の素材は`Media`（`@tunasand/sdk/site/delivery`）。
 

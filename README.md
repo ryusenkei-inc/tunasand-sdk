@@ -65,7 +65,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/login` | `loginProjectTokens`: obtains project API access tokens from the `tunasand login` credentials (Node) |
 | `@tunasand/sdk/skill` | The `SkillContent` shape and validation |
 
-Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations are `@tunasand/sdk/tax`.
+Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `intl-messageformat` (ICU MessageFormat, with the message argument types of `use-intl`). The money and tax calculations are `@tunasand/sdk/tax`.
 
 The detailed guide (Japanese) is [docs/guide.ja.md](docs/guide.ja.md).
 
