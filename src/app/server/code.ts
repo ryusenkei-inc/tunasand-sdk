@@ -734,7 +734,7 @@ const channels: AppChannelsPort = {
   },
   lastReceivedOf: async (scope) => ({ ok: true, value: Object.fromEntries((await boundChannelsOf(scope)).flatMap((r) => (r.last_received_at ? [[r.id, r.last_received_at]] : []))) }),
   fillSettings: (scope, channelId, settings) => channelCall(scope, 'filled', isBoolean, channelPath(channelId, '/settings:ensure'), { settings }),
-  registerExternalKey: (scope, channelId, mode, externalKey) => channelCall(scope, 'result', isExternalKeyResult, channelPath(channelId, '/external-keys:register'), { mode, externalKey }),
+  registerExternalKey: (scope, channelId, mode, externalKey) => channelCall(scope, 'result', isExternalKeyResult, channelPath(channelId, '/external-keys:register'), { mode, external_key: externalKey }),
   reportExternalState: (scope, channelId, mode, state) => channelCall(scope, 'saved', isBoolean, channelPath(channelId, '/external-states:record'), { mode, state }),
   acceptInbound: (scope, channelId, name, events) => channelCall(scope, 'accepted', isCount, channelPath(channelId, `/inbound/${encodeURIComponent(name)}:accept`), { events }),
 };
@@ -1083,7 +1083,7 @@ function appEventOf(type: AppEventName, { id, occurred_at, data }: CodeEvent): A
 /** entitlement.saved の呼び出しを AppEvent に（対象は権利、相手の人は保持者。data はコアの受け手 hosted-app.on の形） */
 function entitlementSavedEventOf({ id, occurred_at, data }: CodeEvent): AppEvent<'entitlement.saved'> {
   if (!isRecord(data) || typeof data.end_user_id !== 'string') throw callUnexpected();
-  const saved = shapedOf(EntitlementSavedDataShape, { action: data.action, targetCollection: data.target_collection, targetId: data.target_id }, callUnexpected);
+  const saved = shapedOf(EntitlementSavedDataShape, { action: data.action, target_collection: data.target_collection, target_id: data.target_id }, callUnexpected);
   return { id, seq: 0, type: 'entitlement.saved', source: '', time: occurred_at, subject: { kind: 'entitlement', id: idOf(data.entitlement) }, end_user: { id: data.end_user_id }, correlationid: id, depth: 0, data: saved };
 }
 

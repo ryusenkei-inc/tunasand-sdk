@@ -91,7 +91,6 @@ export type PaymentCheckout = Immutable<gen.PaymentCheckout>;
 export type PaymentCheckoutRequest = Immutable<gen.PaymentCheckoutRequest>;
 export type PaymentConfirmRequest = Immutable<gen.PaymentConfirmRequest>;
 export type PaymentDisputeState = Immutable<gen.PaymentDisputeState>;
-type PaymentMethodFee = Immutable<gen.PaymentMethodFee>;
 type PaymentMethodType = Immutable<gen.PaymentMethodType>;
 export type PaymentPortalRequest = Immutable<gen.PaymentPortalRequest>;
 export type PaymentRecordedData = Immutable<gen.PaymentRecordedData>;

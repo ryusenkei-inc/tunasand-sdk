@@ -507,9 +507,9 @@ export type AppEventHandlers<C = Record<never, never>> = { readonly [T in AppEve
  * メッセージのポートのプロバイダーの処理
  * - send: コアが能力、テスト環境、同意と抑止を確かめた後に呼ぶ。宛先の解決と内容の検査はプロバイダー。一時的な失敗は例外
  *   外部のサービスの冪等の鍵は idempotencyKeyOf(scope)（コアが要求の鍵から作る。同じ送信の再送で同じ値）
- * - channel: 送るチャネル（依頼の channelId のチャネルか、プロジェクトの既定のチャネル）。channel_kinds で送信の種類を宣言しないプロバイダーは null
+ * - channel: 送るチャネル（依頼の channel_id のチャネルか、プロジェクトの既定のチャネル）。channel_kinds で送信の種類を宣言しないプロバイダーは null
  * - fetchContent: 受信の画像と動画の本体の参照（content）の取得。コアの取り込みが呼ぶ。channel は受けたチャネル。一時的な失敗は例外
- * - markRead: 受信の既読の値（readMark）で既読を付ける。コアがテスト環境を確かめた後に呼ぶ。なければ既読を持たないチャネル
+ * - markRead: 受信の既読の値（read_mark）で既読を付ける。コアがテスト環境を確かめた後に呼ぶ。なければ既読を持たないチャネル
  */
 export type AppMessageProvider = Readonly<{
   send: (scope: AppScope, request: ProviderSendRequest, channel: AppChannel | null) => Promise<MessageProviderResult>;
@@ -547,11 +547,11 @@ export type AppSearchProvider = Readonly<{
 
 /**
  * 決済のポートのプロバイダーの処理（コアがオファー、価格、購入者を確かめた後に呼ぶ）
- * - checkout: 支払いの画面の URL を作る。外部の価格は request.price.lookupKey で対応づけ、なければ作る。決済のアカウントが受け取れない状態なら refused
+ * - checkout: 支払いの画面の URL を作る。外部の価格は request.price.lookup_key で対応づけ、なければ作る。決済のアカウントが受け取れない状態なら refused
  * - portal: 購入者の顧客の支払いの画面（解約、支払い方法、領収書）の URL を作る
  * - confirm: 申し込みを取り直し、依頼の人、環境、チャネルの申し込みなら ctx.payments で反映して状態を返す（ほかは null）
  * - changeSubscription: 購読の価格を替える（timing の now はすぐに差額を請求、period_end は期間の終わりに日割りなし）。反映は受信で行う
- * - channel: 依頼の決済のチャネル（依頼の channelId のチャネルか、プロバイダーの決済の種類の既定のチャネル）
+ * - channel: 依頼の決済のチャネル（依頼の channel_id のチャネルか、プロバイダーの決済の種類の既定のチャネル）
  * - 外部のサービスの一時的な失敗は例外
  * - checkout と changeSubscription の外部のサービスの冪等の鍵は idempotencyKeyOf(scope)（コアが要求の鍵から作る。同じ依頼の再送で同じ値）
  */
@@ -579,7 +579,7 @@ export type AppHostingProvider = Readonly<{
 /**
  * 決済の口（反映と手数料の条件は決済のポートのプロバイダーだけ。paymentPort.ts）
  * - 主体はインストール済みアプリ自身で、許可はマニフェストの能力 `@end_users` の `write_entitlements`
- * - channelId はこのインストールに結んだ、決済の能力のあるチャネルだけ（ほかは app_channel_undeclared）
+ * - channel_id はこのインストールに結んだ、決済の能力のあるチャネルだけ（ほかは app_channel_undeclared）
  * - 拒否は AppPortError
  */
 export type AppPaymentsPort = Readonly<{
@@ -825,7 +825,7 @@ export type AppSchedulePort = Readonly<{ wakeAt: (scope: AppScope, at: string) =
  *   ほかのチャネルとプロバイダーのないチャネルは permanent。readBusy は同じチャネルと範囲の結果をコアが決める短い間だけ再利用し、
  *   fresh は再利用しない。live の方針でない環境では、プロバイダーを呼ばず、空きは予定なし、書き込みと一覧は test_environment
  * - プロバイダー（provides）: eventChanged と channelStateChanged で受信を出す
- *   channelId はこのインストールに結んだチャネルだけ（ほかは invalid_input）
+ *   channel_id はこのインストールに結んだチャネルだけ（ほかは invalid_input）
  *   受け手の失敗は例外
  * - 宣言のない側の呼び出しは app_port_undeclared の UsageError
  */
@@ -844,7 +844,7 @@ export type AppCalendarPort = Readonly<{
  *   ほかのチャネル、プロバイダーのないチャネル、条件の誤り（isSearchPerformanceQuery、URL の字数）は permanent
  *   live の方針でない環境では、プロバイダーを呼ばず test_environment
  * - プロバイダー（provides）: channelStateChanged で受信を出す
- *   channelId はこのインストールに結んだチャネルだけ（ほかは invalid_input）。受け手の失敗は例外
+ *   channel_id はこのインストールに結んだチャネルだけ（ほかは invalid_input）。受け手の失敗は例外
  * - 宣言のない側の呼び出しは app_port_undeclared の UsageError
  */
 export type AppSearchPort = Readonly<{
@@ -1235,7 +1235,7 @@ export type AppIdentifyPort = Readonly<{
  *   saved: 書いた（同じキーを含む）、exists: 組織のそのモードに別のキーがある（置き換えない）、taken: 同じ種類とモードのほかの組織にある
  * - reportExternalState: キーを定義したアプリが外部のサービスから読んだアカウントの状態を、チャネルの組織のそのモードのキーに書く
  *   使えるのは registerExternalKey と同じアプリと種類だけ。キーのないモードは not_found、形の違う状態は invalid_input
- *   結果は書いたか（前の値の observedAt より古い状態は書かずに false）
+ *   結果は書いたか（前の値の observed_at より古い状態は書かずに false）
  * - acceptInbound: アプリが外部のサービスから取り直した出来事（取りこぼしの照合）を、受信と同じ受け付けの記録に入れ、同じ process で処理させる
  *   チャネルの種類の inbound の name を、この環境のモードで処理するアプリ自身のチャネルだけ（ほかは not_found）
  *   宣言のない name は app_channel_undeclared の UsageError

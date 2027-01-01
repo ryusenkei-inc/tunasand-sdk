@@ -84,8 +84,8 @@ export async function portInputOf(request: Request): Promise<Readonly<Record<str
 
 /** 提供の関数の結果の応答（processing は 202、ファイルのある結果は部分 output とファイルの multipart/form-data） */
 export function portResultResponse(result: unknown): Response {
-  if (isRecord(result) && result.status === 'processing' && typeof result.ticket === 'string' && typeof result.checkAt === 'string')
-    return Response.json({ ticket: result.ticket, check_at: result.checkAt, ...(isRecord(result.progress) && { progress: result.progress }) }, { status: 202 });
+  if (isRecord(result) && result.status === 'processing' && typeof result.ticket === 'string' && typeof result.check_at === 'string')
+    return Response.json({ ticket: result.ticket, check_at: result.check_at, ...(isRecord(result.progress) && { progress: result.progress }) }, { status: 202 });
   const files: Files = new Map();
   const json = JSON.stringify(withoutFiles(result, files) ?? null);
   if (!files.size) return new Response(json, { headers: { 'content-type': 'application/json' } });

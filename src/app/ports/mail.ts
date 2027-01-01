@@ -40,25 +40,15 @@ export type AppMailAttachment = Immutable<Omit<NonNullable<SendAppMailBody['atta
  */
 export type AppMailSendRequest = Immutable<Omit<SendAppMailBody, 'attachments'>> & Readonly<{ attachments?: readonly AppMailAttachment[] }>;
 
-/** 送る添付（filename は受け手に見せる名前、contentType は MIME の型） */
-export type OutgoingMailAttachment = Readonly<{ filename: string; contentType: string; content: Uint8Array }>;
+/** 送る添付（filename は受け手に見せる名前、content_type は MIME の型） */
+export type OutgoingMailAttachment = Omit<Immutable<NonNullable<gen.OutgoingMail['attachments']>[number]>, 'content'> & Readonly<{ content: Uint8Array }>;
 
 /**
  * コアの関門を通した送るメール（送信の部品に渡す）
- * - inReplyTo、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（古い順）
+ * - in_reply_to、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（古い順）
  * - key: 送信の依頼の鍵（送信の部品が冪等の鍵に使う）
  */
-export type OutgoingMail = Readonly<{
-  from: Readonly<{ address: string; name?: string }>;
-  to: Readonly<{ address: string }>;
-  replyTo?: string;
-  subject: string;
-  text: string;
-  inReplyTo?: string;
-  references?: readonly string[];
-  attachments?: readonly OutgoingMailAttachment[];
-  key: string;
-}>;
+export type OutgoingMail = Omit<Immutable<gen.OutgoingMail>, 'attachments'> & Readonly<{ attachments?: readonly OutgoingMailAttachment[] }>;
 
 /** 外への要求の関数（送信の部品に渡す） */
 export type MailTransportEgress = (input: string | URL, init?: RequestInit) => Promise<Response>;

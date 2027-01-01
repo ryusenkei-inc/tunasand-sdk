@@ -163,7 +163,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('ポートの出来事の呼び出しを AppEvent にして on に1回渡し、on のない種類は未登録の例外にすること', async () => {
     const got: unknown[] = [];
     const code = appServerCode(server(() => ({ on: { 'calendar.event_changed': async (_, event) => void got.push(event) } })));
-    const changed = { channelId: 'ch1', key: 'k', eventId: 'ev1', start: null, end: null, deleted: false, meetingUrl: null, meeting: 'none', provider: 'google' };
+    const changed = { channel_id: 'ch1', key: 'k', event_id: 'ev1', start: null, end: null, deleted: false, meeting_url: null, meeting: 'none', provider: 'google' };
     const data = { subject: { kind: 'channel', id: 'ch1' }, end_user: null, data: changed };
     expect(await code({ trigger: 'event', name: 'calendar.event_changed', id: 'e1', occurred_at: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
     expect(got).toEqual([{ id: 'e1', seq: 0, type: 'calendar.event_changed', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'channel', id: 'ch1' }, end_user: null, correlationid: 'e1', depth: 0, data: changed }]);
@@ -175,7 +175,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const code = appServerCode(server(() => ({ on: { 'entitlement.saved': async (_, event) => void got.push(event) } })));
     const data = { entitlement: { id: 'e1' }, end_user_id: 'u1', action: 'change', target_collection: COLLECTION, target_id: 'basic' };
     expect(await code({ trigger: 'event', name: 'entitlement.saved', id: 'v1', occurred_at: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
-    expect(got).toEqual([{ id: 'v1', seq: 0, type: 'entitlement.saved', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'entitlement', id: 'e1' }, end_user: { id: 'u1' }, correlationid: 'v1', depth: 0, data: { action: 'change', targetCollection: COLLECTION, targetId: 'basic' } }]);
+    expect(got).toEqual([{ id: 'v1', seq: 0, type: 'entitlement.saved', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'entitlement', id: 'e1' }, end_user: { id: 'u1' }, correlationid: 'v1', depth: 0, data: { action: 'change', target_collection: COLLECTION, target_id: 'basic' } }]);
     await expect(appServerCode(server(() => ({ on: { 'record.saved': async () => {} } })))({ trigger: 'event', name: 'entitlement.saved', id: 'v1', occurred_at: 't', data }, operations)).rejects.toThrow('code_trigger_unregistered');
   });
 
@@ -683,7 +683,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const code = appServerCode(server(() => ({
       provides: { [CALENDAR_PORT]: {
         readBusy: async (scope: AppScope, channels: unknown, range: unknown) => (seen.push([typeof scope, channels, range]), { ok: true, value: [] }),
-        upsertEvent: async () => ({ status: 'processing', ticket: 't1', checkAt: '2026-01-01T00:00:00Z' }),
+        upsertEvent: async () => ({ status: 'processing', ticket: 't1', check_at: '2026-01-01T00:00:00Z' }),
       } } as unknown as AppServerParts['provides'],
     })));
     const call = (method: string, input: unknown) => code({ trigger: 'request', request: new Request(`https://app.test${API_BASE}/apps/k/.ports/${CALENDAR_PORT}/${method}`, { method: 'POST', body: JSON.stringify(input) }), provide: { port: CALENDAR_PORT, method } }, operations) as Promise<Response>;
@@ -709,8 +709,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('長い処理の受付の progress を 202 の本体に載せ、progress のない受付は載せないこと', async () => {
     const code = appServerCode(server(() => ({
       provides: { [SPEECH_TO_TEXT_PORT]: {
-        transcribe: async () => ({ status: 'processing', ticket: 't1', checkAt: '2026-01-01T00:00:00Z' }),
-        status: async () => ({ status: 'processing', ticket: 't1', checkAt: '2026-01-01T00:00:10Z', progress: { done: 30, total: 100, unit: 'percent' } }),
+        transcribe: async () => ({ status: 'processing', ticket: 't1', check_at: '2026-01-01T00:00:00Z' }),
+        status: async () => ({ status: 'processing', ticket: 't1', check_at: '2026-01-01T00:00:10Z', progress: { done: 30, total: 100, unit: 'percent' } }),
       } } as unknown as AppServerParts['provides'],
     })));
     const call = async (method: string, input: unknown) => {

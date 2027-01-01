@@ -36,9 +36,9 @@ describe('ファイルの署名のクライアント', () => {
     const seen: unknown[] = [];
     const signing: CodeOperations = { ...opened, call: async (name, input) => (seen.push([name, input]), { url: (input as { file: string }).file === 'f1' ? 'https://media.example.test/f1?sig=x' : null }) };
     await provideOperations(signing, async () => {
-      expect(await signFile({ collection: 'lesson', record: 'r1', field: 'video', file: 'f1', endUser: 'eu1' }, { expiresInSec: 600 })).toBe('https://media.example.test/f1?sig=x');
+      expect(await signFile({ collection: 'lesson', record: 'r1', field: 'video', file: 'f1', end_user: 'eu1' }, { expiresInSec: 600 })).toBe('https://media.example.test/f1?sig=x');
       expect(await signFile({ collection: 'lesson', record: 'r1', field: 'video', file: 'f2' })).toBeNull();
     });
-    expect(seen[0]).toEqual(['files.sign', { collection: 'lesson', record: 'r1', field: 'video', file: 'f1', endUser: 'eu1', expiresInSec: 600 }]);
+    expect(seen[0]).toEqual(['files.sign', { collection: 'lesson', record: 'r1', field: 'video', file: 'f1', end_user: 'eu1', expires_in_sec: 600 }]);
   });
 });

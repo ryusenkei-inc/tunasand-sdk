@@ -9,7 +9,7 @@ describe('PORT_OPERATIONS', () => {
   });
 
   it('202 の応答を持つ操作を job にすること', () => {
-    expect(PORT_OPERATIONS[MESSAGE_PORT]).toEqual({ send: { args: ['request', 'channel'], mode: 'sync' }, fetchContent: { args: ['request', 'channel'], mode: 'job' }, markRead: { args: ['readMark', 'channel'], mode: 'sync' } });
+    expect(PORT_OPERATIONS[MESSAGE_PORT]).toEqual({ send: { args: ['request', 'channel'], mode: 'sync' }, fetchContent: { args: ['request', 'channel'], mode: 'job' }, markRead: { args: ['read_mark', 'channel'], mode: 'sync' } });
   });
 
   it('文書にない組は null を返すこと', () => {
