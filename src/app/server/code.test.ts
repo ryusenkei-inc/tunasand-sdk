@@ -232,7 +232,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     ]);
   });
 
-  test('線の上の名前の変換が形の宣言の項目だけを変え、platform-fee のマップ method_fees のキーを変えずに答えの検査を通すこと', async () => {
+  test('platform-fee、mail.send、issueEmailConfirmation、noteLink、ensure の本文と答えを公開の API の形のまま渡して返すこと', async () => {
     const methodFees = { card: { rate: 360 }, link: { rate: 360 }, konbini: { rate: 275, minimum: 120 }, paypay: { rate: 360 }, customer_balance: { rate: 150 }, alipay: { rate: 360 }, wechat_pay: { rate: 360 } };
     const answers: Readonly<Record<string, unknown>> = {
       '/platform-fee': { total_rate: 600, checkout_rate: 240, checkout_method: 'card', method_fees: methodFees, refund: 'proportional', dispute: 'lost' },
@@ -242,14 +242,14 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const { ops, sent } = recorder((_method, path) => (path in answers ? json(answers[path]) : new Response(null, { status: 204 })));
     const results = await inRun(async ({ payments, mail, endUsers }, scope) => [
       await payments.platformFee(scope),
-      await mail.send(scope, { to: 'a@example.com', from: { address: 'b@example.com' }, replyTo: 'c@example.com', subject: 's', text: 't', attachments: [{ name: 'a.txt', contentType: 'text/plain', content: new Blob(['a']) }], purpose: 'p', key: 'k' }),
-      await endUsers.issueEmailConfirmation(scope, { endUserId: 'eu-1', requestId: 'rq-1' }),
-      await endUsers.noteLink(scope, 'eu-1', { trigger: 'line', channelId: 'ch-1', occurredAt: 't' }),
+      await mail.send(scope, { to: 'a@example.com', from: { address: 'b@example.com' }, reply_to: 'c@example.com', subject: 's', text: 't', attachments: [{ name: 'a.txt', content_type: 'text/plain', content: new Blob(['a']) }], purpose: 'p', key: 'k' }),
+      await endUsers.issueEmailConfirmation(scope, { end_user_id: 'eu-1', request_id: 'rq-1' }),
+      await endUsers.noteLink(scope, 'eu-1', { trigger: 'line', channel_id: 'ch-1', occurred_at: 't' }),
     ], ops);
     expect(results).toEqual([
-      { ok: true, value: { totalRate: 600, checkoutRate: 240, checkoutMethod: 'card', methodFees, refund: 'proportional', dispute: 'lost' } },
-      { ok: true, value: { status: 'sent', messageId: '<m@example>', transportId: 't1' } },
-      { ok: true, value: { endUserId: 'eu-1', address: 'a@example.com', code: 'c1', url: null, expiresAt: 't' } },
+      { ok: true, value: answers['/platform-fee'] },
+      { ok: true, value: answers['/app/mail:send'] },
+      { ok: true, value: { end_user_id: 'eu-1', address: 'a@example.com', code: 'c1', url: null, expires_at: 't' } },
       { ok: true, value: undefined },
     ]);
     expect(sent).toEqual([
@@ -261,7 +261,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const issuer = { issuer: 'https://id.example', audience: 'aud-1' };
     const ensured = recorder(() => new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }));
     let refused: unknown = null;
-    await appServerCode(runner(({ endUsers }) => async (scope) => (refused = await endUsers.ensure(scope, { ...issuer, subject: 's1' }, { trigger: 'line', eventId: 'ev-1' })), { manifest: { channel_kinds: [{ kind: 'line', label: 'L', capabilities: [], identities: [{ issuer: issuer.issuer, jwks_url: 'https://id.example/jwks', algorithms: ['RS256'], audience_setting: 'aud' }] }] } }))(RUN_CALL, ensured.ops);
+    await appServerCode(runner(({ endUsers }) => async (scope) => (refused = await endUsers.ensure(scope, { ...issuer, subject: 's1' }, { trigger: 'line', event_id: 'ev-1' })), { manifest: { channel_kinds: [{ kind: 'line', label: 'L', capabilities: [], identities: [{ issuer: issuer.issuer, jwks_url: 'https://id.example/jwks', algorithms: ['RS256'], audience_setting: 'aud' }] }] } }))(RUN_CALL, ensured.ops);
     expect(refused).toEqual({ ok: false, error: 'forbidden' });
     expect(ensured.sent).toEqual([['POST', '/end-users:ensure', { ...issuer, subject: 's1', entry: { trigger: 'line', event_id: 'ev-1' } }]]);
   });
@@ -614,7 +614,6 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('payments を公開の API の経路の本人でオファー、購読、支払い、権利、決済のルートに組み、決済の画面の応答を url、pass、expiresAt で返し、本人のない scope は forbidden にすること', async () => {
     const entitlement = { id: 'ent-1', target_collection: 'course', target_id: 'basic', starts_on: '2000-01-01', ends_on: null, source: 'manual', installation_id: null, key: null, version: 1 };
     const price = { id: 'pr-1', offer_id: 'of-1', kind: 'one_time', amount: 1000, currency: 'jpy', tax_behavior: 'inclusive', interval: null, entitlement_period: null, state: 'active', lookup_key: 'basic' };
-    const codePrice = { id: 'pr-1', offerId: 'of-1', kind: 'one_time', amount: 1000, currency: 'jpy', taxBehavior: 'inclusive', interval: null, entitlementPeriod: null, state: 'active', lookupKey: 'basic' };
     const offer = { id: 'of-1', name: '講座', target_collection: 'course', target_id: 'basic', delivery_terms: null, cancellation_terms: null, tax_category: 'standard', state: 'active', version: 1, prices: [price] };
     const payment = { id: 'pay-1', kind: 'one_time', channel_id: 'ch-1', provider_ref: 'in-1', offer_id: 'of-1', offer_name: '講座', price_id: 'pr-1', end_user_id: 'eu-1', entitlement_id: 'ent-1', subscription_id: null, amount: 1000, currency: 'jpy', tax_category: 'standard', refunded: 0, dispute: null, paid_at: 't', updated_at: 't' };
     const subscription = { id: 'sub-1', offer_id: 'of-1', offer_name: '講座', tax_category: 'standard', price, status: 'active', current_period_end: 't', cancel_at_period_end: false, entitling: true, created_at: 't' };
@@ -636,17 +635,17 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       run = async (scope) => [
         await payments.offers(scope, { target: { collection: 'course', record: 'basic' } }),
         await payments.account(scope),
-        await payments.checkout(scope, { priceId: 'pr-1', successUrl: 'https://s.example/ok', cancelUrl: 'https://s.example/ng' }, { idempotencyKey: 'k1' }),
+        await payments.checkout(scope, { price_id: 'pr-1', success_url: 'https://s.example/ok', cancel_url: 'https://s.example/ng' }, { idempotencyKey: 'k1' }),
         await payments.portal(scope, 'https://s.example/back'),
         await payments.confirm(scope, 'cs-1'),
-        await payments.changeSubscription(scope, { offerId: 'of-1', priceId: 'pr-2' }),
+        await payments.changeSubscription(scope, { offer_id: 'of-1', price_id: 'pr-2' }),
       ];
       return { deliveryRoutes: { pay: handle } };
     }, { deliveryRoutes: { pay: { method: 'POST', path: '/pay', callers: ['end_user'], summary: 's', response: { status: 200 } } } }));
     const call = async (endUser: AppDeliveryContext['endUser']) => (await ((await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/pay`, { method: 'POST' }), delivery: { endUser } }, ops)) as Response).json());
     expect(await call({ id: 'eu-1', installationId: 'site-1' })).toEqual([
-      { ok: true, value: [{ id: 'of-1', name: '講座', targetCollection: 'course', targetId: 'basic', deliveryTerms: null, cancellationTerms: null, taxCategory: 'standard', state: 'active', version: 1, prices: [codePrice] }] },
-      { ok: true, value: { subscriptions: [{ id: 'sub-1', offerId: 'of-1', offerName: '講座', taxCategory: 'standard', price: codePrice, status: 'active', currentPeriodEnd: 't', cancelAtPeriodEnd: false, entitling: true }], payments: [{ id: 'pay-1', offerId: 'of-1', offerName: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', taxCategory: 'standard', refunded: 0, paidAt: 't', entitlement: { startsOn: '2000-01-01', endsOn: null, active: true } }] } },
+      { ok: true, value: [offer] },
+      { ok: true, value: { subscriptions: [subscription], payments: [{ id: 'pay-1', offerId: 'of-1', offerName: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', taxCategory: 'standard', refunded: 0, paidAt: 't', entitlement: { startsOn: '2000-01-01', endsOn: null, active: true } }] } },
       { ok: true, value: { url: 'https://pay.example/c', pass: 'p', expiresAt: 't' } },
       { ok: true, value: { url: 'https://pay.example/p', pass: 'q', expiresAt: 'u' } },
       { ok: true, value: { state: 'paid' } },

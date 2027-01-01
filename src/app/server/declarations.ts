@@ -4,7 +4,7 @@
 import type { Step } from '@ryusenkei/core/jobs';
 import type { z } from 'zod';
 import type { ParamValue } from '../../internal/messages.ts';
-import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
+import type * as W from '../../gen/workspace/types.gen.ts';
 import type { Country, Currency } from '@tunasand/spec/tax';
 import type { Collection, CollectionSchema, ResolvedCollection } from '../../internal/schemaDocument.ts';
 import type {
@@ -15,7 +15,6 @@ import type {
   AppInboundMail,
   AppMailDomain,
   AppMailSendRequest,
-  AppMailSendResult,
   AppSiteOrigin,
   AppSpeechProvider,
   AppTranscriptionProvider,
@@ -70,10 +69,8 @@ import type {
   PaymentRecordedData,
   PaymentReflection,
   PaymentSubscriptionChangeRequest,
-  PlatformFeeTerms,
   ProviderSendRequest,
   ReflectionResult,
-  SaleOffer,
   SearchChannelStateChanged,
   SearchChannelStateInput,
   SearchInspection,
@@ -94,8 +91,6 @@ import type { AppManifest } from '../manifest.ts';
 import type {
   ActivityEventData,
   CountedActivity,
-  EndUserCheckoutRequest,
-  EndUserSubscriptionChange,
   EntitlementSavedData,
   ImportCompletedData,
   PaymentConfirmResult,
@@ -111,13 +106,10 @@ import type {
   AppDeliveryCaller,
   AppDeliveryEndUser,
   AppDispatched,
-  AppEmailConfirmation,
-  AppEmailConfirmationSource,
   AppEndUserIdentity,
   AppEndUserIssuer,
   AppEntitlementGrant,
   AppEntitlementPeriod,
-  AppEntryNote,
   AppEventEffect,
   AppEventName,
   AppEventPreview,
@@ -186,6 +178,15 @@ export type AppScope = Readonly<{ readonly __appScope: never }>;
 
 /** 口の呼び出しの任意の値（idempotencyKey は業務で決まる冪等の鍵。同じ鍵の再送は最初の結果を返す。なしは呼ぶたびに新しい鍵） */
 export type AppCallOptions = Readonly<{ idempotencyKey?: string }>;
+
+/** 人を作るときの入口のメタ情報（trigger は自分のマニフェストの entry_triggers の key。公開の API の /end-users/{id}/entry-changes の本文） */
+export type AppEntryNote = Immutable<W.CreateEndUserEntryChangeData['body']>;
+
+/** メールアドレスの確認の発行の元（フォームの回答か、スタッフの依頼。公開の API の /email-confirmations:issue の本文） */
+export type AppEmailConfirmationSource = Immutable<W.IssueEmailConfirmationsData['body']>;
+
+/** 発行したメールアドレスの確認（公開の API の /email-confirmations:issue の応答の confirmation） */
+export type AppEmailConfirmation = Immutable<NonNullable<W.IssueEmailConfirmationsResponses[200]['confirmation']>>;
 
 /** 経路の応答の宣言（status は成功の状態、also はもう1つの成功の状態、body は本文の zod の定義） */
 type AppRouteResponse = Readonly<{ status: 200 | 201 | 204; also?: 200 | 201 | 204 | readonly (200 | 201 | 204)[]; body?: z.ZodType }>;
@@ -592,7 +593,7 @@ export type AppPaymentsPort = Readonly<{
   /** 決済の記録の反映（支払い1回ごと。買い切りはコアが権利を付けて終える。継続は購読の反映の後に呼ぶと、記録をその購読に結ぶ） */
   reflectPayment: (scope: AppScope, reflection: PaymentReflection) => Promise<AppPortResult<ReflectionResult>>;
   /** この環境のプロジェクトの今のプラットフォームの手数料の条件（率、返金と異議の戻し方。続いている購読の率を揃えるときと、返金と異議の受信で読む） */
-  platformFee: (scope: AppScope) => Promise<AppPortResult<PlatformFeeTerms>>;
+  platformFee: (scope: AppScope) => Promise<AppPortResult<Immutable<W.PlatformFee>>>;
   /**
    * エンドユーザーの代理の呼び出しの操作（paymentPort.ts の「エンドユーザーの画面の決済の口」。scope は配信の経路の ctx.scope）
    * - 本人のない scope は forbidden（target は end_user）。アプリの実効の同意に `@end_users` の purchase が要る
@@ -601,12 +602,12 @@ export type AppPaymentsPort = Readonly<{
    * - 宣言のないアプリの呼び出しは UsageError の app_port_undeclared
    * - 拒否のコードは公開の API の申し込みと同じ（payment_not_accepting、already_entitled、payment_customer_missing など）
    */
-  offers: (scope: AppScope, filter?: SaleOfferFilter) => Promise<AppPortResult<readonly SaleOffer[]>>;
+  offers: (scope: AppScope, filter?: SaleOfferFilter) => Promise<AppPortResult<readonly Immutable<W.Offer>[]>>;
   account: (scope: AppScope) => Promise<AppPortResult<PaymentAccount>>;
-  checkout: (scope: AppScope, request: EndUserCheckoutRequest, options?: AppCallOptions) => Promise<AppPortResult<PaymentNavigation>>;
+  checkout: (scope: AppScope, request: Immutable<Omit<W.CheckoutPaymentsData['body'], 'end_user_id'>>, options?: AppCallOptions) => Promise<AppPortResult<PaymentNavigation>>;
   confirm: (scope: AppScope, checkoutRef: string) => Promise<AppPortResult<Readonly<{ state: PaymentConfirmState }>>>;
   portal: (scope: AppScope, returnUrl: string) => Promise<AppPortResult<PaymentNavigation>>;
-  changeSubscription: (scope: AppScope, change: EndUserSubscriptionChange, options?: AppCallOptions) => Promise<AppPortResult<Readonly<{ timing: SubscriptionChangeTiming }>>>;
+  changeSubscription: (scope: AppScope, change: Immutable<Omit<W.SwitchPaymentsPlanData['body'], 'end_user_id'>>, options?: AppCallOptions) => Promise<AppPortResult<Readonly<{ timing: SubscriptionChangeTiming }>>>;
 }>;
 
 /** 占有するレコード（client は持ち主を示す値。レコードの書き込みのクエリ hold と同じ値の書き込みは止めない） */
@@ -715,7 +716,7 @@ export type AppEndUsersPort = Readonly<{
   setStatus: (scope: AppScope, endUserId: string, status: EndUserStatus) => Promise<AppPortResult<void>>;
   erase: (scope: AppScope, endUserId: string) => Promise<AppPortResult<EndUserErasure>>;
   /** entry は人を作るときの入口のメタ情報（きっかけは自分のマニフェストの entry_triggers の key。作らなかったときは使わない） */
-  ensure: (scope: AppScope, identity: AppEndUserIdentity, entry?: AppEntryNote) => Promise<AppPortResult<Readonly<{ endUserId: string; created: boolean }>>>;
+  ensure: (scope: AppScope, identity: AppEndUserIdentity, entry?: AppEntryNote) => Promise<AppPortResult<Readonly<{ end_user: Immutable<W.EndUser>; created: boolean }>>>;
   /** 紐付けの連携のプロフィールを置き換える（null は消す）。能力は `ensure` */
   setLinkProfile: (scope: AppScope, identity: AppEndUserIdentity, profile: AppLinkProfile) => Promise<AppPortResult<void>>;
   /** 連携状態の変化の履歴に1件足す（追記だけ。同じきっかけと出来事の ID は足さない）。能力は `ensure` */
@@ -732,7 +733,7 @@ export type AppEndUsersPort = Readonly<{
   linkedAt: (scope: AppScope, endUserId: string, issuer: AppEndUserIssuer) => Promise<AppPortResult<string | null>>;
   /**
    * メールアドレスの確認のコードを発行する。能力は `ensure`
-   * - 回答（collection と recordId）: 匿名のフォームの送信で作った未確認の人に、回答のメールアドレスで発行する
+   * - 回答（collection と record_id）: 匿名のフォームの送信で作った未確認の人に、回答のメールアドレスで発行する
    *   フォームの宣言の confirm_email のフォームで、回答の人の項目の人が未確認のときだけ。アドレスごとの回数の上限を超えたときも null
    * - スタッフの依頼（end_user.email_confirmation_requested の相手の人と request_id）: 依頼で書いた確認待ちのアドレスで発行し直す
    *   確認待ちのアドレスがなければ null
@@ -1050,7 +1051,7 @@ export type AppDefinitionInput<S, R extends AppRouteDeclarations, D extends AppD
  */
 export type AppSetupContext<S> = Readonly<{
   settings: S;
-  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: GetGeneralSettingsResponses[200]['week_start'] }>;
+  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: W.GetGeneralSettingsResponses[200]['week_start'] }>;
 }>;
 
 /** 各側のアプリ（P は側ごとの内容、create は組み立ての時点で1回） */
@@ -1287,7 +1288,7 @@ export type AppMailDomainsPort = Readonly<{
  * - domains: プロジェクトのドメインの持ち主の記録（mail.send）
  */
 export type AppMailPort = Readonly<{
-  send: (scope: AppScope, request: AppMailSendRequest) => Promise<AppPortResult<AppMailSendResult>>;
+  send: (scope: AppScope, request: AppMailSendRequest) => Promise<AppPortResult<Immutable<W.AppMailSendResult>>>;
   domains: AppMailDomainsPort;
 }>;
 
