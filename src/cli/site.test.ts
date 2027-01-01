@@ -48,7 +48,7 @@ describe('sendEach', () => {
 describe('アプリの JWT', () => {
   it('作った JWT は公開鍵で検証できること', async () => {
     const { privateJwk, publicJwk } = await generatePublishKey();
-    const jwt = await signPublishJwt(privateJwk as Record<string, unknown>, 'app-1', 'https://api.example.jp/demo', 1_000);
+    const jwt = await signPublishJwt(privateJwk, 'app-1', 'https://api.example.jp/demo', 1_000);
     const [h, b, s] = jwt.split('.') as [string, string, string];
     const { use: _, ...jwk } = publicJwk;
     const key = await crypto.subtle.importKey('jwk', jwk as JsonWebKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
@@ -59,7 +59,7 @@ describe('アプリの JWT', () => {
 describe('組織の JWT', () => {
   it('作った JWT は組織の公開鍵で検証でき、iss は組織の ID であること', async () => {
     const keys = (await crypto.subtle.generateKey({ name: 'ML-DSA-65' }, true, ['sign', 'verify'])) as CryptoKeyPair;
-    const jwt = await signOrganizationJwt(await crypto.subtle.exportKey('jwk', keys.privateKey) as Record<string, unknown>, 'org-1', 'https://console.example.jp', 1_000);
+    const jwt = await signOrganizationJwt(await crypto.subtle.exportKey('jwk', keys.privateKey), 'org-1', 'https://console.example.jp', 1_000);
     const [h, b, s] = jwt.split('.') as [string, string, string];
     expect(JSON.parse(Buffer.from(b, 'base64url').toString())).toEqual({ iss: 'org-1', aud: 'https://console.example.jp', iat: 1_000, exp: 1_300 });
     expect(await crypto.subtle.verify({ name: 'ML-DSA-65' }, keys.publicKey, Buffer.from(s, 'base64url'), new TextEncoder().encode(`${h}.${b}`))).toBe(true);

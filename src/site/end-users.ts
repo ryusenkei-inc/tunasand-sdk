@@ -26,6 +26,7 @@ import type { ListPage } from '../api/pages.ts';
 import type { Issue } from '../app/server/types.ts';
 import { type Delivery, DeliveryError } from '../delivery/client.ts';
 import { hostedDelivery } from '../delivery/hosted.ts';
+import { oneOf } from '../internal/guards.ts';
 import type { Immutable } from '../internal/immutable.ts';
 import { END_USER_API_ERRORS, END_USER_EVENTS, END_USER_GRACE_SEC, SELF_API_ERRORS, type WebhookMessage } from '../internal/wire.ts';
 import type { EndUserApiEntitlement, EndUserApiResult, EndUserEnsureResult, EndUserEntitlementResult, EndUserEntitlementView, EndUserEventData, EndUserMergedEventData, EndUserTokens } from '../app/end-users/types.ts';
@@ -74,7 +75,7 @@ export type VerifyOptions = Readonly<{ ensure?: boolean }>;
 /** 本人の特定の入力（issuer と audience は登録した発行者、subject は発行者の sub） */
 export type EnsureInput = Readonly<{ issuer: string; audience: string; subject: string }>;
 
-const isEndUserApiError = (code: unknown): code is EndUserApiError => (END_USER_API_ERRORS as readonly unknown[]).includes(code);
+const isEndUserApiError = oneOf(END_USER_API_ERRORS);
 
 /** 権利の一覧の1ページ */
 export type EntitlementPage = ListPage<EndUserEntitlementView>;
@@ -148,7 +149,7 @@ export type SelfPage = ListPage<SelfItem>;
  */
 export type SelfCall<T> = Readonly<{ ok: true; value: T }> | (Readonly<{ ok: false; error: SelfApiError; issues?: readonly Issue[] }> & FailureDetail);
 
-const isSelfApiError = (code: unknown): code is SelfApiError => (SELF_API_ERRORS as readonly unknown[]).includes(code);
+const isSelfApiError = oneOf(SELF_API_ERRORS);
 
 /** 本人のレコードの経路で、サイトが確かめた本人の ID を渡すヘッダー */
 const END_USER_HEADER = 'tunasand-end-user';

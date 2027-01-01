@@ -53,7 +53,7 @@ type Served = GetEndUserScreenResponses[200];
 export type EndUserScreenIdentity = Readonly<{ token: string; expiresIn: number }>;
 
 /** ローダーが使う iframe の部分 */
-type FrameElement = Readonly<{ contentWindow: unknown; style: { height: string }; setAttribute: (name: string, value: string) => void; remove: () => void }>;
+type FrameElement = Node & Readonly<{ contentWindow: unknown; style: { height: string }; setAttribute: (name: string, value: string) => void; remove: () => void }>;
 
 /** ローダーが使う window の部分（テストで差し替える） */
 export type LoaderWindow = Readonly<{
@@ -67,7 +67,7 @@ export type LoaderWindow = Readonly<{
 /** 画面を置く要素の部分 */
 export type LoaderElement = Readonly<{
   ownerDocument: Readonly<{ createElement: (tag: 'iframe') => FrameElement }>;
-  appendChild: (child: never) => unknown;
+  appendChild: (child: FrameElement) => unknown;
   dispatchEvent: (event: Event) => boolean;
 }>;
 
@@ -139,7 +139,7 @@ const installationOf = (embedUrl: URL): string | null => endUserScreenHostOf(emb
  * - iframe の title は画面の表示名、高さは画面の高さに追従する
  */
 export async function mountEndUserScreen(element: LoaderElement, options: MountEndUserScreenOptions): Promise<MountedEndUserScreen> {
-  const win = options.window ?? browserWindow<LoaderWindow>();
+  const win: LoaderWindow | undefined = options.window ?? browserWindow();
   if (!win) throw new EndUserScreenMountError('no_window');
   const path = options.path ?? '/';
   if (!isEndUserScreenPath(path)) throw new EndUserScreenMountError('not_found');
@@ -254,7 +254,7 @@ export async function mountEndUserScreen(element: LoaderElement, options: MountE
 
   win.addEventListener('message', onMessage);
   if (options.deepLink) win.addEventListener('popstate', onPopState);
-  element.appendChild(iframe as never);
+  element.appendChild(iframe);
   return {
     installation,
     destroy: () => {
@@ -281,7 +281,7 @@ export function endUserScreenPageOf(location: Readonly<{ pathname: string; searc
  * - LIFF のエンドポイント（`https://<ホスト名>/a`）からも同じページが開く
  */
 export function mountEndUserScreenPage(element: LoaderElement, options: Omit<MountEndUserScreenOptions, 'namespace' | 'path' | 'deepLink'>): Promise<MountedEndUserScreen> {
-  const win = options.window ?? browserWindow<LoaderWindow>();
+  const win: LoaderWindow | undefined = options.window ?? browserWindow();
   if (!win) return Promise.reject(new EndUserScreenMountError('no_window'));
   const page = endUserScreenPageOf(win.location);
   if (!page) return Promise.reject(new EndUserScreenMountError('not_found'));
@@ -335,7 +335,7 @@ const nonceOf = (): string => Array.from(crypto.getRandomValues(new Uint8Array(1
 
 /** ローダーとつなぐ（画面の側。iframe の外と時間切れは EndUserScreenMountError、高さは既定で自動で送る） */
 export function connectEndUserScreen(options: Readonly<{ timeoutMs?: number; autoResize?: boolean; window?: ScreenWindow }> = {}): Promise<EndUserScreenConnection> {
-  const win = options.window ?? browserWindow<ScreenWindow>();
+  const win: ScreenWindow | undefined = options.window ?? browserWindow();
   const parent: unknown = win?.parent;
   if (!win || parent === win) return Promise.reject(new EndUserScreenMountError('not_in_frame'));
   return new Promise((resolve, reject) => {

@@ -105,7 +105,10 @@ export function listParams(query: QueryShape): QueryParams {
       params[`filter[${key}]`] = String(value);
       continue;
     }
-    for (const op of OPS) if (value[op] !== undefined) params[`filter[${key}][${op}]`] = op === 'in' ? (value[op] as readonly unknown[]).map(String) : String(value[op]);
+    for (const op of OPS) {
+      const operand = value[op];
+      if (operand !== undefined) params[`filter[${key}][${op}]`] = op === 'in' && Array.isArray(operand) ? operand.map(String) : String(operand);
+    }
   }
   if (query.ids) params.ids = query.ids.map(String);
   if (query.fields?.length) params.fields = joined(query.fields);

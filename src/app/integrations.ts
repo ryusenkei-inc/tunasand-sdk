@@ -11,7 +11,7 @@ import { EMBED_SLOTS, type EmbedSlot } from './bridge/protocol.ts';
 import type { SessionTokenClaims, WebhookAction } from './integrations/types.ts';
 import { type AsymmetricAlg, jwsKidOf, verifyBytes, verifyJws } from '../internal/jws.ts';
 import { FunctionHookSchema, WebhookActionSchema } from '../gen/app/schemas.gen.ts';
-import { isRecord } from '../internal/guards.ts';
+import { isRecord, oneOf } from '../internal/guards.ts';
 
 export type { EmbedSlot };
 export type * from './integrations/types.ts';
@@ -53,7 +53,7 @@ export const FUNCTION_HOOKS = FunctionHookSchema.enum;
 export const WEBHOOK_ACTIONS = WebhookActionSchema.enum;
 
 /** 購読の名前がレコードの変更の種類か */
-export const isWebhookAction = (value: string): value is WebhookAction => (WEBHOOK_ACTIONS as readonly string[]).includes(value);
+export const isWebhookAction = oneOf(WEBHOOK_ACTIONS);
 
 /** 画面のトークンの接頭辞 */
 const SESSION_TOKEN_PREFIX = 'tns_st_';

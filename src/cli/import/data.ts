@@ -53,7 +53,7 @@ export function jsonLines(text: string): unknown[] {
   return text
     .split(/\r?\n/)
     .filter((line) => line.trim() !== '')
-    .map((line) => JSON.parse(line) as unknown);
+    .map((line): unknown => JSON.parse(line));
 }
 
 /** インポートの結果（最後の状態と、追加で受けた行ごとの結果） */

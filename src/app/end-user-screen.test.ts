@@ -40,7 +40,7 @@ function fakePage({ pathname = '/', served = SERVED as unknown, status = 200 } =
     location,
     history: { pushState: (_d, _u, url) => void pushed.push(url) },
   };
-  const element: LoaderElement = { ownerDocument: { createElement: () => iframe }, appendChild: () => undefined, dispatchEvent: (e) => (dispatched.push(e.type), true) };
+  const element: LoaderElement = { ownerDocument: { createElement: () => iframe as unknown as ReturnType<LoaderElement['ownerDocument']['createElement']> }, appendChild: () => undefined, dispatchEvent: (e) => (dispatched.push(e.type), true) };
   const fetcher = vi.fn(async () => new Response(JSON.stringify(served), { status }));
   const screenWin: ScreenWindow = { parent: frameWin.parent, addEventListener: frameWin.addEventListener, removeEventListener: frameWin.removeEventListener };
   return { win, element, iframe, attributes, fetcher, opened, pushed, dispatched, posted, location, assigned, fromFrame, screenWin, frameWin, popstate: () => loaderListeners.popstate.forEach((l) => l({} as MessageEvent)) };

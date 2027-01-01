@@ -1,3 +1,4 @@
+import { oneOf } from '../../internal/guards.ts';
 import { instantOf, plainDateOf } from '../../internal/temporal.ts';
 import { BRIDGE_APP_PAGE_NAME, BRIDGE_CAN_AREAS, BRIDGE_CHANNEL_KIND, BRIDGE_FILE_AUDIENCES, BRIDGE_SETTINGS_AREAS, type EmbedSlot, isEmbedPath } from './protocol.ts';
 
@@ -471,7 +472,7 @@ function isTarget(v: unknown): boolean {
   if (v.kind === 'app_page') return name(v.app) && name(v.page) && path(v.path);
   if (v.kind === 'end_user') return Object.keys(v).length === 2 && id(v.id);
   if (v.kind === 'channel_create') return Object.keys(v).length === 2 && typeof v.channel_kind === 'string' && BRIDGE_CHANNEL_KIND.test(v.channel_kind);
-  if (v.kind === 'settings') return Object.keys(v).length === 2 && (BRIDGE_SETTINGS_AREAS as readonly unknown[]).includes(v.area);
+  if (v.kind === 'settings') return Object.keys(v).length === 2 && oneOf(BRIDGE_SETTINGS_AREAS)(v.area);
   if (v.kind === 'installation') return Object.keys(v).length === 2 && name(v.app);
   return false;
 }
@@ -534,7 +535,7 @@ export function remoteTreeProblem(root: unknown, rules: RemoteTreeRules): Remote
   }
   if (json === undefined) return { code: 'invalid', path: '' };
   if (json.length > REMOTE_TREE_LIMIT.bytes) return { code: 'too_large', path: '' };
-  if (!isRecord(root) || !(rules.roots as readonly unknown[]).includes(root.type)) return { code: 'invalid', path: 'type' };
+  if (!isRecord(root) || !oneOf(rules.roots)(root.type)) return { code: 'invalid', path: 'type' };
   let nodes = 0;
   let dialogs = 0;
   const walk = (node: unknown, path: string, depth: number, parent: RemoteComponent | null, stacks = 0, editor = false): RemoteTreeProblem | null => {

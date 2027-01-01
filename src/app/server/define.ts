@@ -23,7 +23,7 @@ export function inputSchemaOf(schema: z.ZodType): AppInputSchema {
 const codeRouteOf = ({ method, path, credentials, area, effect, summary, request }: AppRouteDeclaration): AppCodeRoute => ({
   method,
   path,
-  credentials: (credentials as readonly string[]).includes('account_token') ? 'delegable' : 'person',
+  credentials: credentials.some((c) => c === 'account_token') ? 'delegable' : 'person',
   ...(area !== undefined && { area }),
   ...(effect !== undefined && { effect }),
   summary,

@@ -1,4 +1,5 @@
 import type { CalendarFailureKind, SearchFailureKind, SearchPerformanceQuery } from './types.ts';
+import { oneOf } from '../../internal/guards.ts';
 import { plainDateOf } from '../../internal/temporal.ts';
 import { CalendarEventChangedInputSchema, CalendarEventInputSchema, SearchGroupingSchema, SearchPerformanceQuerySchema } from '../../gen/app/schemas.gen.ts';
 
@@ -17,6 +18,7 @@ export const SEARCH_CHANNEL_STATE_CHANGED = 'search.channel_state_changed';
 /** 上限（1回に読む行の数。文書の SearchPerformanceQuery） */
 export const SEARCH_LIMITS = { rowsMax: SearchPerformanceQuerySchema.properties.limit.maximum } as const;
 export const SEARCH_GROUPINGS = SearchGroupingSchema.enum;
+const isSearchGrouping = oneOf(SEARCH_GROUPINGS);
 /** 検索の実績のポートの結果（失敗は区分だけ） */
 export type SearchResult<T> = Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; kind: SearchFailureKind }>;
 
@@ -27,6 +29,6 @@ export const isSearchPerformanceQuery = (query: SearchPerformanceQuery): boolean
   plainDateOf(query.from) !== null &&
   plainDateOf(query.to) !== null &&
   query.from <= query.to &&
-  (SEARCH_GROUPINGS as readonly string[]).includes(query.grouping) &&
+  isSearchGrouping(query.grouping) &&
   isCount(query.limit, 1, SEARCH_LIMITS.rowsMax) &&
   isCount(query.offset ?? 0, 0, Number.MAX_SAFE_INTEGER);

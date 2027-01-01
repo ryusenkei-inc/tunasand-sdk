@@ -6,7 +6,7 @@ import { build as esbuild } from 'esbuild';
 import schema from '@tunasand/spec/schemas/tunasand-app.schema.json' with { type: 'json' };
 import { type AppManifest, type AppManifestDocument, manifestDocumentOf } from '../app/manifest.ts';
 import { BUILD_FILE } from '../app/build.ts';
-import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
+import { drawsCode, drawsFrame } from '../internal/screens.ts';
 import { buildSite } from './artifact/site.ts';
 import { checkCode, type CodeProblem } from './artifact/check-code.ts';
 import { manifestWithoutSchema } from './artifact/manifest.ts';
@@ -153,7 +153,7 @@ async function buildApp(dir: string, envDir: string, env: Env): Promise<number> 
   const description = join(out, APP_DIST.build, BUILD_FILE);
   writeFileSync(description, `${JSON.stringify({ version: 1, entry: ENTRY, server: 'server' }, null, 2)}\n`);
 
-  const needed = ((app.manifest.ui ?? []) as readonly ManifestUi[]).some((ui) => drawsCode(ui) || drawsFrame(ui));
+  const needed = (app.manifest.ui ?? []).some((ui) => drawsCode(ui) || drawsFrame(ui));
   const present = existsSync(join(dir, SCREENS_ENTRY));
   if (needed !== present) return (console.error(needed ? MESSAGES.screensMissing(SCREENS_ENTRY) : MESSAGES.screensUnused(SCREENS_ENTRY)), APP_EXIT_CODES.failed);
   if (present) await buildScreens(dir, out);

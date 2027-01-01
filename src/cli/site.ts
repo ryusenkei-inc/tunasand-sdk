@@ -42,11 +42,11 @@ const base64url = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(
 const encodePart = (v: unknown) => base64url(new TextEncoder().encode(JSON.stringify(v)));
 
 /** 公開の鍵（秘密鍵の JWK）でアプリの JWT を作る（ES256 か RS256） */
-export async function signPublishJwt(privateJwk: Readonly<Record<string, unknown>>, appId: string, audience: string, nowSec = Math.floor(Date.now() / 1000)): Promise<string> {
+export async function signPublishJwt(privateJwk: JsonWebKey, appId: string, audience: string, nowSec = Math.floor(Date.now() / 1000)): Promise<string> {
   const alg = privateJwk.kty === 'EC' ? 'ES256' : 'RS256';
   const { use: _use, key_ops: _ops, ...jwk } = privateJwk;
-  const key = await crypto.subtle.importKey('jwk', jwk as unknown as JsonWebKey, alg === 'ES256' ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const input = `${encodePart({ alg, typ: 'JWT', ...(typeof jwk.kid === 'string' && { kid: jwk.kid }) })}.${encodePart({ iss: appId, aud: audience, iat: nowSec, exp: nowSec + JWT_TTL_SEC })}`;
+  const key = await crypto.subtle.importKey('jwk', jwk, alg === 'ES256' ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const input = `${encodePart({ alg, typ: 'JWT', ...('kid' in jwk && typeof jwk.kid === 'string' && { kid: jwk.kid }) })}.${encodePart({ iss: appId, aud: audience, iat: nowSec, exp: nowSec + JWT_TTL_SEC })}`;
   const sig = await crypto.subtle.sign(alg === 'ES256' ? { name: 'ECDSA', hash: 'SHA-256' } : { name: 'RSASSA-PKCS1-v1_5' }, key, new TextEncoder().encode(input));
   return `${input}.${base64url(sig)}`;
 }
@@ -55,9 +55,9 @@ export async function signPublishJwt(privateJwk: Readonly<Record<string, unknown
 export const ORGANIZATION_KEY_ALG = 'ML-DSA-65';
 
 /** 組織の公開の鍵（ML-DSA-65 の秘密鍵の JWK）で組織の JWT を作る（iss は組織の ID。組織の登録と公開のすべて） */
-export async function signOrganizationJwt(privateJwk: Readonly<Record<string, unknown>>, organization: string, audience: string, nowSec = Math.floor(Date.now() / 1000)): Promise<string> {
-  const key = await crypto.subtle.importKey('jwk', privateJwk as unknown as JsonWebKey, { name: ORGANIZATION_KEY_ALG }, false, ['sign']);
-  const input = `${encodePart({ alg: ORGANIZATION_KEY_ALG, typ: 'JWT', ...(typeof privateJwk.kid === 'string' && { kid: privateJwk.kid }) })}.${encodePart({ iss: organization, aud: audience, iat: nowSec, exp: nowSec + JWT_TTL_SEC })}`;
+export async function signOrganizationJwt(privateJwk: JsonWebKey, organization: string, audience: string, nowSec = Math.floor(Date.now() / 1000)): Promise<string> {
+  const key = await crypto.subtle.importKey('jwk', privateJwk, { name: ORGANIZATION_KEY_ALG }, false, ['sign']);
+  const input = `${encodePart({ alg: ORGANIZATION_KEY_ALG, typ: 'JWT', ...('kid' in privateJwk && typeof privateJwk.kid === 'string' && { kid: privateJwk.kid }) })}.${encodePart({ iss: organization, aud: audience, iat: nowSec, exp: nowSec + JWT_TTL_SEC })}`;
   const sig = await crypto.subtle.sign({ name: ORGANIZATION_KEY_ALG }, key, new TextEncoder().encode(input));
   return `${input}.${base64url(sig)}`;
 }
@@ -69,9 +69,9 @@ export const APP_KEY_USES = { publish: 'tunasand-publish' } as const;
 export async function generatePublishKey(): Promise<Readonly<{ privateJwk: JsonWebKey; publicJwk: Record<string, unknown> }>> {
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
   const kid = newUuidV7();
-  const { key_ops: _, ext: __, ...pub } = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as unknown as Record<string, unknown>;
-  const priv = (await crypto.subtle.exportKey('jwk', pair.privateKey)) as unknown as Record<string, unknown>;
-  return { privateJwk: { ...priv, kid } as unknown as JsonWebKey, publicJwk: { ...pub, kid, alg: 'ES256', use: APP_KEY_USES.publish } };
+  const { key_ops: _, ext: __, ...pub } = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const priv = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  return { privateJwk: Object.assign(priv, { kid }), publicJwk: { ...pub, kid, alg: 'ES256', use: APP_KEY_USES.publish } };
 }
 
 /** 引数（--name value） */

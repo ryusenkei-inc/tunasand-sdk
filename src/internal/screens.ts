@@ -4,7 +4,7 @@ import { CodeSlotSchema, FrameSlotSchema } from '../gen/app/schemas.gen.ts';
    スロットは文書の AppUi の CodeSlot と FrameSlot。url のない画面のうち、collection を持つ page（list が true のものを除く）は本体の標準の画面が描く */
 
 /** マニフェストの画面の宣言 */
-export type ManifestUi = Readonly<{ slot: string; key?: string; url?: string; collection?: string; frame?: boolean; area?: string; list?: boolean }>;
+export type ManifestUi = Readonly<{ slot: string; key?: string; url?: unknown; collection?: string; frame?: unknown; area?: string; list?: boolean }>;
 
 const CODE_SLOT_SET: ReadonlySet<string> = new Set(CodeSlotSchema.enum);
 const FRAME_SLOT_SET: ReadonlySet<string> = new Set(FrameSlotSchema.enum);
