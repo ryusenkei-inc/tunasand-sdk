@@ -1,13 +1,13 @@
 // 形の生成: @tunasand/spec の文書から src/gen/<文書>/shapes.gen.ts（追跡しない。インストールと型検査とビルドで作り直す）
 // - 部品の形 <部品>Shape（型は types.gen.ts の部品、JSON Schema は schemas.gen.ts の <部品>Schema）
-// - workspace は公開の操作の成功の JSON の応答の形 <操作>ResponseShape（型は types.gen.ts の <操作>Responses の状態）と、その参照の閉包の部品
+// - workspace は公開の操作の成功の JSON の応答の形 <操作>ResponseShape（型は types.gen.ts の <操作>Responses の状態）、JSON の要求の本文の形 <操作>RequestShape（型は <操作>Data の body）と、その参照の閉包の部品
 // - app は全部の部品
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 type Response = { content?: Record<string, { schema?: Json }> };
-type Operation = { operationId?: string; 'x-tunasand-kind'?: string; responses?: Record<string, Response> };
+type Operation = { operationId?: string; 'x-tunasand-kind'?: string; requestBody?: Response; responses?: Record<string, Response> };
 type Spec = { paths?: Record<string, Record<string, Operation>>; components: { schemas: Record<string, Json> } };
 
 const specOf = (name: string): Spec => createRequire(import.meta.url)(`@tunasand/spec/openapi/${name}.json`);
@@ -89,7 +89,9 @@ const app = specOf('app');
 write('app', Object.keys(app.components.schemas).map((name) => componentLine(app, name)));
 
 const workspace = specOf('workspace');
-const operations = Object.values(workspace.paths ?? {}).flatMap((item) => Object.values(item).flatMap((op) => (op['x-tunasand-kind'] === 'public' && op.operationId !== undefined ? [{ id: pascalOf(op.operationId), responses: responsesOf(op) }] : [])));
+const operations = Object.values(workspace.paths ?? {}).flatMap((item) =>
+  Object.values(item).flatMap((op) => (op['x-tunasand-kind'] === 'public' && op.operationId !== undefined ? [{ id: pascalOf(op.operationId), request: op.requestBody?.content?.['application/json']?.schema, responses: responsesOf(op) }] : [])),
+);
 const responseLines = operations.flatMap(({ id, responses }) => {
   const [first, ...rest] = responses;
   if (!first) return [];
@@ -97,5 +99,10 @@ const responseLines = operations.flatMap(({ id, responses }) => {
   const schema: Json = rest.length ? { anyOf: responses.map(([, s]) => s) } : first[1];
   return [`export const ${id}ResponseShape: Shape<${type}> = /* @__PURE__ */ shapeOf<${type}>(null, ${JSON.stringify(bundledRefs(workspace, schema))}, ${refsList(workspace, refsOf(schema))});`];
 });
-const responseComponents = closureOf(workspace, operations.flatMap(({ responses }) => responses.flatMap(([, s]) => [...refsOf(s)])));
-write('workspace', [...[...responseComponents].sort().map((name) => componentLine(workspace, name)), ...responseLines]);
+const requestLines = operations.flatMap(({ id, request }) => {
+  if (request === undefined) return [];
+  const type = `T.${id}Data['body']`;
+  return [`export const ${id}RequestShape: Shape<${type}> = /* @__PURE__ */ shapeOf<${type}>(null, ${JSON.stringify(bundledRefs(workspace, request))}, ${refsList(workspace, refsOf(request))});`];
+});
+const components = closureOf(workspace, operations.flatMap(({ request, responses }) => [...(request === undefined ? [] : [request]), ...responses.map(([, s]) => s)].flatMap((s) => [...refsOf(s)])));
+write('workspace', [...[...components].sort().map((name) => componentLine(workspace, name)), ...responseLines, ...requestLines]);

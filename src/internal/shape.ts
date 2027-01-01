@@ -12,7 +12,7 @@ export type Guard<T> = (value: unknown) => value is T;
 export type Shape<T> = Readonly<{ name: string | null; schema: object; refs: () => readonly Shape<unknown>[]; is: Guard<T> }>;
 
 /** 参照の閉包の部品（自身を含む。名前 → JSON Schema） */
-function componentsOf(root: Shape<unknown>): Record<string, object> {
+export function componentsOf(root: Shape<unknown>): Record<string, object> {
   const found = new Map<string, object>();
   const pending = [root];
   for (let shape = pending.pop(); shape; shape = pending.pop()) {
