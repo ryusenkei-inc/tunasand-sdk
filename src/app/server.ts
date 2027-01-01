@@ -15,6 +15,8 @@ export { allRecordPages, APP_RECORD_QUERY_LIMITS, appProblems, appRecordList, ap
 export type { ApiClient } from '../internal/apiClient.ts';
 export { sitePathOf } from '../cli/artifact/format/siteIndex.ts';
 export { type Body, type BodyFile, type RenderedImage, type RenderOptions, richTextToHtml } from '../delivery/richTextHtml.ts';
+export { isBody } from '../delivery/bodyShape.ts';
+export { heldEventOf } from './server/heldEvent.ts';
 export { citesOf, excerptOf, linksOf, plainOf, type RichText } from '../delivery/richTextValues.ts';
 export type { Collection, CollectionSchema, FieldDef, FormDef, FormFieldDef, FormSubmitter, ResolvedCollection, ResolvedField, SelectOption } from '../internal/schemaDocument.ts';
 export { portValue } from './server/code.ts';

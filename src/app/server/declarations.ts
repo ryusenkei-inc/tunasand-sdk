@@ -868,8 +868,8 @@ export type AppSearchPort = Readonly<{
  */
 export type AppViewsPort = Readonly<{ record: (scope: AppScope, view: ViewInput) => Promise<AppPortResult<'recorded' | 'duplicate'>> }>;
 
-/** 照らすイベント（受けたイベントか、受け手が覚えた起点の種類、対象、人、data） */
-export type AppHeldEvent = Pick<AppEvent, 'type' | 'subject' | 'end_user' | 'data'>;
+/** 照らすイベント（受けたイベントか、受け手が覚えた起点の種類、対象、人、data。type ごとに data の形が分かれる。値の解釈は heldEventOf） */
+export type AppHeldEvent<T extends AppEventName = AppEventName> = T extends AppEventName ? Pick<AppEvent<T>, 'type' | 'subject' | 'end_user' | 'data'> : never;
 
 /**
  * イベントの口（受けたイベントで動く前に、今の状態で照らす）
@@ -1130,8 +1130,8 @@ export type AppEventDataMap = {
 /** 種類の data（record.saved は C で絞る） */
 type AppEventData<T extends AppEventName, C> = T extends 'record.saved' ? AppRecordSavedOf<C> : AppEventDataMap[T];
 
-/** アプリが受けるイベント（形は TunasandEvent。C は tunasand types --app の AppCollections） */
-export type AppEvent<T extends AppEventName = AppEventName, C = Record<never, never>> = TunasandEvent<T, AppEventData<T, C>>;
+/** アプリが受けるイベント（形は TunasandEvent。T が複数の種類なら type ごとに data の形が分かれる。C は tunasand types --app の AppCollections） */
+export type AppEvent<T extends AppEventName = AppEventName, C = Record<never, never>> = T extends AppEventName ? TunasandEvent<T, AppEventData<T, C>> : never;
 
 /**
  * イベントの形

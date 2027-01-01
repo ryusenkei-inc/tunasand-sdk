@@ -6,6 +6,7 @@ export { hostedDelivery } from './hosted.ts';
 export { type GraphqlDocument, type GraphqlResponse, type GraphqlResultOf, type GraphqlVariablesOf } from './graphql.ts';
 export { type DeliveredFile, type Media, mediaOf, type MediaOf } from './media.ts';
 export { parseMediaPath } from './fileUrl.ts';
+export { isBody } from './bodyShape.ts';
 export { type Block, type Body, type BodyFile, type ComponentBlock, type RenderedImage, type RenderOptions, richTextToHtml } from './richTextHtml.ts';
 export { citesOf, excerptOf, linksOf, plainOf, type RichText } from './richTextValues.ts';
 export { type CropRect, rectParam, withImageParams, type ImageParams } from './imageUrl.ts';

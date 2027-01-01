@@ -1,6 +1,7 @@
 import workspaceDocument from '@tunasand/spec/openapi/workspace.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
-import { bucketStartOf, bucketStartsOf, isReportDefinition, REPORT_DEFINITION_SCHEMA_NAMES, type ReportDefinition, reportProblems, reportRangeOf } from './definition.ts';
+import { bucketStartOf, bucketStartsOf, isReportDefinition, REPORT_DEFINITION_SCHEMA_NAMES, type ReportDefinition, reportProblems, reportRangeOf, summaryRequestOf } from './definition.ts';
+import type { SummarizeRecordsData } from '../gen/workspace/types.gen.ts';
 
 const DEAL = '0193b5a0-0000-7000-8000-000000000001';
 const PAYMENT = '0193b5a0-0000-7000-8000-000000000002';
@@ -122,5 +123,22 @@ describe('期間', () => {
 
   it('区切りが上限を超えると null を返すこと', () => {
     expect(bucketStartsOf({ from: '2026-01-01', to: '2026-06-01' }, 'day', 0)).toBeNull();
+  });
+});
+
+describe('集計の読み取りの本文', () => {
+  it('比率を除いた値と軸と条件を、summarizeRecords の本文の型で返すこと', () => {
+    const condition = { field: 'status', op: 'in', values: ['won'] } as const;
+    const d: ReportDefinition = { ...base, values: [{ ...base.values[0]!, source: { collection: DEAL, at: 'closed_on', where: [condition] } }, base.values[2]!], filters: [condition] };
+    const body: SummarizeRecordsData['body'] = summaryRequestOf(d, { from: '2026-07-01', to: '2027-01-01' });
+    expect(body).toEqual({
+      values: [{ key: 'deals', source: { collection: DEAL, at: 'closed_on', where: [condition] }, measure: 'count' }],
+      rows: base.rows,
+      columns: base.columns,
+      filters: [condition],
+      from: '2026-07-01',
+      to: '2027-01-01',
+    });
+    expect(body.filters[0]!.values).not.toBe(condition.values);
   });
 });

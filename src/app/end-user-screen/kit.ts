@@ -1,7 +1,7 @@
 /* エンドユーザーの画面の共通の部品（同梱のアプリの画面のスクリプトに関数の文字列で埋める。screen-runtime.ts と同じく関数の外の値を参照しない）
    - END_USER_SCREEN_STYLE: 画面の HTML の style に置く共通の見た目（色、角の丸み、ボタン、表、お知らせ、読み込み中）
    - END_USER_SCREEN_SUMMARY_STYLE: 項目と値の表だけの見た目（END_USER_SCREEN_STYLE に含む。共通の見た目を使わない画面が表だけを揃えるとき）
-   - screenKit: 要素の組み立て、表示の入れ替え、中身の高さの知らせ（大きさが変わるたび）、ローダーの見た目（色、角の丸み）の反映
+   - screenKit: 要素の組み立て、サーバーが描いた本文の HTML の要素、表示の入れ替え、中身の高さの知らせ（大きさが変わるたび）、ローダーの見た目（色、角の丸み）の反映
    見た目の規則: コントラスト比が4.5:1に満たない組は既定の色に戻す */
 
 /** 画面の部品が使う要素の部分（サーバーの型の検査に DOM の型を持ち込まないため、使う部分だけ） */
@@ -20,7 +20,7 @@ export type ScreenKitWindow = {
     documentElement: { lang: string; style: { setProperty(name: string, value: string): void }; getBoundingClientRect(): { height: number } };
     body: object;
     getElementById(id: string): ScreenKitElement | null;
-    createElement(tag: string): ScreenKitElement;
+    createElement(tag: string): ScreenKitElement & { innerHTML: string };
   };
   ResizeObserver?: new (callback: () => void) => { observe(target: object): void };
 };
@@ -38,6 +38,12 @@ export type ScreenKit = Readonly<{
   statusOf: (message: string) => ScreenKitElement;
   loadingOf: (label: string) => ScreenKitElement;
   actions: (...nodes: (ScreenKitElement | null)[]) => ScreenKitElement;
+  /**
+   * 本文の要素（div.body）に HTML を入れる
+   * - html はアプリのサーバーが richTextToHtml で allowHtml なしに描いた値だけ（文字と属性はエスケープ済み、リンク先は許可する形だけ、HTML のブロックは描かない）
+   * - エンドユーザーの入力や外から受けた HTML は渡さない（画面のオリジンで動く）
+   */
+  bodyOf: (html: string) => ScreenKitElement;
   /** 項目と値の表（値が null の行は出さない） */
   summary: (rows: readonly (readonly [string, string | ScreenKitElement | null])[]) => ScreenKitElement;
   /** `{name}` の差し込み */
@@ -54,6 +60,12 @@ export function screenKit(win: ScreenKitWindow, rootId: string, resize: (height:
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) if (v !== undefined) node.setAttribute(k, v);
     for (const c of children) if (c !== null) node.append(c);
+    return node;
+  };
+  const bodyOf = (html: string) => {
+    const node = document.createElement('div');
+    node.setAttribute('class', 'body');
+    node.innerHTML = html;
     return node;
   };
   const button = (label: string, onClick: () => void, kind = 'secondary') => {
@@ -102,6 +114,7 @@ export function screenKit(win: ScreenKitWindow, rootId: string, resize: (height:
     statusOf: (message) => el('p', { role: 'status', class: 'notice' }, message),
     loadingOf: (label) => el('p', { role: 'status', class: 'status loading' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), label),
     actions: (...nodes) => el('div', { class: 'actions' }, ...nodes.filter((n): n is ScreenKitElement => n !== null)),
+    bodyOf,
     summary: (rows) => el('dl', { class: 'summary' }, ...rows.flatMap(([label, value]) => (value === null ? [] : [el('dt', {}, label), el('dd', {}, value)]))),
     text: (template, values = {}) => template.replace(/\{(\w+)\}/g, (_, k: string) => String(values[k] ?? '')),
     applyAppearance,
