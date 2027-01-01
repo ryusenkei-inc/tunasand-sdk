@@ -1,6 +1,6 @@
 {
   "name": "@tunasand/sdk",
-  "version": "0.68.0",
+  "version": "0.69.0",
   "description": "tunasand の導入先のサイトとアプリ向けの SDK（配信 API の取得・本文の型・プレビューの受け口・手元の開発の配信 API・アプリのビルドと検査と公開の CLI）",
   "license": "MIT",
   "author": "RYUSENKEI",
@@ -185,10 +185,10 @@
     }
   },
   "scripts": {
-    "build": "openapi-ts && node scripts/generate-rich-text.ts && tsdown && node scripts/check-dist.ts",
-    "prepare": "openapi-ts && node scripts/generate-rich-text.ts",
+    "build": "openapi-ts && node scripts/generate-rich-text.ts && node scripts/generate-shapes.ts && tsdown && node scripts/check-dist.ts",
+    "prepare": "openapi-ts && node scripts/generate-rich-text.ts && node scripts/generate-shapes.ts",
     "prepublishOnly": "pnpm run build",
-    "typecheck": "openapi-ts && node scripts/generate-rich-text.ts && tsc && tsc -p tsconfig.config.json",
+    "typecheck": "openapi-ts && node scripts/generate-rich-text.ts && node scripts/generate-shapes.ts && tsc && tsc -p tsconfig.config.json",
     "test": "vitest run",
     "check:pack": "node scripts/check-pack.ts"
   },
@@ -201,6 +201,7 @@
     "@tunasand/spec": "^0.11.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
+    "intl-messageformat": "^12.2.2",
     "json-schema-to-typescript": "^15.0.4",
     "temporal-polyfill": "^1.0.9",
     "use-intl": "^4.15.1",

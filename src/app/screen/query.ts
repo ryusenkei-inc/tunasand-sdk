@@ -77,10 +77,12 @@ function searchOf(query: ApiQuery): string {
 }
 
 /** 橋渡しの API の依頼の本文（2xx 以外は DataApiError） */
-async function apiBodyOf<T>(bridge: Bridge, method: BridgeApiMethod, path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+function apiBodyOf<T>(bridge: Bridge, method: BridgeApiMethod, path: string, body: unknown, signal?: AbortSignal): Promise<T>;
+// 本文の形 T は、呼ぶ側が経路の応答の型から決める
+async function apiBodyOf(bridge: Bridge, method: BridgeApiMethod, path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
   const res = await bridge.request({ method, path, ...(body !== undefined && { body }), ...(signal && { signal }) });
   if (res.status < 200 || res.status >= 300) throw new DataApiError(`${method} ${path}`, res.status, res.body === undefined ? '' : JSON.stringify(res.body));
-  return res.body as T;
+  return res.body;
 }
 
 const queryOf = <T>(queryKey: QueryKey, load: (signal: AbortSignal) => Promise<T>, { enabled = true, keepPrevious = false, refetchInterval }: ReadOptions): UseQueryOptions<T, Error, T, QueryKey> => ({

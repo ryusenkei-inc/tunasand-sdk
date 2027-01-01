@@ -7,7 +7,7 @@ export type RemoteHandlers = Map<string, (value: RemoteEventValue) => void>;
 /** 値の中の関数をイベントの名前に置き換える（handlers に名前と関数を記録する） */
 function encodeValue(value: unknown, path: string, handlers: RemoteHandlers): unknown {
   if (typeof value === 'function') {
-    handlers.set(path, value as (value: RemoteEventValue) => void);
+    handlers.set(path, (event: RemoteEventValue) => void Reflect.apply(value, undefined, [event]));
     return path;
   }
   if (Array.isArray(value)) return value.map((v, i) => encodeValue(v, `${path}.${i}`, handlers));

@@ -1,11 +1,11 @@
 /* アプリのサーバーの側の定数と小さな関数（コアの契約と同じ値） */
 
 import type { AppPageRequest, AppPortErrorCode, AppRecord, AppRecordCondition, AppRecordPage, AppSettingRowField, CalendarField, ListSpec } from './types.ts';
-import type { AppDeclaredSave, AppEvent, AppPortResult, AppScope, AppSettings, AppRouteRequest, SettingRow, WorkspaceClient, WorkspaceRecordPage } from './declarations.ts';
-import { formatMessage, type ParamsArg, type ParamValue, problemOf, problemText } from '../../internal/messages.ts';
-import type * as Gen from '../../gen/app/types.gen.ts';
+import type { AppDeclaredSave, AppEvent, AppPortResult, AppScope, AppSettings, AppRouteRequest, SettingRow, WorkspaceRecordPage } from './declarations.ts';
+import { formatMessage, type ParamsArg, paramsOf, type ParamValue, problemOf, problemText } from '../../internal/messages.ts';
+import type * as gen from '../../gen/app/types.gen.ts';
 import { API_BASE } from '../../internal/apiBase.ts';
-import type { ListPage } from '../../api/pages.ts';
+import { isRecord } from '../../internal/guards.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import { ViewCalendarSchema } from '../../gen/workspace/schemas.gen.ts';
 import {
@@ -71,23 +71,6 @@ export const NO_INPUT = {} as const satisfies AppRouteRequest;
 
 /** アプリの経路の公開の API のパス（app はアプリの短い名前。アプリの経路は /v0/apps/<短い名前> の下） */
 export const appRoutePathOf = (app: string, path: `/${string}`): `${typeof API_BASE}/apps/${string}` => `${API_BASE}/apps/${app}${path}`;
-
-/**
- * 管理の API と公開の API の一覧を、続きのカーソル next_cursor が尽きるまで読む（読めなければその応答）
- * - path は一覧の経路（クエリを含めてよい）。1要求ごとに件数と走査の上限は効く
- */
-async function workspaceListAll<T>(workspace: WorkspaceClient, path: `/api/${string}` | `${typeof API_BASE}/${string}`): Promise<T[] | Response> {
-  const items: T[] = [];
-  let next: string | null = null;
-  do {
-    const res = await workspace.fetch(next === null ? path : `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}`);
-    if (!res.ok) return res;
-    const page = (await res.json()) as ListPage<T>;
-    items.push(...page.data);
-    next = page.next_cursor;
-  } while (next !== null);
-  return items;
-}
 
 /** 設定値のないアプリの設定値の解釈 */
 export const NO_SETTINGS: AppSettings<Readonly<Record<string, never>>> = { parse: () => ({}) };
@@ -165,7 +148,7 @@ export const SITE_PRERENDER_SETTING = 'prerender';
 export const SITE_PRERENDER_LIMITS = { rows: SitePrerenderRulesSchema.maxItems, pathLength: SitePrerenderRuleSchema.properties.path.maxLength } as const;
 
 /** 描き直しの宣言の1行（collection はコレクションの ID、空はすべての公開） */
-export type SitePrerenderRule = Immutable<Gen.SitePrerenderRule>;
+export type SitePrerenderRule = Immutable<gen.SitePrerenderRule>;
 
 const PRERENDER_PARAMS = /:(slug|id)\b/g;
 const PRERENDER_PATH = /^\/[A-Za-z0-9\-._~/:%]*$/;
@@ -178,8 +161,8 @@ export const isPrerenderPath = (path: string): boolean =>
 export function sitePrerenderRulesOf(value: unknown): readonly SitePrerenderRule[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((row: unknown) => {
-    if (typeof row !== 'object' || row === null) return [];
-    const { collection = '', path } = row as Record<string, unknown>;
+    if (!isRecord(row)) return [];
+    const { collection = '', path } = row;
     return typeof collection === 'string' && typeof path === 'string' && isPrerenderPath(path.trim()) ? [{ collection: collection.trim(), path: path.trim() }] : [];
   }).slice(0, SITE_PRERENDER_LIMITS.rows);
 }
@@ -226,9 +209,9 @@ type CollectionSize = NonNullable<ListSpec['bounded']>['size'];
 /** アプリの設定値の問題（key は設定値のキー、params は文に差し込む値。コアは name で見分ける） */
 export class SettingProblem extends Error {
   readonly key: string;
-  readonly problem: Gen.SettingProblemCode;
+  readonly problem: gen.SettingProblemCode;
   readonly params: Readonly<Record<string, ParamValue>>;
-  constructor(key: string, problem: Gen.SettingProblemCode, params: Readonly<Record<string, ParamValue>> = {}) {
+  constructor(key: string, problem: gen.SettingProblemCode, params: Readonly<Record<string, ParamValue>> = {}) {
     super(`app setting ${key}: ${problem}${Object.keys(params).length ? ` ${JSON.stringify(params)}` : ''}`);
     this.name = 'SettingProblem';
     this.key = key;
@@ -248,6 +231,9 @@ export function settingBoolean(input: SettingInput, key: string, fallback: boole
   return value;
 }
 
+/** 空の文字のない文字の配列か */
+const isTextList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((v) => typeof v === 'string' && v !== '');
+
 /** 文字の設定値（前後の空白を除く。なければ fallback、max は空白を除く前の字数の上限） */
 export function settingText(input: SettingInput, key: string, options: Readonly<{ max?: number; fallback?: string }> = {}): string {
   const value = input[key] ?? options.fallback ?? '';
@@ -258,8 +244,8 @@ export function settingText(input: SettingInput, key: string, options: Readonly<
 /** 文字の一覧の設定値（空の文字は問題。なければ空の配列） */
 export function settingTexts(input: SettingInput, key: string): string[] {
   const value = input[key] ?? [];
-  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string' || !v)) throw new SettingProblem(key, 'text_list');
-  return value as string[];
+  if (!isTextList(value)) throw new SettingProblem(key, 'text_list');
+  return [...value];
 }
 
 /** 重複のない文字の一覧の設定値（重複は duplicate） */
@@ -276,17 +262,19 @@ export function settingDistinctTexts(input: SettingInput, key: string): string[]
  * - fields のフィールドは空の文字のない文字の配列、ほかは文字
  * - 定義にないフィールドと、任意のフィールドの空の値は除外する
  */
-export function settingRowsOf<const F extends readonly AppSettingRowField[]>(key: string, value: unknown, fields: F): SettingRow<F>[] {
+export function settingRowsOf<const F extends readonly AppSettingRowField[]>(key: string, value: unknown, fields: F): SettingRow<F>[];
+// 行は fields の key ごとの値（required の空は例外、任意の空は除く）なので SettingRow<F> の形になる
+export function settingRowsOf(key: string, value: unknown, fields: readonly AppSettingRowField[]): unknown {
   if (!Array.isArray(value)) throw new SettingProblem(key, 'shape');
   return value.map((input: unknown, i) => {
-    if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new SettingProblem(key, 'shape');
-    const row = input as Readonly<Record<string, unknown>>;
+    if (!isRecord(input)) throw new SettingProblem(key, 'shape');
+    const row = input;
     const entries = fields.flatMap((f): [string, string | readonly string[]][] => {
       const v = row[f.key];
       const problem = () => new SettingProblem(key, 'row_text', { row: i + 1, sub: f.label });
       if (f.type === 'fields') {
-        if (v !== undefined && (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x))) throw problem();
-        const ids = (v ?? []) as readonly string[];
+        const ids = v ?? [];
+        if (!isTextList(ids)) throw problem();
         if (!ids.length && f.required) throw problem();
         return ids.length ? [[f.key, ids]] : [];
       }
@@ -295,7 +283,7 @@ export function settingRowsOf<const F extends readonly AppSettingRowField[]>(key
       if (!text && f.required) throw problem();
       return text ? [[f.key, text]] : [];
     });
-    return Object.fromEntries(entries) as SettingRow<F>;
+    return Object.fromEntries(entries);
   });
 }
 
@@ -322,9 +310,9 @@ export function appProblems<M extends Readonly<Record<string, string>>>(tables: 
   type Code = keyof M & string;
   const of = (code: Code, params: Readonly<Record<string, ParamValue>>): AppProblem<Code> => ({ code, ...(Object.keys(params).length > 0 && { params }), message: formatMessage(tables.en[code], params, 'en') });
   return {
-    problem: <K extends Code>(code: K, ...params: ParamsArg<M[K]>): AppProblem<Code> => of(code, (params[0] ?? {}) as Readonly<Record<string, ParamValue>>),
+    problem: <K extends Code>(code: K, ...params: ParamsArg<M[K]>): AppProblem<Code> => of(code, paramsOf<M[K]>(params)),
     /** zod の message のように文字列しか運べない所の既定の形（fromText で問題に戻す） */
-    text: <K extends Code>(code: K, ...params: ParamsArg<M[K]>): string => problemText({ code, params: (params[0] ?? {}) as Readonly<Record<string, ParamValue>> }),
+    text: <K extends Code>(code: K, ...params: ParamsArg<M[K]>): string => problemText({ code, params: paramsOf<M[K]>(params) }),
     /** 既定の形の文の問題（表の外の文は message だけ） */
     fromText: (text: string): Readonly<{ code?: Code; params?: Readonly<Record<string, ParamValue>>; message: string }> => {
       const p = problemOf(text);

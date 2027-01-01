@@ -8,7 +8,8 @@ import { type CropRect, rectParam, withImageParams } from './imageUrl.ts';
 export type DeliveredFile = Immutable<Gen.DeliveredFile>;
 export type Media = Immutable<Gen.Media>;
 type Crop = Immutable<Gen.Crop>;
-type Hotspot = Immutable<Gen.Hotspot>;
+/** 見せたい点（値は画像に対する割合の0〜1、左上が0,0） */
+export type Hotspot = Immutable<Gen.Hotspot>;
 
 /** 切り抜きの割合から、元画像での画素の範囲 */
 function cropRect(width: number, height: number, crop: Crop): CropRect {

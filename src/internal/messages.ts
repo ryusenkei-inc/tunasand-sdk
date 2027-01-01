@@ -1,8 +1,9 @@
-import { createTranslator, type ICUArgs, type Locale } from 'use-intl/core';
+import { IntlMessageFormat } from 'intl-messageformat';
+import type { ICUArgs, Locale } from 'use-intl/core';
 import type * as Gen from '../gen/app/types.gen.ts';
 
 /* 文言（ICU MessageFormat）の書式と検査の問題
-   - 書式は use-intl の createTranslator、差し込みの型は use-intl の ICUArgs。読めない文言は例外にならずキーが返る
+   - 書式は intl-messageformat、差し込みの型は use-intl の ICUArgs（型だけを読む。use-intl の実行の部分は react を読み込むので、api の入口から辿る所で読まない）。読めない文言は例外にならず文言の本体が返る
    - 問題の既定の文は `code {"name":"value"}` の形（API の issues の message と同じ）で、problemOf で問題に戻せる */
 
 /** 差し込みの値 */
@@ -14,9 +15,20 @@ type MessageParams<S extends string> = ICUArgs<S, { ICUArgument: ParamValue; ICU
 /** 取り出しの引数（差し込みがなければ省く） */
 export type ParamsArg<S extends string> = keyof MessageParams<S> extends never ? [] : [params: MessageParams<S>];
 
+/** 取り出しの引数の差し込みの値（差し込みの値は ParamValue の表） */
+export function paramsOf<S extends string>(params: ParamsArg<S>): Params;
+export function paramsOf(params: readonly Params[]): Params {
+  return params[0] ?? {};
+}
+
 /** 文言を1つ書式にする */
 export function formatMessage(message: string, params: Params = {}, locale: Locale = 'ja'): string {
-  return createTranslator({ locale, messages: { m: message } })('m', params);
+  try {
+    const formatted = new IntlMessageFormat(message, locale).format(params);
+    return typeof formatted === 'string' ? formatted : message;
+  } catch {
+    return message;
+  }
 }
 
 /** 検査の問題（code は文言の表のキー、params は差し込みの値） */
@@ -25,7 +37,7 @@ export type Problem = Readonly<{ code: string; params: Params }>;
 /** 文言の表 messages のキーと差し込みで問題を作る関数（差し込みの不足は型の誤り） */
 export const problemFactory =
   <M extends Readonly<Record<string, string>>>(_messages: M) =>
-  <K extends keyof M & string>(code: K, ...params: ParamsArg<M[K]>): Problem => ({ code, params: (params[0] ?? {}) as Params });
+  <K extends keyof M & string>(code: K, ...params: ParamsArg<M[K]>): Problem => ({ code, params: paramsOf(params) });
 
 /** 問題の英語の既定の文 */
 export const problemText = (p: Problem): string => (Object.keys(p.params).length ? `${p.code} ${JSON.stringify(p.params)}` : p.code);

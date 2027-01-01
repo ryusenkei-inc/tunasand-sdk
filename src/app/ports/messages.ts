@@ -1,4 +1,4 @@
-import type * as Gen from '../../gen/app/types.gen.ts';
+import type * as gen from '../../gen/app/types.gen.ts';
 import { MessageAddressSchema, MessageReadRequestSchema, MessageReceivedInputSchema, MessageSenderSchema, MessageSendRequestSchema, PortMessageSchema, ReceivedItemSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import type { FileMessage, MessageRecipient, ReceivedMediaSource } from './types.ts';
@@ -33,10 +33,10 @@ export const MESSAGE_LIMITS = {
 type ExtensionItem = Readonly<{ kind: `${string}.${string}` }> & Readonly<Record<string, unknown>>;
 
 /** メッセージ（kind は能力） */
-export type PortMessage = Immutable<Gen.PortMessage>;
+export type PortMessage = Immutable<gen.PortMessage>;
 
 /** 送信のメッセージ */
-export type OutgoingMessage = Immutable<Gen.OutgoingMessage>;
+export type OutgoingMessage = Immutable<gen.OutgoingMessage>;
 
 /** 受信の1件（action は操作の受け取りのデータ） */
 export type ReceivedItem =
@@ -47,13 +47,13 @@ export type ReceivedItem =
   | Readonly<{ kind: 'action'; data: string }>;
 
 /** 送信の依頼 */
-export type MessageSendRequest = Omit<Immutable<Gen.MessageSendRequest>, 'messages'> & Readonly<{ messages: readonly OutgoingMessage[] }>;
+export type MessageSendRequest = Omit<Immutable<gen.MessageSendRequest>, 'messages'> & Readonly<{ messages: readonly OutgoingMessage[] }>;
 /** 受信のイベント */
-export type MessageReceived = Omit<Immutable<Gen.MessageReceived>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
+export type MessageReceived = Omit<Immutable<gen.MessageReceived>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
 /** アプリの on が受ける受信の data */
-export type MessageReceivedData = Omit<Immutable<Gen.MessageReceivedData>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
+export type MessageReceivedData = Omit<Immutable<gen.MessageReceivedData>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
 /** プロバイダーが出す受信 */
-export type MessageReceivedInput = Omit<Immutable<Gen.MessageReceivedInput>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
+export type MessageReceivedInput = Omit<Immutable<gen.MessageReceivedInput>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
 
 /** 中身に解いた添付（プロバイダーが受ける） */
 export type MessageAttachment = Readonly<{ id: string; name: string; contentType: string; size: number; content: Blob }>;

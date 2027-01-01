@@ -10,10 +10,13 @@
    サイトのページ: mountEndUserScreenPage が、ページの URL /a/<名前空間>/<画面のパス> から名前空間と画面のパスを読んで置く
    画面（iframe の中）: connectEndUserScreen がローダーと握手し、本人の要求、パスの変更、外のページ、DOM のイベントを依頼する
    画面を持つアプリ: screenRuntime が画面の中の実行、screenKit が画面の部品と見た目 */
-import { END_USER_SCREEN_HEIGHT, END_USER_SCREEN_NAMESPACE, END_USER_SCREEN_SANDBOX, END_USER_SCREEN_VERSION, type EndUserScreenAppearance, endUserScreenAppearanceOf, type EndUserScreenContext, type EndUserScreenError, type EndUserScreenEvents, type EndUserScreenLocale, type EndUserScreenRequestKind, type EndUserScreenRequests, type EndUserScreenResults, endUserScreenHostOf, isEndUserScreenMessage, isEndUserScreenOpenUrl, isEndUserScreenPagePath, isEndUserScreenPath, PAYMENT_NAVIGATION_RESOLVE_PATH } from './end-user-screen/protocol.ts';
+import { END_USER_SCREEN_HEIGHT, END_USER_SCREEN_NAMESPACE, END_USER_SCREEN_SANDBOX, END_USER_SCREEN_VERSION, type EndUserScreenAppearance, endUserScreenAppearanceOf, type EndUserScreenContext, type EndUserScreenError, type EndUserScreenEvents, type EndUserScreenLocale, type EndUserScreenRequestKind, type EndUserScreenRequests, type EndUserScreenResults, END_USER_SCREEN_RESULT_READERS, endUserScreenContextOf, endUserScreenErrorOf, endUserScreenHostOf, isEndUserScreenMessage, isEndUserScreenOpenUrl, isEndUserScreenPagePath, isEndUserScreenPath, PAYMENT_NAVIGATION_RESOLVE_PATH } from './end-user-screen/protocol.ts';
 import { BRIDGE_TIMEOUT_MS, isBridgeNonce } from './bridge/protocol.ts';
 import { browserWindow } from '../internal/browserWindow.ts';
 import { keyedHeaders } from '../internal/idempotency.ts';
+import { isRecord } from '../internal/guards.ts';
+import { GetEndUserScreenResponseShape, ResolvePaymentNavigationsResponseShape } from '../gen/workspace/shapes.gen.ts';
+import type { GetEndUserScreenResponses } from '../gen/workspace/types.gen.ts';
 
 export { END_USER_SCREEN_NAMESPACE, END_USER_SCREEN_VERSION, isEndUserScreenPagePath } from './end-user-screen/protocol.ts';
 export type { EndUserScreenAppearance, EndUserScreenContext, EndUserScreenError, EndUserScreenEvents, EndUserScreenLocale } from './end-user-screen/protocol.ts';
@@ -44,7 +47,7 @@ export class EndUserScreenRequestError extends Error {
 }
 
 /** 読み込み先（GET /v0/end-user-screens/<名前空間> の応答） */
-type Served = Readonly<{ url: string; screens: readonly Readonly<{ key: string; label: string; paths: readonly string[]; events: readonly string[] }>[] }>;
+type Served = GetEndUserScreenResponses[200];
 
 /** エンドユーザーの画面のトークン（expiresIn は期限までの秒） */
 export type EndUserScreenIdentity = Readonly<{ token: string; expiresIn: number }>;
@@ -117,14 +120,15 @@ function screenOfPath(screens: Served['screens'], path: string): Served['screens
 /** 決済の画面への移動の印をコアで引き換えた URL（https だけ。引き換えられなければ null） */
 async function navigationUrlOf(fetcher: typeof fetch, api: string, pass: string): Promise<string | null> {
   const res = await fetcher(`${api.replace(/\/$/, '')}${PAYMENT_NAVIGATION_RESOLVE_PATH}`, { method: 'POST', headers: keyedHeaders('POST', { accept: 'application/json', 'content-type': 'application/json' }), body: JSON.stringify({ pass }) }).catch(() => null);
-  const body = res?.ok ? ((await res.json().catch(() => null)) as { url?: unknown } | null) : null;
-  return typeof body?.url === 'string' && URL.parse(body.url)?.protocol === 'https:' ? body.url : null;
+  const body: unknown = res?.ok ? await res.json().catch(() => null) : null;
+  return ResolvePaymentNavigationsResponseShape.is(body) && URL.parse(body.url)?.protocol === 'https:' ? body.url : null;
 }
 
 async function servedOf(fetcher: typeof fetch, api: string, namespace: string): Promise<Served> {
   const res = await fetcher(`${api.replace(/\/$/, '')}/end-user-screens/${encodeURIComponent(namespace)}`, { headers: { accept: 'application/json' } });
-  if (!res.ok) throw new EndUserScreenMountError('not_found');
-  return (await res.json()) as Served;
+  const body: unknown = res.ok ? await res.json().catch(() => null) : null;
+  if (!GetEndUserScreenResponseShape.is(body)) throw new EndUserScreenMountError('not_found');
+  return body;
 }
 
 /** 画面のインストール済みアプリの ID（埋め込みの部品のホスト名の先頭のラベルから） */
@@ -161,10 +165,11 @@ export async function mountEndUserScreen(element: LoaderElement, options: MountE
   let nonce: string | null = null;
   const pagePath = (p: string) => `${END_USER_SCREEN_PAGE_PREFIX}${encodeURIComponent(options.namespace)}${p === '/' ? '' : p}`;
 
-  const handle = async <K extends EndUserScreenRequestKind>(kind: K, payload: EndUserScreenRequests[K]): Promise<EndUserScreenResults[EndUserScreenRequestKind]> => {
+  const handle = async (kind: string, payload: unknown): Promise<EndUserScreenResults[EndUserScreenRequestKind]> => {
+    const body = isRecord(payload) ? payload : {};
     switch (kind) {
       case 'resize': {
-        const { height } = payload as EndUserScreenRequests['resize'];
+        const { height } = body;
         if (typeof height !== 'number' || !Number.isFinite(height)) throw new EndUserScreenRequestError('invalid');
         iframe.style.height = `${Math.round(Math.min(Math.max(height, END_USER_SCREEN_HEIGHT.min), END_USER_SCREEN_HEIGHT.max))}px`;
         return null;
@@ -176,20 +181,20 @@ export async function mountEndUserScreen(element: LoaderElement, options: MountE
         throw new EndUserScreenRequestError('login_required');
       }
       case 'route': {
-        const next = (payload as EndUserScreenRequests['route']).path;
+        const next = body.path;
         if (!isEndUserScreenPath(next)) throw new EndUserScreenRequestError('invalid');
         if (options.deepLink) win.history.pushState(null, '', pagePath(next));
         return null;
       }
       case 'open': {
-        const { url } = payload as EndUserScreenRequests['open'];
+        const { url } = body;
         if (!isEndUserScreenOpenUrl(url)) throw new EndUserScreenRequestError('invalid');
         if (options.openWindow) options.openWindow(url);
         else win.open(url, '_blank', 'noopener,noreferrer');
         return { opened: true };
       }
       case 'event': {
-        const { name } = payload as EndUserScreenRequests['event'];
+        const { name } = body;
         if (typeof name !== 'string' || !events.has(name)) throw new EndUserScreenRequestError('invalid');
         element.dispatchEvent(new Event(name, { bubbles: true }));
         return null;
@@ -200,13 +205,13 @@ export async function mountEndUserScreen(element: LoaderElement, options: MountE
         return null;
       }
       case 'navigate': {
-        const target = payload as Partial<Readonly<{ path: unknown; pass: unknown }>>;
-        if (isEndUserScreenPagePath(target.path)) {
-          win.location.assign(target.path);
+        const { path: page, pass } = body;
+        if (isEndUserScreenPagePath(page)) {
+          win.location.assign(page);
           return null;
         }
-        if (typeof target.pass !== 'string' || !target.pass) throw new EndUserScreenRequestError('invalid');
-        const url = await navigationUrlOf(fetcher, options.api, target.pass);
+        if (typeof pass !== 'string' || !pass) throw new EndUserScreenRequestError('invalid');
+        const url = await navigationUrlOf(fetcher, options.api, pass);
         if (!url) throw new EndUserScreenRequestError('failed');
         win.location.assign(url);
         return null;
@@ -217,17 +222,17 @@ export async function mountEndUserScreen(element: LoaderElement, options: MountE
   };
 
   const onPortMessage = (own: MessagePort, e: MessageEvent) => {
-    const m = e.data as { id?: unknown; kind?: unknown; payload?: unknown };
+    const m: unknown = e.data;
     if (!isEndUserScreenMessage(m) || typeof m.id !== 'number' || typeof m.kind !== 'string') return;
     const reply = (body: Readonly<Record<string, unknown>>) => own.postMessage({ ns: END_USER_SCREEN_NAMESPACE, v: END_USER_SCREEN_VERSION, id: m.id, ...body });
-    handle(m.kind as EndUserScreenRequestKind, (m.payload ?? {}) as never).then(
+    handle(m.kind, m.payload).then(
       (result) => reply({ ok: true, result }),
       (error: unknown) => reply({ ok: false, error: error instanceof EndUserScreenRequestError ? error.code : 'failed' }),
     );
   };
 
   const onMessage = (e: MessageEvent) => {
-    const data = e.data as { kind?: unknown; nonce?: unknown };
+    const data: unknown = e.data;
     if (e.origin !== origin || e.source !== iframe.contentWindow || e.source == null) return;
     if (!isEndUserScreenMessage(data) || data.kind !== 'hello' || !isBridgeNonce(data.nonce) || data.nonce === nonce) return;
     port?.close();
@@ -331,7 +336,8 @@ const nonceOf = (): string => Array.from(crypto.getRandomValues(new Uint8Array(1
 /** ローダーとつなぐ（画面の側。iframe の外と時間切れは EndUserScreenMountError、高さは既定で自動で送る） */
 export function connectEndUserScreen(options: Readonly<{ timeoutMs?: number; autoResize?: boolean; window?: ScreenWindow }> = {}): Promise<EndUserScreenConnection> {
   const win = options.window ?? browserWindow<ScreenWindow>();
-  if (!win || (win.parent as unknown) === win) return Promise.reject(new EndUserScreenMountError('not_in_frame'));
+  const parent: unknown = win?.parent;
+  if (!win || parent === win) return Promise.reject(new EndUserScreenMountError('not_in_frame'));
   return new Promise((resolve, reject) => {
     const nonce = nonceOf();
     const hello = () => win.parent.postMessage({ ns: END_USER_SCREEN_NAMESPACE, v: END_USER_SCREEN_VERSION, kind: 'hello', nonce }, '*');
@@ -341,10 +347,12 @@ export function connectEndUserScreen(options: Readonly<{ timeoutMs?: number; aut
       reject(new EndUserScreenMountError('timeout'));
     }, options.timeoutMs ?? BRIDGE_TIMEOUT_MS);
     const onMessage = (e: ScreenMessage) => {
-      const data = e.data as { kind?: unknown; nonce?: unknown; context?: unknown };
-      if (e.source !== (win.parent as unknown) || !isEndUserScreenMessage(data) || data.kind !== 'init' || data.nonce !== nonce || !e.ports?.[0] || !data.context) return;
+      const data = e.data;
+      if (e.source !== parent || !isEndUserScreenMessage(data) || data.kind !== 'init' || data.nonce !== nonce || !e.ports?.[0] || !data.context) return;
+      const context = endUserScreenContextOf(data.context);
+      if (!context) return;
       done();
-      resolve(connectionOf(e.ports[0], data.context as EndUserScreenContext, e.origin, options.autoResize === false ? undefined : win.document));
+      resolve(connectionOf(e.ports[0], context, e.origin, options.autoResize === false ? undefined : win.document));
     };
     const done = () => {
       clearInterval(timer);
@@ -378,26 +386,31 @@ function connectionOf(port: MessagePort, initial: EndUserScreenContext, loaderOr
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
   const routeListeners = new Set<(data: EndUserScreenEvents['route']) => void>();
   port.onmessage = (e: MessageEvent) => {
-    const m = e.data as { id?: unknown; ok?: unknown; result?: unknown; error?: unknown; kind?: unknown; name?: unknown; data?: unknown };
+    const m: unknown = e.data;
     if (!isEndUserScreenMessage(m)) return;
     if (typeof m.id === 'number') {
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
       if (m.ok === true) p.resolve(m.result);
-      else p.reject(new EndUserScreenRequestError((m.error as EndUserScreenError) ?? 'failed'));
+      else p.reject(new EndUserScreenRequestError(endUserScreenErrorOf(m.error)));
       return;
     }
-    if (m.kind !== 'event' || m.name !== 'route') return;
-    const data = m.data as EndUserScreenEvents['route'];
-    if (!isEndUserScreenPath(data?.path)) return;
+    if (m.kind !== 'event' || m.name !== 'route' || !isRecord(m.data) || !isEndUserScreenPath(m.data.path)) return;
+    const data = { path: m.data.path };
     context = { ...context, path: data.path };
     for (const listener of routeListeners) listener(data);
   };
   const request = <K extends EndUserScreenRequestKind>(kind: K, payload: EndUserScreenRequests[K]): Promise<EndUserScreenResults[K]> =>
     new Promise((resolve, reject) => {
       const id = ++seq;
-      pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      const read = END_USER_SCREEN_RESULT_READERS[kind];
+      const answer = (value: unknown) => {
+        const result = read(value);
+        if (result === undefined) reject(new EndUserScreenRequestError('failed'));
+        else resolve(result);
+      };
+      pending.set(id, { resolve: answer, reject });
       port.postMessage({ ns: END_USER_SCREEN_NAMESPACE, v: END_USER_SCREEN_VERSION, id, kind, payload });
     });
   const stopResize = doc ? observeHeight(doc, (height) => void request('resize', { height }).catch(() => undefined)) : () => undefined;

@@ -6,6 +6,7 @@ type Row = Record<string, unknown>;
 type Write = Readonly<{ collection: string; row: Row }>;
 type WhereValue = NonNullable<AppRecordQuery['where']>[string];
 type Bound = Exclude<Extract<WhereValue, object>, readonly unknown[]>;
+const isList = (condition: WhereValue): condition is Extract<WhereValue, readonly unknown[]> => Array.isArray(condition);
 
 /** 1ページの件数の既定と上限（公開の API の一覧と同じ。範囲外は invalid_input） */
 const PAGE_DEFAULT = 50;
@@ -51,7 +52,10 @@ const backdatedOf = (row: Row, options: AppWriteOptions | undefined) =>
   options?.createdAt !== undefined && (typeof row._created_at !== 'string' || Date.parse(options.createdAt) < Date.parse(row._created_at)) ? { _created_at: options.createdAt } : {};
 
 /** 保存した行をコレクションの型の値に見る（口の型 AppRecordOf は呼ぶ名前で決まるので、保存した行はここで型を付ける） */
-const recordOf = <C, K extends string>(row: Row): AppRecordOf<C, K> => ({ ...row }) as AppRecordOf<C, K>;
+function recordOf<C, K extends string>(row: Row): AppRecordOf<C, K>;
+function recordOf(row: Row): unknown {
+  return { ...row };
+}
 
 const compare = (a: unknown, b: unknown): number | null => ((typeof a === 'string' && typeof b === 'string') || (typeof a === 'number' && typeof b === 'number') ? (a < b ? -1 : a > b ? 1 : 0) : null);
 
@@ -69,8 +73,8 @@ const equal = (actual: unknown, wanted: unknown): boolean => (Array.isArray(actu
 
 const matchesValue = (actual: unknown, condition: WhereValue): boolean => {
   if (condition === null) return actual === null || actual === undefined;
-  if (Array.isArray(condition)) return condition.some((one) => equal(actual, one));
-  if (condition !== null && typeof condition === 'object') return inBound(actual, condition as Bound);
+  if (isList(condition)) return condition.some((one) => equal(actual, one));
+  if (typeof condition === 'object') return inBound(actual, condition);
   return equal(actual, condition);
 };
 

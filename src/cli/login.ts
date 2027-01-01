@@ -35,7 +35,7 @@ import { CLI_VERSION } from '../internal/accountClient.ts';
 import { envFileEntries } from './credentials.ts';
 import { terminal } from '../internal/terminal.ts';
 import { credentialStoreOf } from '../internal/login/credentialStore.ts';
-import { appKeyClientOf, type CliSession, cliSessionOf, type ConsoleClient, consoleOriginOf, consoleToken, LoginError, organizationIdOf, readConfig, type SelectedProject, userAgentOf, writeConfig } from '../internal/login/session.ts';
+import { appKeyClientOf, type CliSession, cliSessionOf, type ConsoleClient, consoleOriginOf, consoleToken, LoginError, organizationIdOf, projectByRef, readConfig, type SelectedProject, userAgentOf, writeConfig } from '../internal/login/session.ts';
 
 /* tunasand login、logout、whoami、org、project、app、publish（package.json の bin tunasand のサブコマンド）
    - login: ブラウザーでコンソールの承認の画面（/cli）を開き、ループバック（127.0.0.1 の空いたポート）で認可のコードを受けて交換する（PKCE S256）
@@ -384,9 +384,8 @@ export async function runLoginCli(area: string, argv: readonly string[], env: En
     }
     if (area === 'project' && command === 'use' && positional[0]) {
       const ref = positional[0];
-      const found = (await listProjects({ client: session.api })).data.find((p) => p.id === ref || p.host === ref);
-      if (!found) return (terminal.error(MESSAGES.projectNotFound(ref)), LOGIN_EXIT_CODES.rejected);
-      const project = { id: found.id, host: found.host, name: found.name };
+      const project = await projectByRef(session, ref);
+      if (!project) return (terminal.error(MESSAGES.projectNotFound(ref)), LOGIN_EXIT_CODES.rejected);
       writeConfig(env, { ...readConfig(env), project });
       terminal.out(MESSAGES.using(project));
       return LOGIN_EXIT_CODES.ok;

@@ -87,4 +87,40 @@ describe('tunasand types', () => {
     expect(await runTypesCli(['--out', 'x.ts', '--check'], env, fetcher({ schema: null }).f)).toBe(TYPES_EXIT_CODES.failed);
     expect(String(error.mock.calls.at(-1)![0])).toMatch(/^invalid_response:/);
   });
+
+  it('知らない引数、値のない選択肢、繰り返し、ほかの形の選択肢は送らずに invalid_argument の failed であること', async () => {
+    const error = quiet();
+    const { f, calls } = fetcher();
+    const invalid = async (argv: string[]) => {
+      expect(await runTypesCli(argv, env, f)).toBe(TYPES_EXIT_CODES.failed);
+      return String(error.mock.calls.at(-2)![0]);
+    };
+    expect(await invalid(['--out', 'x.ts', '--projet', 'p1'])).toBe('invalid_argument: --projet');
+    expect(await invalid(['--out', 'x.ts', 'extra'])).toBe('invalid_argument: extra');
+    expect(await invalid(['--out', 'x.ts', '--project'])).toBe('invalid_argument: --project');
+    expect(await invalid(['--out', '--check'])).toBe('invalid_argument: --out');
+    expect(await invalid(['--out', 'x.ts', '--check', '--check'])).toBe('invalid_argument: --check');
+    expect(await invalid(['--out', 'x.ts', '--dir', 'app'])).toBe('invalid_argument: --dir');
+    expect(await invalid(['--app', '--project', 'p1'])).toBe('invalid_argument: --project');
+    expect(String(error.mock.calls.at(-1)![0])).toMatch(/^usage:/);
+    expect(calls).toEqual([]);
+  });
+
+  it('--project は環境変数の資格と併せると送らずに project_with_env の failed であること', async () => {
+    const error = quiet();
+    const { f, calls } = fetcher();
+    expect(await runTypesCli(['--out', 'x.ts', '--project', 'p1'], env, f)).toBe(TYPES_EXIT_CODES.failed);
+    expect(String(error.mock.calls.at(-1)![0])).toMatch(/^project_with_env:/);
+    expect(calls).toEqual([]);
+  });
+
+  it('--project のプロジェクトが所属になければ project_not_found の failed であること', async () => {
+    const error = quiet();
+    const dir = mkdtempSync(join(tmpdir(), 'tunasand-types-'));
+    dirs.push(dir);
+    writeFileSync(join(dir, 'credentials.json'), JSON.stringify({ console: 'https://console.example', refreshToken: 'r', access: { token: 'tns_cat_x', expiresAt: Math.floor(Date.now() / 1000) + 3600 } }));
+    const listed = (async () => Response.json({ data: [], next_cursor: null })) as unknown as typeof fetch;
+    expect(await runTypesCli(['--out', 'x.ts', '--project', 'p1'], { TUNASAND_CONFIG_DIR: dir, TUNASAND_CREDENTIAL_STORE: 'file' }, listed)).toBe(TYPES_EXIT_CODES.failed);
+    expect(String(error.mock.calls.at(-1)![0])).toMatch(/^project_not_found: p1/);
+  });
 });

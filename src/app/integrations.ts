@@ -11,6 +11,7 @@ import { EMBED_SLOTS, type EmbedSlot } from './bridge/protocol.ts';
 import type { SessionTokenClaims, WebhookAction } from './integrations/types.ts';
 import { type AsymmetricAlg, jwsKidOf, verifyBytes, verifyJws } from '../internal/jws.ts';
 import { FunctionHookSchema, WebhookActionSchema } from '../gen/app/schemas.gen.ts';
+import { isRecord } from '../internal/guards.ts';
 
 export type { EmbedSlot };
 export type * from './integrations/types.ts';
@@ -58,16 +59,18 @@ export const isWebhookAction = (value: string): value is WebhookAction => (WEBHO
 const SESSION_TOKEN_PREFIX = 'tns_st_';
 
 const isSec = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isEmbedSlot = (v: unknown): v is EmbedSlot => EMBED_SLOTS.some((slot) => slot === v);
+const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every((r) => typeof r === 'string');
 
 /** 署名を確認した JWT のクレームが画面のトークンとして合えばクレーム（発行者、宛先、期間、寿命。時計のずれは skewSec 秒まで） */
 function sessionTokenClaimsOf(claims: Readonly<Record<string, unknown>>, { clientId, issuer }: Readonly<{ clientId: string; issuer: string }>, nowSec: number): SessionTokenClaims | null {
   const { iss, aud, sub, env, slot, collection, records, iat, exp } = claims;
   const { skewSec, ttlSec, recordsMax } = SESSION_TOKEN;
   if (iss !== issuer || aud !== clientId || typeof sub !== 'string' || typeof env !== 'string') return null;
-  if (typeof slot !== 'string' || !(EMBED_SLOTS as readonly string[]).includes(slot) || (collection !== null && typeof collection !== 'string')) return null;
-  if (!Array.isArray(records) || records.length > recordsMax || !records.every((r) => typeof r === 'string')) return null;
+  if (!isEmbedSlot(slot) || (collection !== null && typeof collection !== 'string')) return null;
+  if (!isTexts(records) || records.length > recordsMax) return null;
   if (!isSec(iat) || !isSec(exp) || iat > nowSec + skewSec || exp <= nowSec - skewSec || exp - iat > ttlSec) return null;
-  return { iss, aud, sub, env, slot: slot as EmbedSlot, collection, records: records as string[], iat, exp };
+  return { iss, aud, sub, env, slot, collection, records, iat, exp };
 }
 
 /**
@@ -82,13 +85,19 @@ const jwksHeld = new Map<string, { keys: JsonWebKey[]; at: number }>();
 
 const JWKS_REFETCH_MS = 60_000;
 
+const JWK_TEXT_FIELDS = ['alg', 'crv', 'd', 'dp', 'dq', 'e', 'k', 'kid', 'kty', 'n', 'p', 'q', 'qi', 'use', 'x', 'y'];
+const isTextsOf = (value: Readonly<Record<string, unknown>>, fields: readonly string[]) => fields.every((f) => value[f] === undefined || typeof value[f] === 'string');
+const isJwk = (v: unknown): v is JsonWebKey =>
+  isRecord(v) && isTextsOf(v, JWK_TEXT_FIELDS) && (v.ext === undefined || typeof v.ext === 'boolean') && (v.key_ops === undefined || isTexts(v.key_ops)) &&
+  (v.oth === undefined || (Array.isArray(v.oth) && v.oth.every((o) => isRecord(o) && isTextsOf(o, ['d', 'r', 't']))));
+
 async function jwksOf(url: string, kid: string, fetcher: typeof fetch, now: number, failure: string): Promise<JsonWebKey[]> {
   const held = jwksHeld.get(url);
-  if (held && (held.keys.some((k) => (k as { kid?: unknown }).kid === kid) || now - held.at < JWKS_REFETCH_MS)) return held.keys;
+  if (held && (held.keys.some((k) => 'kid' in k && k.kid === kid) || now - held.at < JWKS_REFETCH_MS)) return held.keys;
   const response = await fetcher(url);
   if (!response.ok) throw new Error(`${failure}: ${response.status}`);
-  const body = (await response.json()) as { keys?: unknown };
-  const keys = Array.isArray(body.keys) ? (body.keys as JsonWebKey[]) : [];
+  const body: unknown = await response.json();
+  const keys = isRecord(body) && Array.isArray(body.keys) ? body.keys.filter(isJwk) : [];
   jwksHeld.set(url, { keys, at: now });
   return keys;
 }

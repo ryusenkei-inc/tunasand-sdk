@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Client, createClient } from '../../gen/console/client/index.ts';
-import { listOrganizations } from '../../gen/console/sdk.gen.ts';
+import { listOrganizations, listProjects } from '../../gen/console/sdk.gen.ts';
 import { isUuid } from '../wire.ts';
 import { configDirOf, type CredentialStore, type StoredCredential } from './credentialStore.ts';
 import { CLI_AUTH_PATHS, type CliHandoff, type CliProjectTokenResponse, type CliTokenResponse } from './wire.ts';
@@ -34,6 +34,12 @@ const RENEW_BEFORE_SEC = 300;
 
 /** 選んだプロジェクト（id はプロジェクトの ID、host はワークスペースのホスト） */
 export type SelectedProject = Readonly<{ id: string; host: string; name: string | null }>;
+
+/** 所属のプロジェクトから、ID かワークスペースのホストで引く（project use と --project。なければ null） */
+export async function projectByRef(session: ConsoleClient, ref: string): Promise<SelectedProject | null> {
+  const found = (await listProjects({ client: session.api })).data.find((p) => p.id === ref || p.host === ref);
+  return found ? { id: found.id, host: found.host, name: found.name } : null;
+}
 
 /** 設定のファイル（値に資格を含めない） */
 export type CliConfig = Readonly<{ console?: string; project?: SelectedProject }>;

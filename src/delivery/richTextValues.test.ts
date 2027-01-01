@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Body } from './richTextHtml.ts';
-import { citesOf, excerptOf, linksOf, plainOf } from './richTextValues.ts';
+import { type Cell, cellParagraphs, citesOf, excerptOf, isSafeHref, isTableCell, linksOf, plainOf } from './richTextValues.ts';
 
 /* サーバーの計算の項目（excerpt、links）と同じ規則の見本 */
 
@@ -48,5 +48,28 @@ describe('linksOf', () => {
       { type: 'quote', content: [['引用']], cite: { label: '記事', href: '/articles/x' } },
     ];
     expect(linksOf(body)).toEqual(['/datasets/a', '/gallery', '/articles/x']);
+  });
+});
+
+describe('表のセル', () => {
+  it('断片の列だけのセルは1段落、属性を持つセルは段落の列であること', () => {
+    const rich: Cell = ['a', { text: 'b', marks: ['strong'] }];
+    const attributed: Cell = { content: [['c'], ['d']], header: true };
+    expect(isTableCell(rich)).toBe(false);
+    expect(isTableCell(attributed)).toBe(true);
+    expect(cellParagraphs(rich)).toEqual([rich]);
+    expect(cellParagraphs(attributed)).toEqual([['c'], ['d']]);
+  });
+});
+
+describe('isSafeHref', () => {
+  const origin = 'https://site.example';
+
+  it('http・https・mailto の URL と、サイトの中に解決する相対の値を許可すること', () => {
+    for (const href of ['https://other.example/x', 'http://other.example', 'mailto:a@example.com', '/about', '#top', 'posts/1', '?q=1', 'https://site.example/x']) expect(isSafeHref(href, origin)).toBe(true);
+  });
+
+  it('ほかの種類の URL と、別のオリジンに解決する相対の値を許可しないこと', () => {
+    for (const href of ['javascript:alert(1)', 'data:text/html,x', 'tel:000', '//evil.example/x', '/\\evil.example/x', 'ftp://example.com']) expect(isSafeHref(href, origin)).toBe(false);
   });
 });

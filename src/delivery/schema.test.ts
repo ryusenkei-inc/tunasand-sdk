@@ -1,7 +1,7 @@
 import type { CollectionSchema } from '../internal/schemaDocument.ts';
 import type { DeliveredFile } from './media.ts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { createDeliveryClock, fieldOf, limitOf, optionLabels } from './schema.ts';
+import { createDeliveryClock, fieldOf, limitOf, optionLabels, pagePath, publicRecordPathOf } from './schema.ts';
 import type { ItemOf, RecordRef } from './values.ts';
 
 const SCHEMA = {
@@ -48,5 +48,46 @@ describe('スキーマの読み取り', () => {
     expectTypeOf<Post['image']>().toEqualTypeOf<DeliveredFile | null>();
     expectTypeOf<Post['tags']>().toEqualTypeOf<readonly RecordRef[] | null>();
     expectTypeOf<NonNullable<Post['links']>[number]['kind']>().toEqualTypeOf<'x' | null>();
+  });
+});
+
+const PAGES = {
+  collections: [
+    {
+      id: '01900000-0000-7000-8000-000000000057', slug: 'post', label: '投稿', fields: [],
+      pages: [
+        { path: '/posts' },
+        { when: { key: 'kind', in: ['essay'] }, path: '/essays/{_slug}', public: [{ key: 'listed', truthy: true }] },
+        { path: '/posts/{year}/{_slug}', public: [{ key: 'kind', not_in: ['draft'] }, { key: 'release_at', not_future: true }] },
+      ],
+    },
+    { id: '01900000-0000-7000-8000-000000000074', slug: 'tag', label: 'タグ', fields: [] },
+  ],
+} as const satisfies CollectionSchema;
+
+describe('ページのパス', () => {
+  it('宣言の順に when に合う変数つきのパスを選び、値を URI の区間に符号化すること', () => {
+    expect(pagePath(PAGES, 'post', { _slug: 'a b', kind: 'essay' })).toBe('/essays/a%20b');
+    expect(pagePath(PAGES, 'post', { _slug: 'x', kind: 'note', year: 2026 })).toBe('/posts/2026/x');
+    expect(pagePath(PAGES, '01900000-0000-7000-8000-000000000057', { _slug: 'x', year: '2026' })).toBe('/posts/2026/x');
+  });
+
+  it('変数の値がないか、ページの宣言がなければ undefined で、コレクションがなければ例外であること', () => {
+    expect(pagePath(PAGES, 'post', { _slug: 'x', kind: 'note' })).toBeUndefined();
+    expect(pagePath(PAGES, 'post', { _slug: '', kind: 'note', year: 2026 })).toBeUndefined();
+    expect(pagePath(PAGES, 'tag', { _slug: 'x' })).toBeUndefined();
+    expect(() => pagePath(PAGES, 'none', { _slug: 'x' })).toThrow();
+  });
+
+  it('公開中のパスは選んだ宣言の public の条件にすべて合うときだけであること', () => {
+    const now = new Date('2026-06-01T00:00:00Z');
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', kind: 'essay', listed: true }, now)).toBe('/essays/x');
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', kind: 'essay', listed: false }, now)).toBeUndefined();
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', year: 2026, release_at: null }, now)).toBe('/posts/2026/x');
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', year: 2026, release_at: '2026-05-31T23:59:59Z' }, now)).toBe('/posts/2026/x');
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', year: 2026, release_at: '2026-06-01T00:00:01Z' }, now)).toBeUndefined();
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', year: 2026, release_at: 'someday' }, now)).toBeUndefined();
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', year: 2026, kind: 'draft' }, now)).toBeUndefined();
+    expect(publicRecordPathOf(PAGES, 'post', { _slug: 'x', kind: 'note' }, now)).toBeUndefined();
   });
 });

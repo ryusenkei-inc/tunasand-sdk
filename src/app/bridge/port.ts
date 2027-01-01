@@ -1,5 +1,6 @@
 /* 橋渡しの SDK の握手とポートの上の依頼（公開の入口は bridge.ts と remote.ts） */
 import { BRIDGE_NAMESPACE, BRIDGE_THEME_TOKENS, BRIDGE_TIMEOUT_MS, BRIDGE_THEME_VAR_PREFIX, BRIDGE_VERSION, type BridgeApiMethod, type BridgeCanArea, type BridgeContext, type BridgeDisplayNameKind, type BridgeDownloadBody, type BridgeDownloadFile, type BridgeDownloadType, type BridgeError, type BridgeEventName, type BridgeFileAudience, type BridgeRecordEdit, type BridgeRecordEditAction, type BridgeEvents, type BridgeRequestKind, type BridgeRequests, type BridgeResults, type BridgeTarget, type BridgeTheme, type BridgeToastTone, isBridgeMessage } from './protocol.ts';
+import { BRIDGE_RESULT_READERS, type BridgeEvent, bridgeContextOf, bridgeErrorOf, bridgeEventOf } from './received.ts';
 import { browserWindow } from '../../internal/browserWindow.ts';
 
 /** 依頼の失敗（code は理由） */
@@ -122,7 +123,8 @@ export type PortBridge = Bridge & Readonly<{ send: <K extends BridgeRequestKind>
  */
 export function connectBridgePort(options: BridgeOptions = {}, onSession?: (bridge: PortBridge) => void): Promise<PortBridge> {
   const win = options.window ?? browserWindow<BridgeWindow>();
-  if (!win || (win.parent as unknown) === win) return Promise.reject(new BridgeConnectError('not inside an iframe'));
+  const parent: unknown = win?.parent;
+  if (!win || parent === win) return Promise.reject(new BridgeConnectError('not inside an iframe'));
   return new Promise((resolve, reject) => {
     const nonce = nonceOf();
     const hello = () => win.parent.postMessage({ ns: BRIDGE_NAMESPACE, v: BRIDGE_VERSION, kind: 'hello', nonce, ...(onSession && { sessions: true }) }, '*');
@@ -133,15 +135,21 @@ export function connectBridgePort(options: BridgeOptions = {}, onSession?: (brid
     }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     let connected = false;
     const onMessage = (e: MessageEvent) => {
-      const data = e.data as { kind?: unknown; nonce?: unknown; context?: unknown };
-      if (e.source !== (win.parent as unknown) || !isBridgeMessage(data) || data.kind !== 'init' || data.nonce !== nonce || !e.ports?.[0] || !data.context) return;
+      const data: unknown = e.data;
+      if (e.source !== parent || !isBridgeMessage(data) || data.kind !== 'init' || data.nonce !== nonce || !e.ports?.[0] || !data.context) return;
       if (options.expectedOrigins && !options.expectedOrigins.includes(e.origin)) return;
       if (data.v !== BRIDGE_VERSION) {
         done();
         reject(new BridgeConnectError(`unsupported bridge version: host ${data.v}, sdk ${BRIDGE_VERSION}`));
         return;
       }
-      const bridge = bridgeOf(e.ports[0], data.context as BridgeContext, e.origin, win, options.autoResize ?? true);
+      const context = bridgeContextOf(data.context);
+      if (!context) {
+        done();
+        reject(new BridgeConnectError('invalid bridge context'));
+        return;
+      }
+      const bridge = bridgeOf(e.ports[0], context, e.origin, win, options.autoResize ?? true);
       if (connected) return onSession?.(bridge);
       connected = true;
       if (onSession) stopHello();
@@ -178,26 +186,32 @@ function bridgeOf(port: MessagePort, initial: BridgeContext, hostOrigin: string,
   let record: BridgeRecordEdit | null = null;
   let seq = 0;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
-  const listeners = new Map<BridgeEventName, Set<(data: never) => void>>();
+  const listeners: { [E in BridgeEventName]: Set<(data: BridgeEvents[E]) => void> } = { values: new Set(), theme: new Set(), route: new Set(), invoke: new Set(), end: new Set() };
   const cleanups: (() => void)[] = [];
 
   port.onmessage = (e: MessageEvent) => {
-    const m = e.data as { id?: unknown; ok?: unknown; result?: unknown; error?: unknown; kind?: unknown; name?: unknown; data?: unknown };
+    const m: unknown = e.data;
     if (!isBridgeMessage(m)) return;
     if (typeof m.id === 'number') {
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
       if (m.ok === true) p.resolve(m.result);
-      else p.reject(new BridgeRequestError((m.error as BridgeError) ?? 'failed'));
+      else p.reject(new BridgeRequestError(bridgeErrorOf(m.error)));
       return;
     }
-    if (m.kind !== 'event' || typeof m.name !== 'string') return;
-    const name = m.name as BridgeEventName;
-    if (name === 'theme') context = { ...context, theme: m.data as BridgeTheme };
-    if (name === 'route') context = { ...context, path: (m.data as BridgeEvents['route']).path };
-    if (name === 'values') ({ values, record = null } = m.data as BridgeEvents['values']);
-    for (const listener of listeners.get(name) ?? []) listener(m.data as never);
+    const event = m.kind === 'event' ? bridgeEventOf(m.name, m.data) : null;
+    if (event) receive(event);
+  };
+
+  const dispatch = <E extends BridgeEventName>(event: BridgeEvent<E>) => {
+    for (const listener of listeners[event.name]) listener(event.data);
+  };
+  const receive = (event: BridgeEvent) => {
+    if (event.name === 'theme') context = { ...context, theme: event.data };
+    if (event.name === 'route') context = { ...context, path: event.data.path };
+    if (event.name === 'values') ({ values, record = null } = event.data);
+    dispatch(event);
   };
 
   const request = <K extends BridgeRequestKind>(kind: K, payload: BridgeRequests[K], signal?: AbortSignal): Promise<BridgeResults[K]> =>
@@ -212,16 +226,20 @@ function bridgeOf(port: MessagePort, initial: BridgeContext, hostOrigin: string,
         signal?.removeEventListener('abort', abort);
         done(value);
       };
-      pending.set(id, { resolve: settle(resolve as (v: unknown) => void), reject: settle(reject) });
+      const read = BRIDGE_RESULT_READERS[kind];
+      const answer = (value: unknown) => {
+        const result = read(value);
+        if (result === undefined) reject(new BridgeRequestError('failed'));
+        else resolve(result);
+      };
+      pending.set(id, { resolve: settle(answer), reject: settle(reject) });
       signal?.addEventListener('abort', abort, { once: true });
       port.postMessage({ ns: BRIDGE_NAMESPACE, v: BRIDGE_VERSION, id, kind, payload });
     });
 
   const on = <E extends BridgeEventName>(name: E, listener: (data: BridgeEvents[E]) => void) => {
-    const set = listeners.get(name) ?? new Set();
-    set.add(listener as (data: never) => void);
-    listeners.set(name, set);
-    return () => void set.delete(listener as (data: never) => void);
+    listeners[name].add(listener);
+    return () => void listeners[name].delete(listener);
   };
 
   const doc = win.document;

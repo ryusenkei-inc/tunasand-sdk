@@ -4,7 +4,7 @@
 
 ## 責務
 
-導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表はuse-intlの`createTranslator`）。
+導入先のサイトとアプリがTunasandを使う唯一の入口で、npmへ公開する`@tunasand/sdk`。複数のアプリが使う型つきの読み取り（レコードの値、参照、暦の日付、エンドユーザーの表示名）と画面の文脈を持ち、アプリはそれぞれに定義しない（アプリのサーバーの側は`./app/server`、文言の表はICU MessageFormatで、書式はintl-messageformat）。
 
 ## エントリポイント
 
@@ -48,7 +48,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/reports` | 集計の表とグラフの値の形。定義から集計の読み取り`summarizeRecords`の`body`を作る`summaryRequestOf` |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
 
-日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
+日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はICU MessageFormat（書式はintl-messageformat、差し込みの型はuse-intl）で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
 
 配信のファイルの型は`DeliveredFile`、表示の素材は`Media`（`@tunasand/sdk/site/delivery`）。
 
@@ -227,12 +227,14 @@ try {
 | --- | --- | --- |
 | コードが前提にする形（コレクションのid、項目のkeyと種類、複数か、選択肢の値） | リポに置く生成のファイル | `tunasand types`で生成し、`--check`でずれを止める |
 | 編集で変わる値（表示名、文字数の上限） | 置かない | 実行時に`GET <基点>/collections`を読み、`optionLabels`・`limitOf`（`@tunasand/sdk/site/delivery`）に渡す |
-| ページのパス | 置かない | レコードの`_path`と`_public_path`（Tunasandがコレクションの定義から作る） |
+| ページのパス | 置かない | レコードの`_path`と`_public_path`（Tunasandがコレクションの定義から作る）。それを持たない値（参照、選んだ項目）は`pagePath`・`publicRecordPathOf`で同じページの宣言から作る |
 | 本文の設定と部品の定義 | 置かない | Tunasandが保存のときに検査する。知らない部品は描画しない |
 
 ```sh
 # 生成（資格は tunasand login と project use。CI は TUNASAND_WORKSPACE_URL と TUNASAND_ACCOUNT_TOKEN）
 npx tunasand types --out src/content-types.ts
+# project use によらずプロジェクトを指定する（ID かホスト。login の資格だけ）
+npx tunasand types --out src/content-types.ts --project <プロジェクトの ID>
 # ずれの検査（CI と pre-push。ワークスペースで項目を足すと失敗し、生成し直してコミットする）
 npx tunasand types --out src/content-types.ts --check
 ```

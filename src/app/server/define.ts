@@ -15,7 +15,7 @@ export const aggregateCollectionsOf = (manifest: Pick<AppManifest, 'collections'
 
 /** 入力の宣言の JSON Schema（入力の側で、$schema を除く） */
 export function inputSchemaOf(schema: z.ZodType): AppInputSchema {
-  const { $schema: _, ...rest } = schema.toJSONSchema({ io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+  const { $schema: _, ...rest } = schema.toJSONSchema({ io: 'input', unrepresentable: 'any' });
   return rest;
 }
 
@@ -62,8 +62,10 @@ export function defineApp(input?: AppDefinitionInput<unknown, AppRouteDeclaratio
   return input === undefined ? definitionOf : definitionOf(input);
 }
 
-function definitionOf<S, R extends AppRouteDeclarations, D extends AppDeliveryRouteDeclarations>(input: AppDefinitionInput<S, R, D>): AppDefinition<S, R, D> {
-  const { manifest, routes = {} as R, deliveryRoutes = {} as D, ...rest } = input;
+// 宣言を渡さない R と D は宣言のない表（NoDeclarations）
+function definitionOf<S, R extends AppRouteDeclarations, D extends AppDeliveryRouteDeclarations>(input: AppDefinitionInput<S, R, D>): AppDefinition<S, R, D>;
+function definitionOf(input: AppDefinitionInput<unknown, AppRouteDeclarations, AppDeliveryRouteDeclarations>): AppDefinition<unknown> {
+  const { manifest, routes = {}, deliveryRoutes = {}, ...rest } = input;
   const codeRoutes = [...Object.values<AppRouteDeclaration>(routes).map(codeRouteOf), ...listValuesRoutesOf(manifest), ...indicatorRoutesOf(manifest)];
   const codeDeliveryRoutes = Object.values<AppDeliveryRouteDeclaration>(deliveryRoutes).map(codeDeliveryRouteOf);
   const schedules = [...(manifest.schedules ?? []), ...aggregateSchedulesOf(manifest)];

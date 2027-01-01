@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -464,5 +464,21 @@ describe('tunasand api-key、secret、import、site と文書', () => {
     expect(readFileSync(file, 'utf8')).toContain('export interface Tag {');
     expect(calls).toEqual(['get_schema']);
     expect(problems).toEqual([]);
+  });
+
+  it('types --project が、project use によらず login の資格でプロジェクトを引き、引き継ぎと交換のトークンで get_schema を呼ぶこと', async () => {
+    const { dir, env } = signedIn();
+    const project = { id: PROJECT, organization_id: ORG, org: 'kaisha', slug: 'mypage', name: 'マイページ', host: 'p1--trial.example.jp', image: null, created_at: NOW, deleted_at: null, restore_until: null, summary: { domain: null, frozen: false, approvals: 0, updated_at: null, members: 1, member_initials: ['会'], sandboxes: 0 } };
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      'GET /v0/projects': () => reply({ data: [project], next_cursor: null }),
+      'POST /api/cli/handoff': () => reply({ action: `${PROJECT_HOST}/auth/cli/token`, token: 'h', next: '/' }),
+      'POST /auth/cli/token': () => reply({ access_token: 'tns_pat_1', api_base: `${PROJECT_HOST}/v0`, expires_in: 3600 }),
+      'GET /v0/schema': () => reply({ schema: { collections: [] }, revision: 1, resolved_collections: {} }),
+    }));
+    vi.spyOn(terminal, 'out').mockImplementation(() => undefined);
+    expect(await runTypesCli(['--project', 'p1--trial.example.jp', '--out', join(tempDir(), 'content-types.ts')], env, fetcher)).toBe(TYPES_EXIT_CODES.ok);
+    expect(calls).toEqual(['list_projects', 'create_cli_handoff', 'exchange_cli_token', 'get_schema']);
+    expect(problems).toEqual([]);
+    expect(existsSync(join(dir, 'config.json'))).toBe(false);
   });
 });

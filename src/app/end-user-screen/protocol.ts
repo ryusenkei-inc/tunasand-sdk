@@ -1,4 +1,5 @@
 import { isEmbedPath } from '../bridge/protocol.ts';
+import { isRecord, isText, oneOf } from '../../internal/guards.ts';
 import { apiPathOf } from '../../internal/apiPath.ts';
 import type { ResolvePaymentNavigationsData } from '../../gen/workspace/types.gen.ts';
 
@@ -95,8 +96,7 @@ export const END_USER_SCREEN_ERRORS = ['unsupported', 'invalid', 'login_required
 export type EndUserScreenError = (typeof END_USER_SCREEN_ERRORS)[number];
 
 /** メッセージの頭と版を持つか */
-export const isEndUserScreenMessage = (data: unknown): data is Readonly<{ ns: string; v: number }> =>
-  !!data && typeof data === 'object' && (data as { ns?: unknown }).ns === END_USER_SCREEN_NAMESPACE && typeof (data as { v?: unknown }).v === 'number';
+export const isEndUserScreenMessage = (data: unknown): data is Readonly<Record<string, unknown> & { ns: string; v: number }> => isRecord(data) && data.ns === END_USER_SCREEN_NAMESPACE && typeof data.v === 'number';
 
 /** 画面のパスか（先頭の / と、ワークスペースの深いリンクと同じ文字と区切り。クエリは可、ハッシュは不可） */
 export const isEndUserScreenPath = (path: unknown): path is string => typeof path === 'string' && path.startsWith('/') && isEmbedPath(path.slice(1));
@@ -119,7 +119,7 @@ export const PAYMENT_NAVIGATION_RESOLVE_PATH = apiPathOf<ResolvePaymentNavigatio
 /** ローダーが開いてよい外のページの URL か（https: はホスト名と、認証情報を含まないこと） */
 export function isEndUserScreenOpenUrl(url: unknown): url is string {
   const parsed = typeof url === 'string' ? URL.parse(url) : null;
-  if (!parsed || !(END_USER_SCREEN_OPEN_PROTOCOLS as readonly string[]).includes(parsed.protocol)) return false;
+  if (!parsed || !oneOf(END_USER_SCREEN_OPEN_PROTOCOLS)(parsed.protocol)) return false;
   return parsed.protocol !== 'https:' || (parsed.hostname !== '' && parsed.username === '' && parsed.password === '');
 }
 
@@ -127,9 +127,33 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** 見た目の引数のうち、受ける値だけ（色は `#rrggbb`、角の丸みは END_USER_SCREEN_RADII） */
 export function endUserScreenAppearanceOf(value: unknown): EndUserScreenAppearance {
-  if (!value || typeof value !== 'object') return {};
-  const { accent, text, background, radius } = value as Record<string, unknown>;
+  if (!isRecord(value)) return {};
+  const { accent, text, background, radius } = value;
   const color = (v: unknown) => (typeof v === 'string' && COLOR.test(v) ? v.toLowerCase() : undefined);
-  const out = { accent: color(accent), text: color(text), background: color(background), radius: (END_USER_SCREEN_RADII as readonly unknown[]).includes(radius) ? (radius as EndUserScreenRadius) : undefined };
+  const out = { accent: color(accent), text: color(text), background: color(background), radius: oneOf(END_USER_SCREEN_RADII)(radius) ? radius : undefined };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
+
+/** 握手の文脈（版の違う文脈と形の違う文脈は null。見た目は受ける値だけ） */
+export function endUserScreenContextOf(value: unknown): EndUserScreenContext | null {
+  if (!isRecord(value)) return null;
+  const { version, path, locale, appearance, closable, site } = value;
+  if (version !== END_USER_SCREEN_VERSION || !isText(path) || !(locale === null || oneOf(['ja', 'en'])(locale)) || !(closable === undefined || typeof closable === 'boolean') || !(site === undefined || isText(site))) return null;
+  return { version, path, locale, appearance: endUserScreenAppearanceOf(appearance), ...(closable !== undefined && { closable }), ...(site !== undefined && { site }) };
+}
+
+/** 依頼の失敗のコード（知らないコードは failed） */
+export const endUserScreenErrorOf = (value: unknown): EndUserScreenError => END_USER_SCREEN_ERRORS.find((e) => e === value) ?? 'failed';
+
+const none = () => null;
+
+/** 依頼の種類ごとの返事（形の違う返事は undefined。値を返さない依頼は null） */
+export const END_USER_SCREEN_RESULT_READERS: { readonly [K in EndUserScreenRequestKind]: (value: unknown) => EndUserScreenResults[K] | undefined } = {
+  resize: none,
+  identity: (v) => (isRecord(v) && isText(v.token) && typeof v.expiresIn === 'number' ? { token: v.token, expiresIn: v.expiresIn } : undefined),
+  route: none,
+  open: (v) => (isRecord(v) && typeof v.opened === 'boolean' ? { opened: v.opened } : undefined),
+  event: none,
+  close: none,
+  navigate: none,
+};
