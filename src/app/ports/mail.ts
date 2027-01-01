@@ -1,5 +1,5 @@
 import type { AppMailDeclaration } from './types.ts';
-import type * as Gen from '../../gen/app/types.gen.ts';
+import type * as gen from '../../gen/app/types.gen.ts';
 import { AppMailDomainSchema, MailAddressSchema, MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
@@ -10,7 +10,7 @@ const MAIL_CAPABILITIES = { send: 'mail:send' } as const satisfies Readonly<Reco
 /** 送るメールの上限（アドレスの字数は文書の MailAddress、ドメインの字数は AppMailDomain） */
 export const OUTGOING_MAIL_LIMITS = { addressMaxChars: MailAddressSchema.maxLength, domainMaxChars: AppMailDomainSchema.properties.domain.maxLength } as const;
 /** メールのドメインの確認の状態 */
-export type MailDomainStatus = Immutable<Gen.MailDomainStatus>;
+export type MailDomainStatus = Immutable<gen.MailDomainStatus>;
 export const MAIL_DOMAIN_STATUSES = MailDomainStatusSchema.enum;
 
 const ADDRESS = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;

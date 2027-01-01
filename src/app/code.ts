@@ -85,10 +85,10 @@ export const defineCode = (handlers: CodeHandlers): CodeHandler => async (call, 
   throw new Error('code_trigger_unknown');
 };
 
-const ERRORS: readonly string[] = ['closed', 'revoked', 'limit', 'denied', 'unknown_operation', 'invalid_input', 'failed'] satisfies CodeError[];
+const ERRORS: readonly CodeError[] = ['closed', 'revoked', 'limit', 'denied', 'unknown_operation', 'invalid_input', 'failed'];
 
 /** 操作の例外の種類（操作の例外でなければ null） */
 export function codeErrorOf(error: unknown): CodeError | null {
-  const code = error instanceof Error && error.name === 'OperationError' ? (error as { code?: unknown }).code : undefined;
-  return typeof code === 'string' && ERRORS.includes(code) ? (code as CodeError) : null;
+  const code = error instanceof Error && error.name === 'OperationError' && 'code' in error ? error.code : undefined;
+  return ERRORS.find((e) => e === code) ?? null;
 }

@@ -383,7 +383,7 @@ describe('サーバーの試験のコード', () => {
     }),
     endUserScreen: async (_request, context) => new Response(context?.apiBase ?? null, { headers: { 'content-type': 'text/html' } }),
   };
-  const GENERAL = { id: 'p1', name: 'p', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy' };
+  const GENERAL = { id: 'p1', name: 'p', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy', slug: null, sandbox: null };
 
   it('経路を配る入口と同じ変換で呼び、公開の API の偽に組んだ要求（/v0 からの相対の path、url、headers、body）を渡すこと', async () => {
     const seen: ServerTestApiRequest[] = [];
@@ -406,7 +406,7 @@ describe('サーバーの試験のコード', () => {
   });
 
   it('ポートの操作と保存の前の検査を呼び、検査は検査の答えを返すこと', async () => {
-    const { provide, check } = serverTestCode(server, { api: () => Response.json({ id: 'col-staff', fields: {} }) });
+    const { provide, check } = serverTestCode(server, { api: () => Response.json({ id: 'col-staff', slug: 'staff', fields: {} }) });
     expect(await (await provide(TEXT_TO_SPEECH_PORT, 'voices', {})).json()).toEqual([]);
     const form = new FormData();
     form.set('input', JSON.stringify({ request: {} }));

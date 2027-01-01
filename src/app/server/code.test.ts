@@ -15,6 +15,19 @@ const CALLS = {
 
 describe('同梱のアプリの形のサーバーの変換', () => {
   const COLLECTION = '01900000-0000-7000-8000-000000000001';
+  const RESOLVED = {
+    kind: 'standard', title_field: null, body_field: null, image_field: null, publishable: false, singleton: false, list: true, stored: true, delivered: true, traits: [],
+    layout: { sections: [], hidden: [] }, rules: [], values_schema: { type: 'object' }, record_values_schema: { type: 'object' }, page_path_template: null, record_pages: false, added_field_audience: 'public', fields: {},
+    page_value_keys: [], slug_editable: true, capabilities: [], summary_fields: [], value_fields: [], title_field_candidates: [], image_field_candidates: [], sources_field: null,
+    end_user_fields: [], person_field: null, profile_eligible: false, calendar_attachments: {}, field_keys: {}, delivered_values_schema: { type: 'object' },
+  };
+  /** GET /schema の応答（コレクションごとに label、fields、resolved_collections の事実を補う） */
+  const schemaOf = (collections: readonly Readonly<{ id: string; slug: string } & Record<string, unknown>>[]) => ({
+    schema: { collections: collections.map((c) => ({ label: c.slug, fields: [], ...c })) },
+    revision: 1,
+    resolved_collections: Object.fromEntries(collections.map((c) => [c.id, RESOLVED])),
+  });
+  const GENERAL = { id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy', slug: null, sandbox: null };
   const input = (values: Record<string, unknown>, record: string | null) => ({ hook: 'save_check', collection: { id: COLLECTION, slug: 'staff' }, record: record && { id: record, slug: record }, values, user: { id: 'u', role: 'admin' }, at: 't' });
   /** 管理の API を表で返す操作（呼んだパスを記録する） */
   const apiOf = (routes: Readonly<Record<string, Response>>) => {
@@ -56,7 +69,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
         return row?.title === ctx.values.title ? { problems: [{ path: 'title', code: 'same', message: '同じ' }] } : { values: ctx.values };
       } },
     }), { manifest: { checks: SAVE_CHECKS } }));
-    const { ops, paths } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: json({ _id: 's1', title_key: 'a', other: 1 }) });
+    const { ops, paths } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, slug: 'c', fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: json({ _id: 's1', title_key: 'a', other: 1 }) });
     expect(await code({ trigger: 'check', name: 'save_check', input: input({ title: 'a' }, 's1') }, ops)).toEqual({ issues: [{ path: 'title', code: 'same', message: '同じ' }], values: null });
     expect(await code({ trigger: 'check', name: 'save_check', input: input({ title: 'b' }, 'gone') }, ops)).toEqual({ issues: [], values: null });
     expect(paths).toEqual(['/app/collections/staff', `/collections/${COLLECTION}/records/s1?perspective=latest`, '/app/collections/staff', `/collections/${COLLECTION}/records/gone?perspective=latest`]);
@@ -79,7 +92,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     }) };
     expectTypeOf<AppServerContext<typeof typedApp>['records']>().toEqualTypeOf<Parameters<typeof typed.create>[0]['records']>();
     const record = json({ _id: 's1', _version: 3, _transition_id: null, title_key: 'a' });
-    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: record });
+    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, slug: 'c', fields: { title: 'title_key' } }), [`/collections/${COLLECTION}/records/s1?perspective=latest`]: record });
     await appServerCode(typed)(RUN_CALL, ops);
     expect(titles).toEqual(['a', 'a']);
     expect(conditions).toEqual([{ collection: 'staff', record: 's1', version: 3, transition_id: null }, { collection: 'staff', record: 's1', version: 3, transition_id: null }]);
@@ -95,7 +108,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   test('組んでいない口と部品と呼び出しの種類は失敗すること', async () => {
-    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }) });
+    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, slug: 'c', fields: {} }) });
     const check = { trigger: 'check', name: 'save_check', input: input({}, null) } as const;
     await expect(appServerCode(runner(({ records }) => (scope) => records.query(scope, 'staff', { q: 'x' })))(RUN_CALL, ops)).rejects.toThrow('code_port_unsupported');
     expect(() => appServerCode(server(({ boundCollectionOf }) => (void boundCollectionOf, {})))).toThrow('code_port_unsupported');
@@ -135,7 +148,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const unknownCollection: AppServerParts<typeof typedApp>['saveChecks'] = { other: () => ({ values: {} }) };
     void [mistyped, unknownCollection];
     const code = appServerCode({ app: typedApp, create: () => ({ saveChecks }) });
-    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }) });
+    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, slug: 'c', fields: {} }) });
     expect(await code({ trigger: 'check', name: 'save_check', input: input({ name: ' a ', age: 3 }, null) }, ops)).toEqual({ issues: [], values: { name: 'a' } });
     expect(thrown(() => appServerCode({ app: typedApp, create: () => ({ saveChecks: { staff: saveChecks!.staff! } }) }))).toMatchObject({ message: 'code_save_check_unhandled: tag', target: 'tag' });
     expect(thrown(() => appServerCode(server(() => ({ saveChecks: { staff: () => ({ values: {} }) } }))))).toMatchObject({ message: 'code_save_check_undeclared: staff', target: 'staff' });
@@ -150,9 +163,10 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('ポートの出来事の呼び出しを AppEvent にして on に1回渡し、on のない種類は未登録の例外にすること', async () => {
     const got: unknown[] = [];
     const code = appServerCode(server(() => ({ on: { 'calendar.event_changed': async (_, event) => void got.push(event) } })));
-    const data = { subject: { kind: 'channel', id: 'ch1' }, end_user: null, data: { channelId: 'ch1', changes: [] } };
+    const changed = { channelId: 'ch1', key: 'k', eventId: 'ev1', start: null, end: null, deleted: false, meetingUrl: null, meeting: 'none', provider: 'google' };
+    const data = { subject: { kind: 'channel', id: 'ch1' }, end_user: null, data: changed };
     expect(await code({ trigger: 'event', name: 'calendar.event_changed', id: 'e1', occurredAt: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
-    expect(got).toEqual([{ id: 'e1', seq: 0, type: 'calendar.event_changed', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'channel', id: 'ch1' }, end_user: null, correlationid: 'e1', depth: 0, data: { channelId: 'ch1', changes: [] } }]);
+    expect(got).toEqual([{ id: 'e1', seq: 0, type: 'calendar.event_changed', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'channel', id: 'ch1' }, end_user: null, correlationid: 'e1', depth: 0, data: changed }]);
     await expect(code({ trigger: 'event', name: 'message.received', id: 'e2', occurredAt: '2026-01-01T00:00:00Z', data }, operations)).rejects.toThrow('code_trigger_unregistered');
   });
 
@@ -191,7 +205,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   const page = (data: unknown[], next: string | null = null) => json({ data, next_cursor: next });
 
   test('records.bound と collections は、コレクションが引ければ真とコレクションの ID とフィールドの key、宣言の外か結び付いていなければ偽と null にし、同じ呼び出しでは1度だけ引くこと', async () => {
-    const { ops, paths } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: { name: 'full_name' } }) });
+    const { ops, paths } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, slug: 'c', fields: { name: 'full_name' } }) });
     const got = await inRun(async ({ records, collections }, scope) => [await records.bound(scope, 'staff'), await records.bound(scope, 'tag'), await records.collectionId(scope, 'staff'), await collections(scope, 'staff'), await collections(scope, 'tag')], ops);
     expect(got).toEqual([true, false, COLLECTION, { collection: COLLECTION, fields: { name: 'full_name' } }, null]);
     expect(paths).toEqual(['/app/collections/staff', '/app/collections/tag']);
@@ -199,7 +213,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('endUsers の権利の一覧、付与、変更、終了を、インストールのエンドユーザーのルートに組み、拒否は結果にすること', async () => {
     const e = { id: 'e1', target_collection: COLLECTION, target_id: 'basic', starts_on: '2026-01-01', ends_on: null, source: 'installation', installation_id: 'i1', key: 'k', version: 1 };
-    const { ops, sent } = recorder((method, path) => (path.startsWith('/end-users/u2/') ? new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }) : json(method === 'GET' ? { data: [e], next_cursor: null } : e)));
+    const saved = { ...e, event_id: 'ev1' };
+    const { ops, sent } = recorder((method, path) => (path.startsWith('/end-users/u2/') ? new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }) : json(method === 'GET' ? { data: [e], next_cursor: null } : saved)));
     const results = await inRun(async ({ endUsers }, scope) => [
       await endUsers.entitlements(scope, 'u1'),
       await endUsers.grantEntitlement(scope, 'u1', { targetId: 'basic', startsOn: '2026-01-01', endsOn: null, key: 'k' }),
@@ -207,7 +222,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       await endUsers.endEntitlement(scope, 'u1', 'e1'),
       await endUsers.entitlements(scope, 'u2'),
     ], ops);
-    expect(results).toEqual([{ ok: true, value: [e] }, { ok: true, value: e }, { ok: true, value: e }, { ok: true, value: e }, { ok: false, error: 'forbidden' }]);
+    expect(results).toEqual([{ ok: true, value: [e] }, { ok: true, value: saved }, { ok: true, value: saved }, { ok: true, value: saved }, { ok: false, error: 'forbidden' }]);
     expect(sent).toEqual([
       ['GET', '/end-users/u1/entitlements', null],
       ['POST', '/end-users/u1/entitlements', { target_id: 'basic', starts_on: '2026-01-01', ends_on: null, key: 'k' }],
@@ -220,11 +235,11 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('files の読み取りと署名をレコードの項目が指すファイルのルートに、resolveSlugs をスラッグの絞り込みの一覧に組むこと', async () => {
     const NEWS = '01900000-0000-7000-8000-000000000002';
     const answers: Readonly<Record<string, Response>> = {
-      '/app/collections/lesson': json({ id: COLLECTION, fields: { body: 'body_key' } }),
+      '/app/collections/lesson': json({ id: COLLECTION, slug: 'c', fields: { body: 'body_key' } }),
       [`/collections/${COLLECTION}/records/r1?perspective=latest&fields=body_key`]: json({ _id: 'r1', body_key: { id: 'f1' } }),
       [`/files/f1/content?collection=${COLLECTION}&record=r1&field=body_key`]: new Response('中身'),
       '/files/f1:sign': json({ url: 'https://media.example/f1' }),
-      '/schema': json({ schema: { collections: [{ id: NEWS, slug: 'news', fields: [] }] } }),
+      '/schema': json(schemaOf([{ id: NEWS, slug: 'news' }])),
       [`/collections/${NEWS}/records?filter%5B_slug%5D%5Bin%5D=a&filter%5B_slug%5D%5Bin%5D=b&perspective=latest&fields=_id%2C_slug&limit=100`]: page([{ _id: 'r1', _slug: 'a' }]),
     };
     const { ops, sent } = recorder((_m, path) => answers[path]?.clone() ?? new Response(null, { status: 404 }));
@@ -240,21 +255,19 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('organization を組織の名前と公開の事業者の情報から組み、持ち主のメールアドレスは null にすること', async () => {
     const business = { business_name: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extra_fees: null, contact_on_request: true, disclosure_url: null, tax_status: 'taxable', tax_registration_number: 'T1' };
-    const { ops } = apiOf({ '/organization': json({ id: 'o1', name: '組織', business }) });
+    const { ops } = apiOf({ '/organization': json({ id: 'o1', slug: 'o', name: '組織', business }) });
     expect(await inRun(({ organization }, scope) => organization(scope), ops)).toEqual({ id: 'o1', name: '組織', contactEmail: null, business: { businessName: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extraFees: null, contactOnRequest: true, disclosureUrl: null, taxStatus: 'taxable', taxRegistrationNumber: 'T1' } });
   });
 
   test('readableSchema をインストールが読めるコレクションだけのスキーマと、スキーマから決まる事実から組むこと', async () => {
-    const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
-    const resolved_collections = { [COLLECTION]: { kind: 'standard', title_field: null, publishable: false } };
-    const { ops, paths } = apiOf({ '/schema': json({ schema, revision: 1, resolved_collections }) });
+    const { schema, resolved_collections, ...rest } = schemaOf([{ id: COLLECTION, slug: 'staff' }]);
+    const { ops, paths } = apiOf({ '/schema': json({ schema, resolved_collections, ...rest }) });
     expect(await inRun(({ readableSchema }, scope) => readableSchema(scope), ops)).toEqual({ schema, resolved_collections });
     expect(paths).toEqual(['/schema']);
   });
 
   test('rules を publish_check に組み、段とコレクションが合う規則の問題をコレクションの定義と resolved_collections の事実で点検し、マニフェストの checks に規則のコレクションの宣言のない組み立ては例外にすること', async () => {
-    const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [] }] };
-    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, fields: {} }), '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
+    const { ops } = apiOf({ '/app/collections/staff': json({ id: COLLECTION, slug: 'c', fields: {} }), '/schema': json(schemaOf([{ id: COLLECTION, slug: 'staff' }])) });
     const rule = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ id, label: id, stages, check: ({ row, collection: c, resolved }: { row: Record<string, unknown>; collection: { slug: string }; resolved: { kind: string } }) => [{ path: c.slug, code: id, message: `${String(row.title)}:${resolved.kind}` }] });
     const rules = { staff: [rule('staff_publish', ['publish']), rule('staff_submit', ['submit'])], tag: [rule('tag', ['publish'])] };
     const publish = (stage: 'submit' | 'publish') => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id: COLLECTION, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
@@ -268,8 +281,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   test('publishChecks を publish_check に組み、読めるコレクションが宣言した検査の問題を返し、マニフェストの publish_checks と ID が合わない組み立ては例外にすること', async () => {
-    const schema = { collections: [{ id: COLLECTION, slug: 'staff', fields: [], publish_checks: ['k.meta'] }] };
-    const { ops } = apiOf({ '/schema': json({ schema, resolved_collections: { [COLLECTION]: { kind: 'standard' } } }) });
+    const { ops } = apiOf({ '/schema': json(schemaOf([{ id: COLLECTION, slug: 'staff', publish_checks: ['k.meta'] }])) });
     const check = (id: string, stages: readonly ('submit' | 'publish')[]) => ({ label: id, stages, check: ({ row }: { row: Record<string, unknown> }) => [{ path: '', code: id, message: String(row.title) }] });
     const publishChecks = { 'k.meta': check('k.meta', ['publish']), 'k.other': check('k.other', ['publish']), 'k.submit': check('k.submit', ['submit']) };
     const publish = (stage: 'submit' | 'publish', id = COLLECTION) => ({ trigger: 'check', name: 'publish_check', input: { hook: 'publish_check', stage, collection: { id, slug: 'staff' }, record: { id: 'r1', slug: 'r1' }, values: { title: 't' }, user: { id: 'u', role: 'admin' }, at: 't' } }) as const;
@@ -282,7 +294,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   test('region を、プロジェクトの国、通貨、時間帯から組むこと', async () => {
-    const { ops } = apiOf({ '/settings/general': json({ id: 'p1', name: '店', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy' }) });
+    const { ops } = apiOf({ '/settings/general': json({ ...GENERAL, name: '店' }) });
     expect(await inRun(({ region }, scope) => region(scope), ops)).toEqual({ country: 'JP', currency: 'jpy', timeZone: 'Asia/Tokyo' });
   });
 
@@ -291,9 +303,9 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   /** マニフェストの名前の結び付け（staff と shift と views）を返し、ほかのパスは answer で返す */
   const bound = (answer: (method: string, path: string) => Response) => (method: string, path: string) => {
     const targets: Readonly<Record<string, unknown>> = {
-      '/app/collections/staff': { id: STAFF, fields: { title: 'title_key', status: 'status_key', kind: 'kind_key', code: 'code_key' } },
-      '/app/collections/shift': { id: SHIFT, fields: { start: 'start_key', end: 'end_key', staff: 'staff_key' } },
-      '/app/collections/views': { id: SHIFT, fields: { page: 'page_key', n: 'n_key' } },
+      '/app/collections/staff': { id: STAFF, slug: 'c', fields: { title: 'title_key', status: 'status_key', kind: 'kind_key', code: 'code_key' } },
+      '/app/collections/shift': { id: SHIFT, slug: 'c', fields: { start: 'start_key', end: 'end_key', staff: 'staff_key' } },
+      '/app/collections/views': { id: SHIFT, slug: 'c', fields: { page: 'page_key', n: 'n_key' } },
     };
     if (path.startsWith('/app/collections/')) return path in targets ? json(targets[path]) : new Response(null, { status: 404 });
     return answer(method, path);
@@ -523,7 +535,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       expectTypeOf(found).toEqualTypeOf<Staff | null>();
       return Response.json({ title: found?.title ?? null });
     };
-    const answer = (_m: string, path: string) => (path === '/app/collections/staff' ? json({ id: COLLECTION, fields: { title: 'title_key' } }) : json({ _id: 's1', title_key: 't' }));
+    const answer = (_m: string, path: string) => (path === '/app/collections/staff' ? json({ id: COLLECTION, slug: 'c', fields: { title: 'title_key' } }) : json({ _id: 's1', title_key: 't' }));
     const code = appServerCode({ app: typedApp, create: (ctx) => ({ routes: { title: titleRoute(ctx) } }) });
     expect(await ((await code({ trigger: 'request', request: new Request(`https://w.example${API_BASE}/apps/k/staff/s1/title`) }, recorder(answer).ops)) as Response).json()).toEqual({ title: 't' });
   });
@@ -566,14 +578,18 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   test('payments を公開の API の経路の本人でオファー、購読、支払い、権利、決済のルートに組み、決済の画面の応答を url、pass、expiresAt で返し、本人のない scope は forbidden にすること', async () => {
-    const entitlement = { id: 'ent-1', target_collection: 'course', target_id: 'basic', starts_on: '2000-01-01', ends_on: null, source: 'payment', installation_id: null, key: null, version: 1 };
-    const payment = { id: 'pay-1', offer_id: 'of-1', offer_name: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', tax_category: 'standard', refunded: 0, paid_at: 't', entitlement_id: 'ent-1' };
+    const entitlement = { id: 'ent-1', target_collection: 'course', target_id: 'basic', starts_on: '2000-01-01', ends_on: null, source: 'manual', installation_id: null, key: null, version: 1 };
+    const price = { id: 'pr-1', offer_id: 'of-1', kind: 'one_time', amount: 1000, currency: 'jpy', tax_behavior: 'inclusive', interval: null, entitlement_period: null, state: 'active', lookup_key: 'basic' };
+    const codePrice = { id: 'pr-1', offerId: 'of-1', kind: 'one_time', amount: 1000, currency: 'jpy', taxBehavior: 'inclusive', interval: null, entitlementPeriod: null, state: 'active', lookupKey: 'basic' };
+    const offer = { id: 'of-1', name: '講座', target_collection: 'course', target_id: 'basic', delivery_terms: null, cancellation_terms: null, tax_category: 'standard', state: 'active', version: 1, prices: [price] };
+    const payment = { id: 'pay-1', kind: 'one_time', channel_id: 'ch-1', provider_ref: 'in-1', offer_id: 'of-1', offer_name: '講座', price_id: 'pr-1', end_user_id: 'eu-1', entitlement_id: 'ent-1', subscription_id: null, amount: 1000, currency: 'jpy', tax_category: 'standard', refunded: 0, dispute: null, paid_at: 't', updated_at: 't' };
+    const subscription = { id: 'sub-1', offer_id: 'of-1', offer_name: '講座', tax_category: 'standard', price, status: 'active', current_period_end: 't', cancel_at_period_end: false, entitling: true, created_at: 't' };
     const answers: Readonly<Record<string, unknown>> = {
-      '/offers?filter%5Btarget_collection%5D%5Beq%5D=course&filter%5Btarget_id%5D%5Beq%5D=basic': { data: [{ id: 'of-1', target_collection: 'course', prices: [{ id: 'pr-1', entitlement_period: null }] }], next_cursor: null },
-      '/end-users/eu-1/subscriptions': { data: [{ id: 'sub-1', price_id: 'pr-2', created_at: 't' }], next_cursor: null },
+      '/offers?filter%5Btarget_collection%5D%5Beq%5D=course&filter%5Btarget_id%5D%5Beq%5D=basic': { data: [offer], next_cursor: null },
+      '/end-users/eu-1/subscriptions': { data: [subscription], next_cursor: null },
       '/payment-records?filter%5Bend_user_id%5D%5Beq%5D=eu-1': { data: [payment], next_cursor: null },
       '/end-users/eu-1/entitlements': { data: [entitlement], next_cursor: null },
-      '/settings/general': { id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'jpy' },
+      '/settings/general': GENERAL,
       '/payments:checkout': { url: 'https://pay.example/c', pass: 'p', expires_at: 't' },
       '/payments:open-portal': { url: 'https://pay.example/p', pass: 'q', expires_at: 'u' },
     };
@@ -591,8 +607,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     }, { deliveryRoutes: { pay: { method: 'POST', path: '/pay', callers: ['end_user'], summary: 's', response: { status: 200 } } } }));
     const call = async (endUser: AppDeliveryContext['endUser']) => (await ((await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/pay`, { method: 'POST' }), delivery: { endUser } }, ops)) as Response).json());
     expect(await call({ id: 'eu-1', installationId: 'site-1' })).toEqual([
-      { ok: true, value: [{ id: 'of-1', targetCollection: 'course', prices: [{ id: 'pr-1', entitlementPeriod: null }] }] },
-      { ok: true, value: { subscriptions: [{ id: 'sub-1', priceId: 'pr-2' }], payments: [{ id: 'pay-1', offerId: 'of-1', offerName: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', taxCategory: 'standard', refunded: 0, paidAt: 't', entitlement: { startsOn: '2000-01-01', endsOn: null, active: true } }] } },
+      { ok: true, value: [{ id: 'of-1', name: '講座', targetCollection: 'course', targetId: 'basic', deliveryTerms: null, cancellationTerms: null, taxCategory: 'standard', state: 'active', version: 1, prices: [codePrice] }] },
+      { ok: true, value: { subscriptions: [{ id: 'sub-1', offerId: 'of-1', offerName: '講座', taxCategory: 'standard', price: codePrice, status: 'active', currentPeriodEnd: 't', cancelAtPeriodEnd: false, entitling: true }], payments: [{ id: 'pay-1', offerId: 'of-1', offerName: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', taxCategory: 'standard', refunded: 0, paidAt: 't', entitlement: { startsOn: '2000-01-01', endsOn: null, active: true } }] } },
       { ok: true, value: { url: 'https://pay.example/c', pass: 'p', expiresAt: 't' } },
       { ok: true, value: { url: 'https://pay.example/p', pass: 'q', expiresAt: 'u' } },
     ]);
@@ -722,7 +738,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   test('組み立てで site と settings を読むアプリは、呼び出しごとにプロジェクトとインストールの設定値を引いて組み立てること', async () => {
-    const answer = (_m: string, path: string) => (path === '/settings/general' ? json({ id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 1, country: 'JP', currency: 'JPY' }) : json({ id: 'i1', settings: { label: 'saved' } }));
+    const answer = (_m: string, path: string) => (path === '/settings/general' ? json(GENERAL) : json({ id: 'i1', settings: { label: 'saved' } }));
     const settings = { parse: (input: Readonly<Record<string, unknown>>) => ({ label: String(input.label ?? 'default') }) };
     const created: unknown[] = [];
     const base = runner(({ site, settings: s }) => (created.push([site, s]), async () => {}));
@@ -747,7 +763,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('組み立ての後に初めて site を読んだ呼び出しは失敗し、次の呼び出しから組み立てに引くこと', async () => {
     const zones: string[] = [];
     const code = appServerCode(runner((ctx) => async () => void zones.push(ctx.site.timeZone)));
-    const { ops } = recorder(() => json({ id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 0 }));
+    const { ops } = recorder(() => json({ ...GENERAL, week_start: 0 }));
     await expect(code(RUN_CALL, ops)).rejects.toThrow('code_setup_unread');
     expect(await code(RUN_CALL, ops)).toEqual({ ok: true });
     expect(zones).toEqual(['Asia/Tokyo']);
@@ -766,7 +782,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   test('一覧の行の値はマニフェストの list_values の key ごとの処理で、呼んだ人の資格で読んだ行と viewer_can で値を返し、key と処理の名前の過不足は例外にすること', async () => {
     const values = { mark: async (_ctx: AppContext, list: Readonly<{ collection: string; records: readonly Readonly<{ _id: string }>[]; can: readonly string[] }>) => new Map(list.records.map((r) => [r._id, [list.collection, list.can]])) };
     const list_values = [{ key: 'mark', route: '/list-values/mark' }] as const;
-    const { ops, paths } = apiOf({ [`/collections/${COLLECTION}/records?ids=a&ids=b&limit=2&perspective=latest`]: json({ data: [{ _id: 'a' }] }), '/schema': json({ viewer_can: { [COLLECTION]: ['record.list'] } }) });
+    const { ops, paths } = apiOf({ [`/collections/${COLLECTION}/records?ids=a&ids=b&limit=2&perspective=latest`]: json({ data: [{ _id: 'a' }], next_cursor: null }), '/schema': json({ ...schemaOf([{ id: COLLECTION, slug: 'staff' }]), viewer_can: { [COLLECTION]: ['record.list'] } }) });
     const code = appServerCode(server(() => ({ recordListValues: values }), { manifest: { list_values } }));
     const res = await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/list-values/mark?collection=${COLLECTION}&ids=a&ids=b`) }, ops);
     expect(await (res as Response).json()).toEqual({ values: { a: [COLLECTION, ['record.list']] } });

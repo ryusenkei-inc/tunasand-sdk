@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { drawsCode, drawsFrame, type ManifestUi } from '../internal/screens.ts';
 import { DEFAULT_CURRENCY } from '@tunasand/spec/tax';
+import { isRecord, isText, isTexts } from '../internal/guards.ts';
 
 /* 公開の SDK のエントリポイント app/screen-test: アプリの画面の確かめ（アプリの src/screens.browser.test.ts が読む。Node の試験の道具）
    tunasand build の dist/ の画面の束（ui/index.js）を、画面のホストと同じ文書と CSP の iframe で読み、試験のホストで画面を開いてボタンを押す
@@ -108,7 +109,16 @@ window.addEventListener('message', (e) => {
 export const screenTestHost = (): string => readFileSync(new URL('./screen-test/host.js', import.meta.url), 'utf8');
 
 const distFileOf = (dist: string | URL, path: string): string => readFileSync(`${typeof dist === 'string' ? dist : fileURLToPath(dist)}/${path}`, 'utf8');
-const manifestOf = (dist: string | URL): Manifest => JSON.parse(distFileOf(dist, 'tunasand-app.json')) as Manifest;
+const isOptional = (v: unknown, type: 'string' | 'boolean') => v === undefined || typeof v === type;
+const isUi = (v: unknown): v is ManifestUi =>
+  isRecord(v) && isText(v.slot) && ['key', 'url', 'collection', 'area'].every((k) => isOptional(v[k], 'string')) && ['frame', 'list'].every((k) => isOptional(v[k], 'boolean'));
+const isSources = (v: unknown): v is FrameScreen['sources'] => isRecord(v) && (v.script === undefined || isTexts(v.script)) && (v.frame === undefined || isTexts(v.frame));
+const manifestOf = (dist: string | URL): Manifest => {
+  const manifest: unknown = JSON.parse(distFileOf(dist, 'tunasand-app.json'));
+  if (!isRecord(manifest)) return {};
+  const { ui, screen_sources } = manifest;
+  return { ...(Array.isArray(ui) && { ui: ui.filter(isUi) }), ...(isSources(screen_sources) && { screen_sources }) };
+};
 
 /** ワークスペースと画面のホストの応答を置き、試験のホストを開く（画面のコードの画面） */
 export async function routeScreens(page: ScreenPage, input: ScreenTestInput): Promise<void> {
@@ -126,15 +136,24 @@ export async function routeScreens(page: ScreenPage, input: ScreenTestInput): Pr
   await page.goto(`${WORKSPACE}/`);
 }
 
-type ScreenLog = Readonly<{ sessions: boolean; previews: number; renders: number; problems: readonly unknown[]; requests: readonly Readonly<{ kind: string; payload: Readonly<{ path?: unknown }> }>[] }>;
-type HostWindow = Readonly<{
-  screenLog: ScreenLog;
-  openScreen: (screen: string, slot: string, dialog: boolean, id: string | null, section: boolean) => Promise<void>;
-  buttons: () => string[];
-  steps: () => string[];
-  press: (label: string) => boolean;
-  select: (id: string) => boolean;
-}>;
+type ScreenLog = Readonly<{ sessions: boolean; previews: number; renders: number; problems: readonly unknown[]; requests: readonly Readonly<{ kind: string; path: unknown }>[] }>;
+
+/** 試験のホストの window の関数を呼んだ値（関数でなければ undefined） */
+const hostCall = (page: ScreenPage, name: 'openScreen' | 'buttons' | 'steps' | 'press' | 'select', args: readonly unknown[]): Promise<unknown> =>
+  page.evaluate(([n, a]): unknown => {
+    const fn: unknown = Reflect.get(window, n);
+    return typeof fn === 'function' ? Reflect.apply(fn, window, a) : undefined;
+  }, [name, args] as const);
+
+/** 試験のホストの window の値 */
+const hostValue = (page: ScreenPage, name: 'screenLog' | 'frameLog'): Promise<unknown> => page.evaluate((n): unknown => Reflect.get(window, n), name);
+
+const EMPTY_LOG: ScreenLog = { sessions: false, previews: 0, renders: 0, problems: [], requests: [] };
+const screenLogOf = (v: unknown): ScreenLog => {
+  if (!isRecord(v) || typeof v.sessions !== 'boolean' || typeof v.previews !== 'number' || typeof v.renders !== 'number' || !Array.isArray(v.problems) || !Array.isArray(v.requests)) return EMPTY_LOG;
+  const requests = v.requests.filter(isRecord).map((r) => ({ kind: String(r.kind), path: isRecord(r.payload) ? r.payload.path : undefined }));
+  return { sessions: v.sessions, previews: v.previews, renders: v.renders, problems: v.problems, requests };
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -145,8 +164,10 @@ async function until(check: () => Promise<boolean>): Promise<boolean> {
 }
 
 /** 今の木の一覧（ボタンのラベル、流れの段）から、まだ操作していない先頭 */
-const nextOf = async (page: ScreenPage, list: 'buttons' | 'steps', done: ReadonlySet<string>): Promise<string | undefined> =>
-  (await page.evaluate((name) => (window as unknown as HostWindow)[name](), list)).find((x) => !done.has(x));
+async function nextOf(page: ScreenPage, list: 'buttons' | 'steps', done: ReadonlySet<string>): Promise<string | undefined> {
+  const names = await hostCall(page, list, []);
+  return (isTexts(names) ? names : []).find((x) => !done.has(x));
+}
 
 /** API の依頼の経路の問題（/ で始まる相対の経路で、/v0/ なし） */
 const pathProblems = (at: string, paths: readonly unknown[]) => paths.filter((path) => !/^\/(?!v0\/)/.test(String(path))).map((path) => `${at}: request_path ${String(path)}`);
@@ -154,11 +175,11 @@ const pathProblems = (at: string, paths: readonly unknown[]) => paths.filter((pa
 /** 画面のコードの画面の問題（開けない、描き直さない、ホストの検査、ボタンの依頼、依頼の経路） */
 async function codeScreenProblems(page: ScreenPage, screens: readonly CodeScreen[]): Promise<string[]> {
   const problems: string[] = [];
-  const log = () => page.evaluate(() => (window as unknown as HostWindow).screenLog, undefined);
+  const log = async () => screenLogOf(await hostValue(page, 'screenLog'));
   for (const s of screens) {
     for (const id of [null, 'r1']) {
       const at = `${s.screen} ${String(id)}`;
-      await page.evaluate(([screen, slot, dialog, record, section]) => (window as unknown as HostWindow).openScreen(screen, slot, dialog, record, section), [s.screen, s.slot, s.dialog, id, s.section] as const);
+      await hostCall(page, 'openScreen', [s.screen, s.slot, s.dialog, id, s.section]);
       if (!(await until(async () => (await log()).renders > 0))) {
         problems.push(`${at}: not_rendered`);
         continue;
@@ -176,20 +197,20 @@ async function codeScreenProblems(page: ScreenPage, screens: readonly CodeScreen
       for (let label = await nextOf(page, 'buttons', pressed); label !== undefined; label = await nextOf(page, 'buttons', pressed)) {
         pressed.add(label);
         const { requests, previews } = await log();
-        if (!(await page.evaluate((l) => (window as unknown as HostWindow).press(l), label))) continue;
+        if ((await hostCall(page, 'press', [label])) !== true) continue;
         if (!(await until(async () => { const now = await log(); return now.requests.length > requests.length || now.previews > previews; }))) problems.push(`${at} ${label}: no_request`);
       }
       const selected = new Set<string>();
       for (let step = await nextOf(page, 'steps', selected); step !== undefined; step = await nextOf(page, 'steps', selected)) {
         selected.add(step);
         const before = (await log()).renders;
-        if (!(await page.evaluate((i) => (window as unknown as HostWindow).select(i), step))) continue;
+        if ((await hostCall(page, 'select', [step])) !== true) continue;
         if (!(await until(async () => (await log()).renders > before))) problems.push(`${at} ${step}: not_rerendered`);
       }
       const done = await log();
       if (!done.sessions) problems.push(`${at}: no_sessions`);
       problems.push(...done.problems.map((p) => `${at}: tree ${JSON.stringify(p)}`));
-      problems.push(...pathProblems(at, done.requests.filter((r) => r.kind === 'request').map((r) => r.payload.path)));
+      problems.push(...pathProblems(at, done.requests.filter((r) => r.kind === 'request').map((r) => r.path)));
     }
   }
   return problems;
@@ -227,8 +248,9 @@ async function frameScreenProblems(browser: ScreenBrowser, input: ScreenTestInpu
         await buttons.nth(i).click({ timeout: 5000 });
         await sleep(100);
       }
-      const requests = await page.evaluate(() => (window as unknown as { frameLog: { requests: { path: unknown }[] } }).frameLog.requests, undefined);
-      problems.push(...pathProblems(at, requests.map((r) => r.path)));
+      const frameLog = await hostValue(page, 'frameLog');
+      const requests = isRecord(frameLog) && Array.isArray(frameLog.requests) ? frameLog.requests : [];
+      problems.push(...pathProblems(at, requests.map((r: unknown) => (isRecord(r) ? r.path : undefined))));
     }
     problems.push(...errors.map((e) => `${at}: page_error ${e}`));
     await page.close();

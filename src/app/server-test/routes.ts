@@ -102,10 +102,11 @@ function routeCallOf<R extends Readonly<Record<string, RouteShape>>, X extends o
  * - context は経路の処理の文脈の一部。渡さない scope は testScope()、caller は null、workspace と egress は呼ぶと server_test_port_unset の例外
  * - handlers にない名前を呼ぶと server_test_route_unset の例外（route が名前）
  */
-export function serverTestRoutes<R extends AppRouteDeclarations>(declarations: R, handlers: { readonly [K in keyof R]?: AppRouteHandler<R[K]> }, context: Partial<AppContext> = {}): ServerTestRouteCall<R> {
+export function serverTestRoutes<R extends AppRouteDeclarations>(declarations: R, handlers: { readonly [K in keyof R]?: AppRouteHandler<R[K]> }, context?: Partial<AppContext>): ServerTestRouteCall<R>;
+// 処理の入力の型は宣言の zod の出力で、呼び出しは同じ宣言で検査した値を渡す
+export function serverTestRoutes(declarations: AppRouteDeclarations, handlers: Readonly<Record<string, BoundHandler<AppContext> | undefined>>, context: Partial<AppContext> = {}): unknown {
   const base: AppContext = { scope: testScope(), caller: null, workspace: { fetch: callUnset('workspace', 'fetch') }, egress: callUnset('egress'), ...context };
-  // 処理の入力の型は宣言の zod の出力で、呼び出しは同じ宣言で検査した値を渡す
-  return routeCallOf(declarations, handlers as Readonly<Record<string, BoundHandler<AppContext> | undefined>>, base);
+  return routeCallOf(declarations, handlers, base);
 }
 
 /**
@@ -113,8 +114,9 @@ export function serverTestRoutes<R extends AppRouteDeclarations>(declarations: R
  * - 入力の検査と例外は serverTestRoutes と同じ
  * - context は経路の処理の文脈の一部。渡さない scope と appScope は testScope()、endUser は null、visible は呼ぶと server_test_port_unset の例外
  */
-export function serverTestDeliveryRoutes<R extends AppDeliveryRouteDeclarations>(declarations: R, handlers: { readonly [K in keyof R]?: AppDeliveryRouteHandler<R[K]> }, context: Partial<AppDeliveryContext> = {}): ServerTestRouteCall<R> {
+export function serverTestDeliveryRoutes<R extends AppDeliveryRouteDeclarations>(declarations: R, handlers: { readonly [K in keyof R]?: AppDeliveryRouteHandler<R[K]> }, context?: Partial<AppDeliveryContext>): ServerTestRouteCall<R>;
+export function serverTestDeliveryRoutes(declarations: AppDeliveryRouteDeclarations, handlers: Readonly<Record<string, BoundHandler<AppDeliveryContext> | undefined>>, context: Partial<AppDeliveryContext> = {}): unknown {
   const scope = testScope();
   const base: AppDeliveryContext = { scope, appScope: scope, endUser: null, visible: callUnset('visible'), ...context };
-  return routeCallOf(declarations, handlers as Readonly<Record<string, BoundHandler<AppDeliveryContext> | undefined>>, base);
+  return routeCallOf(declarations, handlers, base);
 }

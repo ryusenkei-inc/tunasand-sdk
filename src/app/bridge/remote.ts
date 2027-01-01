@@ -376,7 +376,9 @@ export const REMOTE_COMPONENTS = {
 export type RemoteComponentName = keyof typeof REMOTE_COMPONENTS;
 
 /** 部品の名前の一覧 */
-export const REMOTE_COMPONENT_NAMES = Object.keys(REMOTE_COMPONENTS) as readonly RemoteComponentName[];
+export const REMOTE_COMPONENT_NAMES: readonly RemoteComponentName[] = Object.keys(REMOTE_COMPONENTS).filter((n): n is RemoteComponentName => Object.hasOwn(REMOTE_COMPONENTS, n));
+
+const COMPONENT_SPECS: ReadonlyMap<string, RemoteComponent> = new Map(Object.entries(REMOTE_COMPONENTS));
 
 const ELEMENT_NAMES: ReadonlyMap<string, RemoteComponentName> = new Map(REMOTE_COMPONENT_NAMES.map((n) => [remoteElementOf(n), n]));
 
@@ -538,9 +540,9 @@ export function remoteTreeProblem(root: unknown, rules: RemoteTreeRules): Remote
   const walk = (node: unknown, path: string, depth: number, parent: RemoteComponent | null, stacks = 0, editor = false): RemoteTreeProblem | null => {
     if (++nodes > REMOTE_TREE_LIMIT.nodes || depth > REMOTE_TREE_LIMIT.depth) return { code: 'too_large', path };
     if (typeof node === 'string') return parent && parent.children !== 'none' && isText(node) ? null : { code: 'invalid', path };
-    if (!isRecord(node) || typeof node.type !== 'string' || !Object.hasOwn(REMOTE_COMPONENTS, node.type) || !isRecord(node.props) || !Array.isArray(node.children)) return { code: 'invalid', path };
+    const spec = isRecord(node) && typeof node.type === 'string' ? COMPONENT_SPECS.get(node.type) : undefined;
+    if (!spec || !isRecord(node) || typeof node.type !== 'string' || !isRecord(node.props) || !Array.isArray(node.children)) return { code: 'invalid', path };
     if (Object.keys(node).some((k) => k !== 'type' && k !== 'props' && k !== 'children')) return { code: 'invalid', path };
-    const spec: RemoteComponent = REMOTE_COMPONENTS[node.type as RemoteComponentName];
     if (parent && !parent.slots?.includes(node.type)) {
       const allowed = parent.children;
       if (allowed === 'none' || allowed === 'text' || (allowed === 'nodes' ? ROOT_ONLY.has(node.type) : !allowed.includes(node.type))) return { code: 'invalid', path };

@@ -1,15 +1,15 @@
 /* 公開の SDK のエントリポイント app/manifest: アプリのマニフェストの文書（tunasand-app.json）の型と、登録の形への変換（Node の道具とビルド）
    型は本体が書き出す文書 openapi/app.json から生成する。文書の検査は本体が登録のときに行う */
 
-import type * as Gen from '../gen/app/types.gen.ts';
+import type * as gen from '../gen/app/types.gen.ts';
 import type { Immutable } from '../internal/immutable.ts';
 
 /** 読む側のマニフェスト（表示の文字列を本体に置いた形） */
-export type AppManifest = Immutable<Gen.AppManifest>;
+export type AppManifest = Immutable<gen.AppManifest>;
 /** 登録と保存のマニフェスト（表示の文字列を言語ごとの塊 ja、en に置いた形） */
-export type AppManifestDocument = Immutable<Gen.AppManifestDocument>;
+export type AppManifestDocument = Immutable<gen.AppManifestDocument>;
 /** 言語ごとの表示の文字列の塊 */
-type AppManifestText = Immutable<Gen.AppManifestText>;
+type AppManifestText = Immutable<gen.AppManifestText>;
 
 type Json = Readonly<Record<string, unknown>>;
 type TextTable = Readonly<Record<string, string>>;
@@ -35,8 +35,10 @@ const fieldLabels = (fields: readonly Json[], prefix = ''): (readonly [string, s
 const unlabeledFields = (fields: readonly Json[]): Json[] => fields.map((f) => ({ ...without(f, ['label']), ...(Array.isArray(f.fields) && { fields: unlabeledFields(records(f.fields)) }) }));
 
 /** 読む側の形から登録と保存の形（アプリのビルドが tunasand-app.json に書く） */
-export function manifestDocumentOf(manifest: AppManifest): AppManifestDocument {
-  const { label, description, targets, audit_actions, problems, en, permissions, ui, end_user_ui, settings, collections, ...rest } = manifest as Json & AppManifest;
+export function manifestDocumentOf(manifest: AppManifest): AppManifestDocument;
+// 変換は Json の上で項目を移すだけで、文書の検査は本体が登録のときに行う
+export function manifestDocumentOf(manifest: AppManifest): unknown {
+  const { label, description, targets, audit_actions, problems, en, permissions, ui, end_user_ui, settings, collections, ...rest } = manifest;
   const ja = compact({
     label,
     description,
@@ -58,5 +60,5 @@ export function manifestDocumentOf(manifest: AppManifest): AppManifestDocument {
     ...(collections && { collections: records(collections).map((c) => ({ ...without(c, ['label', 'fields']), fields: unlabeledFields(records(c.fields)) })) }),
     ja,
     ...(en && (en.targets || en.problems) && { en: compact({ targets: en.targets, problems: en.problems }) }),
-  }) as unknown as AppManifestDocument;
+  });
 }

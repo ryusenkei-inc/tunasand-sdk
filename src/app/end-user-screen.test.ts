@@ -4,7 +4,7 @@ import { API_BASE } from '../internal/apiBase.ts';
 
 const EMBED = 'https://inst1--embed.example';
 const SITE = 'https://example.jp';
-const SERVED = { url: EMBED, screens: [{ key: 'booking', label: '予約', paths: ['/', '/slots/:id'], events: ['booking.booked'] }] };
+const SERVED = { name: 'booking', url: EMBED, screens: [{ key: 'booking', label: '予約', paths: ['/', '/slots/:id'], events: ['booking.booked'] }] };
 
 type Listener = (e: MessageEvent) => void;
 

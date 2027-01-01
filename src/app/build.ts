@@ -1,4 +1,6 @@
 import type { SiteErrorStatus, SiteHeaderRule, SiteMediaRule, SiteRedirectRule } from '../gen/app/types.gen.ts';
+import { SiteHeaderRuleShape, SiteMediaRuleShape, SiteRedirectRuleShape } from '../gen/app/shapes.gen.ts';
+import { isRecord } from '../internal/guards.ts';
 export { sitePathOf } from '../cli/artifact/format/siteIndex.ts';
 
 /* 公開の SDK のエントリポイント app/build: ビルドの出力の場所（tunasand-build.json）と、そのパスの正規の形 sitePathOf。フレームワークのアダプターか、サイトが書き、tunasand site build が読む */
@@ -44,20 +46,27 @@ export type SiteBuild = Readonly<{
 export type Reviewed = Readonly<{ problem: string; code: string; reason: string }>;
 
 const KEYS = ['version', 'entry', 'server', 'client', 'pages', 'errors', 'immutable', 'origins', 'reviewed', 'known', 'migrations', 'rules'];
-const isStrings = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((s) => typeof s === 'string' && s !== ''));
-const isMap = (v: unknown) => v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((s) => typeof s === 'string'));
-const REVIEW_KEYS = ['problem', 'code', 'reason'];
-const isReviews = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((r: unknown) => isMap(r) && typeof r === 'object'
-  && Object.keys(r as object).sort().join() === [...REVIEW_KEYS].sort().join() && Object.values(r as Record<string, string>).every((s) => s.trim() !== '')));
-const isInside = (v: unknown) => typeof v === 'string' && v !== '' && !/^[/\\]|^[A-Za-z]:|\\/.test(v) && !v.split('/').includes('..');
+const REVIEW_KEYS = ['code', 'problem', 'reason'];
+const optional =
+  <T>(is: (v: unknown) => v is T) =>
+  (v: unknown): v is T | undefined =>
+    v === undefined || is(v);
+const listOf =
+  <T>(is: (v: unknown) => v is T) =>
+  (v: unknown): v is readonly T[] =>
+    Array.isArray(v) && v.every(is);
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const isTextMap = (v: unknown): v is Readonly<Record<string, string>> => isRecord(v) && Object.values(v).every((s) => typeof s === 'string');
+const isReview = (r: unknown): r is Reviewed => isTextMap(r) && Object.keys(r).sort().join() === REVIEW_KEYS.join() && Object.values(r).every((s) => s.trim() !== '');
+const isInside = (v: unknown): v is string => typeof v === 'string' && v !== '' && !/^[/\\]|^[A-Za-z]:|\\/.test(v) && !v.split('/').includes('..');
+// 規則の値の意味は、成果物の索引の検査が確かめる
+const isRules = (v: unknown): v is SiteBuildRules =>
+  isRecord(v) && optional(listOf(SiteHeaderRuleShape.is))(v.headers) && optional(listOf(SiteRedirectRuleShape.is))(v.redirects) && optional(listOf(SiteMediaRuleShape.is))(v.media);
+
+const isSiteBuild = (b: unknown): b is SiteBuild =>
+  isRecord(b) && Object.keys(b).every((k) => KEYS.includes(k)) && b.version === 1 && isInside(b.entry) && isInside(b.server) && optional(isInside)(b.client) && optional(isInside)(b.migrations) &&
+  optional(isTextMap)(b.pages) && optional(isTextMap)(b.errors) && optional(listOf(isText))(b.immutable) && optional(listOf(isText))(b.origins) &&
+  optional(listOf(isReview))(b.reviewed) && optional(listOf(isReview))(b.known) && optional(isRules)(b.rules);
 
 /** 読んだ値（正しくなければ null） */
-export function siteBuildOf(value: unknown): SiteBuild | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const b = value as Record<string, unknown>;
-  if (Object.keys(b).some((k) => !KEYS.includes(k)) || b.version !== 1) return null;
-  if (![b.entry, b.server].every(isInside) || [b.client, b.migrations].some((d) => d !== undefined && !isInside(d))) return null;
-  // 規則の中身は、成果物の索引の検査が確かめる
-  if (b.rules !== undefined && (typeof b.rules !== 'object' || b.rules === null || Array.isArray(b.rules))) return null;
-  return isMap(b.pages) && isMap(b.errors) && isStrings(b.immutable) && isStrings(b.origins) && isReviews(b.reviewed) && isReviews(b.known) ? (value as SiteBuild) : null;
-}
+export const siteBuildOf = (value: unknown): SiteBuild | null => (isSiteBuild(value) ? value : null);

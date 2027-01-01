@@ -37,6 +37,7 @@ export function screenRuntime(win: ScreenRuntimeWindow, options: ScreenRuntimeOp
   let port: ScreenRuntimePort | null = null;
   let seq = 0;
   let token: string | null = null;
+  const isFields = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
   const ask = (kind: string, payload: unknown = null): Promise<Record<string, unknown>> =>
     new Promise((resolve) => {
@@ -49,35 +50,37 @@ export function screenRuntime(win: ScreenRuntimeWindow, options: ScreenRuntimeOp
   const identify = async (): Promise<boolean> => {
     if (token) return true;
     const reply = await ask('identity');
-    const result = reply.result as { token?: string } | null;
-    if (reply.ok && result?.token) token = result.token;
+    const { result } = reply;
+    if (reply.ok && isFields(result) && typeof result.token === 'string' && result.token) token = result.token;
     return token !== null;
   };
 
-  const call: ScreenRuntime['call'] = async <T extends object>(method: string, path: `/${string}`, body?: unknown, headers: Record<string, string> = {}) => {
+  // 応答の本文の形 T は、呼ぶ側が経路の出力の宣言から決める
+  function call<T extends object = Record<string, unknown>>(method: string, path: `/${string}`, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; json: T }>;
+  async function call(method: string, path: `/${string}`, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: unknown }> {
     try {
       const res = await win.fetch(`${apiBase}${path}`, {
         method,
         headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body !== undefined && { 'content-type': 'application/json' }), ...(method !== 'GET' && { 'idempotency-key': randomHex() }), ...headers },
         ...(body !== undefined && { body: JSON.stringify(body) }),
       });
-      return { status: res.status, json: ((await res.json().catch(() => ({}))) ?? {}) as T };
+      return { status: res.status, json: (await res.json().catch(() => ({}))) ?? {} };
     } catch {
-      return { status: 0, json: {} as T };
+      return { status: 0, json: {} };
     }
-  };
+  }
 
   win.addEventListener('message', (e) => {
-    const d = e.data as Record<string, unknown> | null;
-    if (e.source !== win.parent || !d || d.ns !== options.namespace || d.kind !== 'init' || d.nonce !== nonce || !e.ports[0] || port) return;
+    const d = e.data;
+    if (e.source !== win.parent || !isFields(d) || d.ns !== options.namespace || d.kind !== 'init' || d.nonce !== nonce || !e.ports[0] || port) return;
     port = e.ports[0];
     port.onmessage = (m) => {
-      const r = m.data as Record<string, unknown> | null;
-      if (!r || r.ns !== options.namespace || typeof r.id !== 'number') return;
+      const r = m.data;
+      if (!isFields(r) || r.ns !== options.namespace || typeof r.id !== 'number') return;
       waiting.get(r.id)?.(r);
       waiting.delete(r.id);
     };
-    start((d.context as Record<string, unknown> | undefined) ?? {});
+    start(isFields(d.context) ? { ...d.context } : {});
   });
   win.parent.postMessage({ ns: options.namespace, v: options.version, kind: 'hello', nonce }, '*');
 

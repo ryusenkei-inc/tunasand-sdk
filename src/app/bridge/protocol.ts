@@ -16,6 +16,7 @@ import { AppRouteMethodSchema, EmbedSlotSchema, FileAudienceSchema, SettingsArea
 import { ManageCheckSchema } from '../../gen/workspace/schemas.gen.ts';
 import type { ManageCheck, SettingsArea } from '../../gen/workspace/types.gen.ts';
 import { manageTarget, settingsTarget } from '../../workspace/targets.ts';
+import { isRecord } from '../../internal/guards.ts';
 
 /** メッセージの名前の頭（外に見える識別子、改名はここだけ） */
 export const BRIDGE_NAMESPACE = 'tunasand.bridge';
@@ -354,8 +355,7 @@ export type BridgeError = (typeof BRIDGE_ERRORS)[number];
 export const isBridgeNonce = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(v);
 
 /** 名前の頭と版を持つ値か */
-export const isBridgeMessage = (data: unknown): data is Readonly<{ ns: string; v: number }> =>
-  !!data && typeof data === 'object' && (data as { ns?: unknown }).ns === BRIDGE_NAMESPACE && typeof (data as { v?: unknown }).v === 'number';
+export const isBridgeMessage = (data: unknown): data is Readonly<Record<string, unknown> & { ns: string; v: number }> => isRecord(data) && data.ns === BRIDGE_NAMESPACE && typeof data.v === 'number';
 
 /* 深いリンクのパス: メニューのページの登録の URL の下だけ（先頭の /、..、\、空の区切り、スキームを許さない、クエリは可、ハッシュは不可） */
 const PATH_CHARS = /^[A-Za-z0-9\-._~!$&'()*+,;=:@/%?]*$/;

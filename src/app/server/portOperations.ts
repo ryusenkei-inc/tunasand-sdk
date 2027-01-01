@@ -47,7 +47,7 @@ function withoutFiles(value: unknown, files: Files): unknown {
   }
   if (value instanceof Uint8Array) {
     const name = `f${files.size}`;
-    files.set(name, new Blob([value as Uint8Array<ArrayBuffer>]));
+    files.set(name, new Blob([new Uint8Array(value)]));
     return { $bytes: name };
   }
   if (Array.isArray(value)) return value.map((v) => withoutFiles(v, files));

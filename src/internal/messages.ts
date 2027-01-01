@@ -14,6 +14,12 @@ type MessageParams<S extends string> = ICUArgs<S, { ICUArgument: ParamValue; ICU
 /** 取り出しの引数（差し込みがなければ省く） */
 export type ParamsArg<S extends string> = keyof MessageParams<S> extends never ? [] : [params: MessageParams<S>];
 
+/** 取り出しの引数の差し込みの値（差し込みの値は ParamValue の表） */
+export function paramsOf<S extends string>(params: ParamsArg<S>): Params;
+export function paramsOf(params: readonly Params[]): Params {
+  return params[0] ?? {};
+}
+
 /** 文言を1つ書式にする */
 export function formatMessage(message: string, params: Params = {}, locale: Locale = 'ja'): string {
   return createTranslator({ locale, messages: { m: message } })('m', params);
@@ -25,7 +31,7 @@ export type Problem = Readonly<{ code: string; params: Params }>;
 /** 文言の表 messages のキーと差し込みで問題を作る関数（差し込みの不足は型の誤り） */
 export const problemFactory =
   <M extends Readonly<Record<string, string>>>(_messages: M) =>
-  <K extends keyof M & string>(code: K, ...params: ParamsArg<M[K]>): Problem => ({ code, params: (params[0] ?? {}) as Params });
+  <K extends keyof M & string>(code: K, ...params: ParamsArg<M[K]>): Problem => ({ code, params: paramsOf(params) });
 
 /** 問題の英語の既定の文 */
 export const problemText = (p: Problem): string => (Object.keys(p.params).length ? `${p.code} ${JSON.stringify(p.params)}` : p.code);

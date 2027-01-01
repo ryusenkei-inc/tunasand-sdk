@@ -18,7 +18,7 @@ import type { RemoteConnection } from '@remote-dom/core';
 import { type ComponentType, createElement, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { BridgeTarget } from './bridge/protocol.ts';
-import { REMOTE_COMPONENTS, REMOTE_FORMATS, REMOTE_FRAME_MS, type RemoteComponentName, type RemoteCondition, type RemoteEventValue, remoteElementOf } from './bridge/remote.ts';
+import { REMOTE_COMPONENT_NAMES, REMOTE_COMPONENTS, REMOTE_FORMATS, REMOTE_FRAME_MS, type RemoteComponentName, type RemoteCondition, type RemoteEventValue, remoteElementOf } from './bridge/remote.ts';
 import { type Bridge, BridgeConnectError, connectBridgePort, type PortBridge } from './bridge/port.ts';
 import { screenElement } from './screen/bridge.ts';
 import { screenQueryClient } from './screen/query.ts';
@@ -64,16 +64,17 @@ export type RemoteProps<N extends RemoteComponentName> = ShapeOf<(typeof REMOTE_
 const propNamesOf = (spec: Spec): readonly string[] => Object.keys(spec.props);
 
 /** 部品の React の部品（属性はカスタム要素のプロパティに書き、HTML の属性にしない） */
-function remoteComponent<N extends RemoteComponentName>(name: N): ComponentType<RemoteProps<N>> {
+function remoteComponent<N extends RemoteComponentName>(name: N): ComponentType<RemoteProps<N>>;
+// 属性の型 RemoteProps<N> は部品の定義から決まり、描くときはカスタム要素のプロパティに名前ごとに写すだけ
+function remoteComponent(name: RemoteComponentName): ComponentType<Readonly<Record<string, unknown>> & Readonly<{ children?: ReactNode }>> {
   const tag = remoteElementOf(name);
   const names = propNamesOf(REMOTE_COMPONENTS[name]);
-  const Component = (props: RemoteProps<N>) => {
+  const Component = (given: Readonly<Record<string, unknown>> & Readonly<{ children?: ReactNode }>) => {
     const ref = useRef<HTMLElement>(null);
-    const given = props as Readonly<Record<string, unknown>> & { children?: ReactNode };
     useLayoutEffect(() => {
-      const element = ref.current as unknown as Record<string, unknown> | null;
+      const element = ref.current;
       if (!element) return;
-      for (const key of names) if (element[key] !== given[key]) element[key] = given[key];
+      for (const key of names) if (Reflect.get(element, key) !== given[key]) Reflect.set(element, key, given[key]);
     });
     return createElement(tag, { ref }, given.children);
   };
@@ -83,7 +84,7 @@ function remoteComponent<N extends RemoteComponentName>(name: N): ComponentType<
 
 /** カスタム要素の登録（同じ文書で1回） */
 function defineElements(registry: CustomElementRegistry): void {
-  for (const name of Object.keys(REMOTE_COMPONENTS) as RemoteComponentName[]) {
+  for (const name of REMOTE_COMPONENT_NAMES) {
     const tag = remoteElementOf(name);
     if (registry.get(tag)) continue;
     const properties = Object.fromEntries(propNamesOf(REMOTE_COMPONENTS[name]).map((p) => [p, { type: Object, attribute: false, event: false }]));

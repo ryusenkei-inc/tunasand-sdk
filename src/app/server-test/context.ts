@@ -1,4 +1,5 @@
 import type { AppDefinition, AppScope, AppServerContext } from '../server.ts';
+import { newAppScope } from '../server/scope.ts';
 import { memoryEvents, memoryFiles, memoryNotify, memoryState } from './ports.ts';
 import { memoryRecords } from './records.ts';
 
@@ -17,7 +18,7 @@ type PortPart<P> = P extends (...args: never[]) => unknown ? P : { readonly [K i
 export type ServerTestPorts<A extends AppDefinition = AppDefinition> = { readonly [K in keyof AppServerContext<A>]?: K extends ContextValue ? AppServerContext<A>[K] : PortPart<AppServerContext<A>[K]> };
 
 /** 試験の呼び出しの scope（口の偽は scope を読まない） */
-export const testScope = (): AppScope => ({}) as AppScope;
+export const testScope = (): AppScope => newAppScope();
 
 /** 既定のサイトの設定（Asia/Tokyo、週の始まりは月曜） */
 const TEST_SITE: AppServerContext['site'] = { id: 'site-test', name: 'test', timeZone: 'Asia/Tokyo', weekStart: 1 };
@@ -48,10 +49,12 @@ function portPartOf(port: string, given: object, path: readonly string[] = []): 
  * - 口はメソッドの一部を渡せ（入れ子の mail.domains ほかも一部）、渡さないメソッドを読むと server_test_port_unset の例外（port が口、method が口の中の道）
  * - ほかの渡さない口を読むと、server_test_port_unset の例外（port が名前）。使う口だけを渡す
  */
-export function serverTestContext<S, C extends Record<never, never> = Record<never, never>>(app: Definition<S, C>, ports: ServerTestPorts<Definition<S, C>> = {}): AppServerContext<Definition<S, C>> {
+export function serverTestContext<S, C extends Record<never, never> = Record<never, never>>(app: Definition<S, C>, ports?: ServerTestPorts<Definition<S, C>>): AppServerContext<Definition<S, C>>;
+// 渡さない口とメソッドは読んだ時に例外にするので、型は AppServerContext のままにする
+export function serverTestContext<S>(app: Definition<S, Record<never, never>>, ports: ServerTestPorts<Definition<S, Record<never, never>>> = {}): unknown {
   const settings = (): S => ports.settings ?? app.settings.parse({});
-  const given: ServerTestPorts<Definition<S, C>> = {
-    records: memoryRecords<C>(),
+  const given: ServerTestPorts<Definition<S, Record<never, never>>> = {
+    records: memoryRecords(),
     state: memoryState(),
     events: memoryEvents(),
     notify: memoryNotify(),
@@ -61,7 +64,6 @@ export function serverTestContext<S, C extends Record<never, never> = Record<nev
     ...ports,
   };
   const context = Object.fromEntries(Object.entries(given).map(([key, value]) => [key, !contextValues.has(key) && isPort(value) ? portPartOf(key, value) : value]));
-  // 渡さない口とメソッドは読んだ時に例外にするので、型は AppServerContext のままにする
   return new Proxy(context, {
     get: (target, key) => {
       if (key in target) return Reflect.get(target, key);
@@ -69,5 +71,5 @@ export function serverTestContext<S, C extends Record<never, never> = Record<nev
       if (typeof key === 'symbol' || key === 'then') return undefined;
       return portUnset({ port: key });
     },
-  }) as AppServerContext<Definition<S, C>>;
+  });
 }

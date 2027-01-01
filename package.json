@@ -185,10 +185,10 @@
     }
   },
   "scripts": {
-    "build": "openapi-ts && node scripts/generate-rich-text.ts && tsdown && node scripts/check-dist.ts",
-    "prepare": "openapi-ts && node scripts/generate-rich-text.ts",
+    "build": "openapi-ts && node scripts/generate-rich-text.ts && node scripts/generate-shapes.ts && tsdown && node scripts/check-dist.ts",
+    "prepare": "openapi-ts && node scripts/generate-rich-text.ts && node scripts/generate-shapes.ts",
     "prepublishOnly": "pnpm run build",
-    "typecheck": "openapi-ts && node scripts/generate-rich-text.ts && tsc && tsc -p tsconfig.config.json",
+    "typecheck": "openapi-ts && node scripts/generate-rich-text.ts && node scripts/generate-shapes.ts && tsc && tsc -p tsconfig.config.json",
     "test": "vitest run",
     "check:pack": "node scripts/check-pack.ts"
   },

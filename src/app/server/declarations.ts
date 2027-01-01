@@ -87,7 +87,7 @@ import type {
   SubscriptionChangeTiming,
   SubscriptionReflection,
 } from '../ports.ts';
-import type * as Gen from '../../gen/app/types.gen.ts';
+import type * as gen from '../../gen/app/types.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import type { CodeFetchInit } from '../code.ts';
 import type { AppManifest } from '../manifest.ts';
@@ -144,7 +144,6 @@ import type {
   AppRouteArea,
   AppRouteCredentials,
   AppRouteMethod,
-  AppRow,
   AppScheduleCall,
   AppSettingRowField,
   AppSignatureEncoding,
@@ -177,10 +176,10 @@ import type { CALENDAR_PORT, HOSTING_PORT, IMAGE_GENERATION_PORT, MESSAGE_PORT, 
 import type { API_BASE } from '../../internal/apiBase.ts';
 
 /** 受信の処理の結果（undefined は何もしない） */
-export type AppInboundOutcome = Immutable<Gen.AppInboundOutcome> | undefined;
+export type AppInboundOutcome = Immutable<gen.AppInboundOutcome> | undefined;
 
 /** セグメントの条件（述語の中は書き換えできる形。本体の条件の値をそのまま受ける） */
-export type SegmentCondition = Readonly<{ op: Gen.SegmentCondition['op']; items: readonly Gen.SegmentCondition['items'][number][] }>;
+export type SegmentCondition = Readonly<{ op: gen.SegmentCondition['op']; items: readonly gen.SegmentCondition['items'][number][] }>;
 
 /** 呼び出しのプロジェクトの文脈（中身はコアだけが読み、値はコアだけが作る） */
 export type AppScope = Readonly<{ readonly __appScope: never }>;
@@ -192,7 +191,7 @@ export type AppCallOptions = Readonly<{ idempotencyKey?: string }>;
 type AppRouteResponse = Readonly<{ status: 200 | 201 | 204; also?: 200 | 201 | 204 | readonly (200 | 201 | 204)[]; body?: z.ZodType }>;
 
 /** 入力の JSON Schema（オブジェクトの形。$schema は付けない） */
-export type AppInputSchema = Immutable<Gen.AppInputSchema>;
+export type AppInputSchema = Immutable<gen.AppInputSchema>;
 
 /**
  * 経路の入力の宣言（query と本文の zod。パスの値はパスから導く。本文を省けるのは zod の optional）
@@ -268,8 +267,8 @@ export type AppRouteHandler<D extends AppRouteDeclaration = AppRouteDeclaration>
 /** 規則（C は点検の材料） */
 export type Rule<C> = Readonly<{ id: string; label: string; stages: readonly RuleStage[]; check: (ctx: C) => Promise<readonly Problem[]> | readonly Problem[] }>;
 
-/** コレクションの規則の材料（resolved はコレクションのスキーマから決まる事実。get_schema の resolved_collections） */
-export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: AppRow; collection: Collection; resolved: ResolvedCollection }>;
+/** コレクションの規則の材料（row は検査するレコードの値、resolved はコレクションのスキーマから決まる事実。get_schema の resolved_collections） */
+export type RecordRuleContext = Readonly<{ scope: AppScope; id: string; row: Readonly<Record<string, unknown>>; collection: Collection; resolved: ResolvedCollection }>;
 
 /** 提供する公開の前の検査（AppServerParts の publishChecks の値。キーはマニフェストの publish_checks の ID） */
 export type AppPublishCheck = Omit<Rule<RecordRuleContext>, 'id'>;
@@ -294,13 +293,13 @@ export type AppJob = Readonly<{
  * 保存の値（R はコレクションのレコードの型 AppRecordOf<C, K>。_ で始まるシステムの値を除いた項目で、保存は一部の項目だけのことがある）
  * - 本体が保存の検査の前に項目の型を検査するので、値は R の項目の型で受ける
  */
-export type AppSavedValues<R> = Partial<{ [F in keyof R as F extends `_${string}` ? never : F]: R[F] }>;
+export type AppSavedValues<R> = Partial<Omit<R, `_${string}`>>;
 
 /** 保存の前の検査の引数（R はコレクションのレコードの型。values は保存の値、id は作成なら null、imported は取り込みの保存） */
 export type SaveCheckContext<R = AppRecord> = Readonly<{ scope: AppScope; values: AppSavedValues<R>; id: string | null; imported: boolean }>;
 
 /** 保存の前の検査の結果（values は補正した値、problems は拒否の理由） */
-export type SaveCheckResult<R = AppRecord> = Extract<Immutable<Gen.SaveCheckResult>, Readonly<{ problems: unknown }>> | Readonly<{ values: AppSavedValues<R> }>;
+export type SaveCheckResult<R = AppRecord> = Extract<Immutable<gen.SaveCheckResult>, Readonly<{ problems: unknown }>> | Readonly<{ values: AppSavedValues<R> }>;
 
 /** コレクションの保存の前の検査（R はレコードの型。答えの values は検査が変えた項目だけを返す） */
 export type SaveCheck<R = AppRecord> = (ctx: SaveCheckContext<R>) => Promise<SaveCheckResult<R>> | SaveCheckResult<R>;
@@ -611,7 +610,7 @@ export type AppPaymentsPort = Readonly<{
 }>;
 
 /** 占有するレコード（client は持ち主を示す値。レコードの書き込みのクエリ hold と同じ値の書き込みは止めない） */
-export type AppHoldTarget = Immutable<Gen.AppHoldTarget>;
+export type AppHoldTarget = Immutable<gen.AppHoldTarget>;
 
 /**
  * アプリ用の状態の置き場（インストール済みアプリごとのキーと値。個人情報を入れない、業務のデータは宣言のコレクションに置く）
@@ -1155,7 +1154,7 @@ export type TunasandEvent<T extends string = string, D = unknown> = Readonly<{
 }>;
 
 /** 増えるのがよいか、減るのがよいか */
-export type IndicatorBetter = Immutable<Gen.IndicatorBetter>;
+export type IndicatorBetter = Immutable<gen.IndicatorBetter>;
 
 /** 項目の値の絞り込み（選択かステータスの項目と値のどれか。F は項目の参照の形） */
 export type IndicatorWhere<F = string> = Readonly<{ field: F; values: readonly string[] }>;
@@ -1294,7 +1293,7 @@ export type AppMailPort = Readonly<{
 
 /** 繰り返しフィールドの行（fields のフィールドは文字の配列、ほかは文字列。任意のフィールドは空なら除外） */
 export type SettingRow<F extends readonly AppSettingRowField[] = readonly AppSettingRowField[]> = Readonly<
-  { [K in F[number] as K extends { required: true } ? K['key'] : never]: SettingRowValue<K> } & { [K in F[number] as K extends { required: true } ? never : K['key']]?: SettingRowValue<K> }
+  { [P in Extract<F[number], { required: true }>['key']]: SettingRowValue<Extract<F[number], { key: P }>> } & { [P in Exclude<F[number], { required: true }>['key']]?: SettingRowValue<Extract<F[number], { key: P }>> }
 >;
 
 type SettingRowValue<K> = K extends { type: 'fields' } ? readonly string[] : string;

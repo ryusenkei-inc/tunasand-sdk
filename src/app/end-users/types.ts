@@ -1,11 +1,11 @@
-import type * as Gen from '../../gen/app/types.gen.ts';
-import type * as Public from '../../gen/workspace/types.gen.ts';
+import type * as gen from '../../gen/app/types.gen.ts';
+import type * as workspaceGen from '../../gen/workspace/types.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
 /* エンドユーザーの API の線の上の形（JSON は snake_case。日付は導入先のタイムゾーンの YYYY-MM-DD） */
 
 /** エンドユーザーの状態 */
-export type EndUserStatus = Immutable<Gen.EndUserStatus>;
+export type EndUserStatus = Immutable<gen.EndUserStatus>;
 
 /** エンドユーザーの API の権利（ends_on は含む、null は終わりなし。expires_at は終了日の翌日の0時） */
 export type EndUserApiEntitlement = Readonly<{ collection: Readonly<{ id: string; slug: string }>; record: Readonly<{ id: string; slug: string }>; starts_on: string; ends_on: string | null; expires_at?: string | null }>;
@@ -27,7 +27,7 @@ export type EndUserApiResult = Readonly<{
 export type EndUserEnsureResult = Readonly<{ end_user: Readonly<{ id: string; status: EndUserStatus }>; created: boolean }>;
 
 /** 利用権（installation_id と key は付与したインストールとそのキー） */
-export type EndUserEntitlementView = Immutable<Gen.EndUserEntitlementView>;
+export type EndUserEntitlementView = Immutable<gen.EndUserEntitlementView>;
 
 /** 利用権の保存の結果（event_id は記録したイベント） */
 export type EndUserEntitlementResult = EndUserEntitlementView & Readonly<{ event_id: string | null }>;
@@ -39,4 +39,4 @@ export type EndUserEventData = Readonly<{ end_user_id: string; from: EndUserStat
 export type EndUserMergedEventData = Readonly<{ end_user_id: string; merged_end_user_id: string }>;
 
 /** エンドユーザーのトークンの発行と更新の応答（expires_in はアクセストークンの秒） */
-export type EndUserTokens = Immutable<Public.EndUserTokens>;
+export type EndUserTokens = Immutable<workspaceGen.EndUserTokens>;

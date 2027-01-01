@@ -1,6 +1,8 @@
-import { RemoteReceiver } from '@remote-dom/core/receivers';
+import type { RemoteMutationRecord, RemoteNodeSerialization } from '@remote-dom/core';
+import { RemoteReceiver, type RemoteReceiverElement, type RemoteReceiverText } from '@remote-dom/core/receivers';
 import { remoteComponentOf, remoteRootsOf, remoteTreeProblem } from '../bridge/remote.ts';
-import { BRIDGE_NAMESPACE as ns, BRIDGE_VERSION as v, type EmbedSlot } from '../bridge/protocol.ts';
+import { BRIDGE_NAMESPACE as ns, BRIDGE_VERSION as v, EMBED_SLOTS } from '../bridge/protocol.ts';
+import { isRecord, isText, oneOf } from '../../internal/guards.ts';
 import { DEFAULT_CURRENCY } from '@tunasand/spec/tax';
 
 /* 画面の確かめの試験のホスト（app/screen-test の文書が読む。SDK のビルドが束ね、画面の確かめが文字で返す）
@@ -9,21 +11,11 @@ import { DEFAULT_CURRENCY } from '@tunasand/spec/tax';
 
 type Json = Record<string, unknown>;
 type TreeNode = string | Readonly<{ type: string; props: Json; children: readonly TreeNode[] }>;
-type ReceivedNode = Readonly<{ type: number; element: string; data: string; properties: Json; children: readonly ReceivedNode[] }>;
 type ScreenLog = { sessions: boolean; requests: { kind: string; payload: unknown }[]; problems: unknown[]; tree: TreeNode | null; renders: number; previews: number; preview: string | null };
-type HostWindow = Window & {
-  screenFixtures?: Readonly<{ fixtures?: Readonly<Record<string, unknown>>; paths?: Readonly<Record<string, string>> }>;
-  screenLog?: ScreenLog;
-  openScreen?: (screen: string, slot: string, dialog: boolean, id: string | null, section: boolean) => Promise<void>;
-  buttons?: () => string[];
-  steps?: () => string[];
-  select?: (id: string) => boolean;
-  press?: (label: string) => boolean;
-};
 
-const host = window as HostWindow;
-const FIXTURES = host.screenFixtures?.fixtures ?? {};
-const PATHS = host.screenFixtures?.paths ?? {};
+const given: unknown = Reflect.get(window, 'screenFixtures');
+const FIXTURES = isRecord(given) && isRecord(given.fixtures) ? given.fixtures : {};
+const PATHS = isRecord(given) && isRecord(given.paths) ? given.paths : {};
 // 画面のホストのオリジンとバージョン（文書の html の data-ui と data-version）
 const { ui: UI, version: VERSION } = document.documentElement.dataset;
 
@@ -34,13 +26,25 @@ document.body.append(frame);
 let hello: Readonly<{ nonce: string; sessions?: boolean }> | null = null;
 const waiters: (() => void)[] = [];
 window.addEventListener('message', (e) => {
-  const data = e.data as { kind?: string; nonce: string; sessions?: boolean } | null;
-  if (e.source !== frame.contentWindow || data?.kind !== 'hello') return;
-  hello = data;
+  const data: unknown = e.data;
+  if (e.source !== frame.contentWindow || !isRecord(data) || data.kind !== 'hello' || !isText(data.nonce)) return;
+  hello = { nonce: data.nonce, sessions: data.sessions === true };
   waiters.splice(0).forEach((f) => f());
 });
 
-const nodeOf = (n: ReceivedNode): TreeNode => (n.type === 3 ? n.data : { type: remoteComponentOf(n.element) ?? n.element, props: n.properties, children: n.children.filter((c) => c.type === 1 || c.type === 3).map(nodeOf) });
+type ReceivedNode = RemoteReceiverElement | RemoteReceiverText;
+const isReceived = (n: { type: number }): n is ReceivedNode => n.type === 1 || n.type === 3;
+const nodeOf = (n: ReceivedNode): TreeNode => (n.type === 3 ? n.data : { type: remoteComponentOf(n.element) ?? n.element, props: n.properties, children: n.children.filter(isReceived).map(nodeOf) });
+
+const isSerialization = (n: unknown): n is RemoteNodeSerialization =>
+  isRecord(n) &&
+  isText(n.id) &&
+  (((n.type === 3 || n.type === 8) && isText(n.data)) ||
+    (n.type === 1 && isText(n.element) && (n.properties === undefined || isRecord(n.properties)) && (n.attributes === undefined || (isRecord(n.attributes) && Object.values(n.attributes).every(isText))) && n.eventListeners === undefined && Array.isArray(n.children) && n.children.every(isSerialization)));
+const isMutation = (r: unknown): r is RemoteMutationRecord =>
+  Array.isArray(r) &&
+  isText(r[1]) &&
+  ((r[0] === 0 && isSerialization(r[2]) && typeof r[3] === 'number') || (r[0] === 1 && typeof r[2] === 'number') || (r[0] === 2 && isText(r[2])) || (r[0] === 3 && isText(r[2]) && (r[4] === undefined || oneOf([1, 2, 3])(r[4]))));
 const RESULTS: Readonly<Record<string, unknown>> = {
   confirm: { confirmed: true },
   open: { opened: false },
@@ -63,7 +67,7 @@ const stepIdsOf = (n: TreeNode): string[] => (typeof n === 'string' ? [] : [...(
 
 let current: Readonly<{ port: MessagePort; log: ScreenLog }> | null = null;
 
-host.openScreen = async (screen, slot, dialog, id, section) => {
+const openScreen = async (screen: string, slot: string, dialog: boolean, id: string | null, section: boolean): Promise<void> => {
   if (!hello) await new Promise<void>((r) => waiters.push(r));
   const greeted = hello!;
   current?.port.postMessage({ ns, v, kind: 'event', name: 'end', data: {} });
@@ -72,20 +76,22 @@ host.openScreen = async (screen, slot, dialog, id, section) => {
   const log: ScreenLog = { sessions: greeted.sessions === true, requests: [], problems: [], tree: null, renders: 0, previews: 0, preview: null };
   const port = channel.port1;
   port.onmessage = (e) => {
-    const m = e.data as { id?: unknown; kind: string; payload: { records: unknown; method: string; path: string } };
-    if (typeof m.id !== 'number') return;
+    const m: unknown = e.data;
+    if (!isRecord(m) || typeof m.id !== 'number' || !isText(m.kind)) return;
+    const payload = isRecord(m.payload) ? m.payload : {};
     if (m.kind === 'render') {
-      receiver.connection.mutate(m.payload.records as Parameters<typeof receiver.connection.mutate>[0]);
-      const roots = (receiver.root.children as unknown as readonly ReceivedNode[]).filter((c) => c.type === 1);
+      const { records } = payload;
+      if (Array.isArray(records) && records.every(isMutation)) receiver.connection.mutate(records);
+      const roots = receiver.root.children.filter(isReceived).filter((c) => c.type === 1);
       log.tree = roots.length === 1 ? nodeOf(roots[0]!) : null;
-      const problem = log.tree ? remoteTreeProblem(log.tree, { images: [], roots: remoteRootsOf(slot as EmbedSlot, dialog, section), secrets: slot === 'channel.detail' && !dialog }) : { code: 'invalid', path: 'roots' };
+      const problem = log.tree && oneOf(EMBED_SLOTS)(slot) ? remoteTreeProblem(log.tree, { images: [], roots: remoteRootsOf(slot, dialog, section), secrets: slot === 'channel.detail' && !dialog }) : { code: 'invalid', path: 'roots' };
       if (problem) log.problems.push(problem);
       log.renders++;
       const preview = log.tree ? previewOf(log.tree) : null;
       if (preview !== null && preview !== log.preview) log.previews++;
       log.preview = preview;
     } else log.requests.push({ kind: m.kind, payload: m.payload });
-    const result = m.kind === 'request' ? { status: 200, body: FIXTURES[`${m.payload.method} ${m.payload.path.split('?')[0]}`] ?? {} } : (RESULTS[m.kind] ?? null);
+    const result = m.kind === 'request' ? { status: 200, body: FIXTURES[`${String(payload.method)} ${String(payload.path).split('?')[0]}`] ?? {} } : (RESULTS[m.kind] ?? null);
     port.postMessage({ ns, v, id: m.id, ok: true, result });
   };
   const deleting = slot === 'record.delete' || slot === 'channel.delete';
@@ -110,31 +116,33 @@ host.openScreen = async (screen, slot, dialog, id, section) => {
   frame.contentWindow!.postMessage({ ns, v, kind: 'init', nonce: greeted.nonce, context }, '*', [channel.port2]);
   port.postMessage({ ns, v, kind: 'event', name: 'values', data: { values: {}, ...(['record.edit', 'record.editor'].includes(slot) && { record: EDIT_RECORD }) } });
   current = { port, log };
-  host.screenLog = log;
+  Object.assign(window, { screenLog: log });
 };
 
-const tree = () => host.screenLog?.tree ?? null;
-host.buttons = () => {
+const tree = () => current?.log.tree ?? null;
+const buttons = () => {
   const t = tree();
   return t ? buttonsOf(t).map((b) => String(b.label)) : [];
 };
-host.steps = () => {
+const steps = () => {
   const t = tree();
   const flow = t && flowOf(t);
   return flow ? stepIdsOf(flow) : [];
 };
 // 押す対象は、押す瞬間の木から引く。描き直しで消えていたら押さずに false を返す
-host.select = (id) => {
+const select = (id: string) => {
   const t = tree();
   const flow = t && flowOf(t);
   if (!flow) return false;
   current!.port.postMessage({ ns, v, kind: 'event', name: 'invoke', data: { handler: flow.props.onSelect, value: id } });
   return true;
 };
-host.press = (label) => {
+const press = (label: string) => {
   const t = tree();
   const button = t && buttonsOf(t).find((b) => b.label === label);
   if (!button) return false;
   current!.port.postMessage({ ns, v, kind: 'event', name: 'invoke', data: { handler: button.onPress, value: null } });
   return true;
 };
+
+Object.assign(window, { openScreen, buttons, steps, select, press });

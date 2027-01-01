@@ -37,26 +37,31 @@ export type FormPart = Readonly<{ name: string; value: string } | { name: string
 
 const filenameOf = (file: Blob | PortFileReference, filename: string | undefined): string | null => filename ?? (file instanceof File ? file.name : null);
 
+/** 参照のない部分の FormData（参照があれば null） */
+function formOf(parts: readonly FormPart[]): FormData | null {
+  const form = new FormData();
+  for (const part of parts) {
+    if ('value' in part) {
+      form.append(part.name, part.value);
+      continue;
+    }
+    const { file } = part;
+    if (file instanceof PortFileReference) return null;
+    const filename = filenameOf(file, part.filename);
+    const typed = part.type === undefined ? file : new Blob([file], { type: part.type });
+    if (filename === null) form.append(part.name, typed);
+    else form.append(part.name, typed, filename);
+  }
+  return form;
+}
+
 /**
  * 部分を外へ送る指定（参照がなければ FormData の body、あれば Tunasand が本体を組む parts）
  * 送信の指定に広げて使う: egress(url, { method: 'POST', ...(await formRequestOf(parts)) })
  */
 export async function formRequestOf(parts: readonly FormPart[]): Promise<CodeFetchInit> {
-  if (!parts.some((p) => 'file' in p && p.file instanceof PortFileReference)) {
-    const form = new FormData();
-    for (const part of parts) {
-      if ('value' in part) {
-        form.append(part.name, part.value);
-        continue;
-      }
-      const file = part.file as Blob;
-      const filename = filenameOf(file, part.filename);
-      const typed = part.type === undefined ? file : new Blob([file], { type: part.type });
-      if (filename === null) form.append(part.name, typed);
-      else form.append(part.name, typed, filename);
-    }
-    return { body: form };
-  }
+  const form = formOf(parts);
+  if (form) return { body: form };
   const sent = await Promise.all(
     parts.map(async (part): Promise<CodeSendPart> => {
       if ('value' in part) return { name: part.name, value: part.value };
