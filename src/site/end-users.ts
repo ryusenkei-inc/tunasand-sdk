@@ -4,7 +4,7 @@
    - 登録した発行者の外部 ID のエンドユーザー ensure（なければ作る）、フォームの回答済みか checkSubmission（ID トークン）
    - verify の ensure の指定: ID トークンの組の人がなければ作る（能力 ensure が要る。既存の人には結び付けない）
    - 線の上の JSON は snake_case（応答の型 EndUserApiResult はそのまま）
-   - 業務の失敗（END_USER_API_ERRORS）は線の上のコードのまま値で返し、ほかの失敗は DeliveryError（code・requestId つき）
+   - 業務の失敗（END_USER_API_ERRORS）は線の上のコードのまま値で返し（params と request_id つき）、ほかの失敗は DeliveryError（code・requestId つき）
    出し分け: endUserAccess がエンドユーザーの状態・権利・コレクションの _requires から見せてよいかと理由を決め、
    visibleItem がエンドユーザーだけの項目を除く
    - 権利の判定の基準の日付: 応答の today（導入先のタイムゾーン）
@@ -48,7 +48,7 @@ export type EntitlementGrantInput = Readonly<{ target_collection?: string; targe
 export type EntitlementPeriodInput = Readonly<{ starts_on?: string; ends_on?: string | null; version: number }>;
 
 /** 業務の失敗の補足（エラーの本文の params と request_id） */
-type FailureDetail = Readonly<{ params?: Readonly<Record<string, unknown>>; requestId?: string }>;
+type FailureDetail = Readonly<{ params?: Readonly<Record<string, unknown>>; request_id?: string }>;
 
 /** エンドユーザーの API の結果（業務の失敗は error のコード、T は成功の値） */
 export type EndUserCall<T = EndUserApiResult> = Readonly<{ ok: true; value: T }> | (Readonly<{ ok: false; error: EndUserApiError }> & FailureDetail);
@@ -64,10 +64,10 @@ const failureOf = (text: string): Readonly<{ code?: unknown; params?: Readonly<R
 };
 
 /** 業務の失敗の補足 */
-const detailOf = (f: ReturnType<typeof failureOf>): FailureDetail => ({ ...(f.params && { params: f.params }), ...(typeof f.request_id === 'string' && { requestId: f.request_id }) });
+const detailOf = (f: ReturnType<typeof failureOf>): FailureDetail => ({ ...(f.params && { params: f.params }), ...(typeof f.request_id === 'string' && { request_id: f.request_id }) });
 
-/** 紐付けの入力（招待のコードはワークスペースで発行したもの） */
-export type LinkInput = Readonly<{ idToken: string; inviteCode: string }>;
+/** 紐付けの入力（id_token は本人の ID トークン、invite_code はワークスペースで発行した招待のコード） */
+export type LinkInput = Immutable<Public.LinkEndUsersData['body']>;
 
 /** 照合の指定（ensure は紐付けがなければ ID トークンの組で人を作る） */
 export type VerifyOptions = Readonly<{ ensure?: boolean }>;
@@ -119,7 +119,7 @@ export function createEndUsersClient(delivery: Delivery = hostedDelivery()) {
     /** エンドユーザーの ID で状態を取り直す（セッションの照合し直し、エンドユーザーがいなければ not_found） */
     lookup: (endUserId: string) => post('/end-users:lookup', { end_user_id: endUserId }),
     /** 招待のコードのエンドユーザーに ID トークンの本人を紐付ける（紐付け済みは already_linked、招待のコードの誤りは invalid_invite） */
-    link: ({ idToken, inviteCode }: LinkInput) => post('/end-users:link', { id_token: idToken, invite_code: inviteCode }),
+    link: (input: LinkInput) => post('/end-users:link', input),
     /** 登録した発行者の外部 ID のエンドユーザー（紐付けがなければ作る。登録していない発行者は not_found） */
     ensure: (identity: EnsureInput) => post<EndUserEnsureResult>('/end-users:ensure', identity, (json, status) => ({ end_user: json as EndUserEnsureResult['end_user'], created: status === 201 })),
     /** 登録した発行者の ID トークンで、呼び出したチャネルのエンドユーザーのトークンを発行する（照合と同じ失敗のコード） */

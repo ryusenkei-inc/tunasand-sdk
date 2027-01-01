@@ -17,14 +17,14 @@ const problem = (status: number, code: string, extra: object = {}) => new Respon
 describe('フォームの受付の呼び出し', () => {
   it('送信: 値に bot_token と id_token を足し、受け付けは作ったレコードの id', async () => {
     const { delivery, sent } = recording(() => Response.json({ ok: true, request_id: 'req-1', id: 'rec-1' }, { status: 201 }));
-    const call = await createFormsClient(delivery).submit('inquiry', { kind: 'other', topics: ['a', 'b'] }, { botToken: 'tok', version: 'v1' });
+    const call = await createFormsClient(delivery).submit('inquiry', { kind: 'other', topics: ['a', 'b'] }, { bot_token: 'tok', version: 'v1' });
     expect(call).toEqual({ ok: true, value: { id: 'rec-1' } });
     expect(sent).toEqual([{ path: '/forms/inquiry?version=v1', method: 'POST', body: { kind: 'other', topics: ['a', 'b'], bot_token: 'tok' } }]);
   });
 
   it('送信: 4xx は線の上のコードと issues を値で返し、5xx は DeliveryError', async () => {
     const failed = await createFormsClient(recording(() => problem(403, 'bot_challenge_failed')).delivery).submit('inquiry', {});
-    expect(failed).toEqual({ ok: false, error: 'bot_challenge_failed', status: 403, requestId: 'req-1' });
+    expect(failed).toEqual({ ok: false, error: 'bot_challenge_failed', status: 403, request_id: 'req-1' });
     const invalid = await createFormsClient(recording(() => problem(400, 'invalid_input', { issues: [{ path: 'email', message: 'x' }] })).delivery).submit('inquiry', {});
     expect(invalid).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'email' }] });
     await expect(createFormsClient(recording(() => problem(503, 'not_configured')).delivery).submit('inquiry', {})).rejects.toMatchObject({ name: 'DeliveryError', code: 'not_configured' });
@@ -52,8 +52,8 @@ describe('フォームの受付の呼び出し', () => {
     const { delivery, sent } = recording((_path, init) => (JSON.parse(String(init!.body)).bot_token === 'ok' ? Response.json({ ok: true, id: 'rec-2' }, { status: 201 }) : problem(403, 'bot_challenge_failed')));
     const client = createFormsClient(delivery);
     const submission = { form: 'contact', values: { email: 'a@example.jp', url: undefined }, order: ['email', 'url'], receivedAt: '2026-12-08T00:00:00Z' };
-    expect(await formDestination('inquiry', { client, botToken: 'ok' }).deliver(submission, { requestId: 'r' })).toEqual({ ok: true, value: 'rec-2' });
-    expect(await formDestination('inquiry', { client, botToken: 'ng' }).deliver(submission, { requestId: 'r' })).toEqual({ ok: false, error: 'bot_challenge_failed' });
+    expect(await formDestination('inquiry', { client, bot_token: 'ok' }).deliver(submission, { requestId: 'r' })).toEqual({ ok: true, value: 'rec-2' });
+    expect(await formDestination('inquiry', { client, bot_token: 'ng' }).deliver(submission, { requestId: 'r' })).toEqual({ ok: false, error: 'bot_challenge_failed' });
     expect(sent[0]!.body).toEqual({ email: 'a@example.jp', bot_token: 'ok' });
     expect(formDestination('inquiry', { client }).name).toBe('tunasand');
   });

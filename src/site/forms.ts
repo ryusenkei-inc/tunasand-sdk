@@ -42,11 +42,11 @@ export const BOT_CHALLENGE_WIDGETS = {
 /** Turnstile のウィジェットが既定で使う本文の項目（data-response-field-name を指定しないとき） */
 const TURNSTILE_DEFAULT_FIELD = 'cf-turnstile-response';
 
-/** 送信の指定（botToken はボット対策のトークン、idToken は本人の ID トークン、version は設問のバージョン） */
-export type FormSubmitOptions = Readonly<{ botToken?: string; idToken?: string; version?: string }>;
+/** 送信の指定（bot_token はボット対策のトークン、id_token は本人の ID トークンで、どちらも本文の項目。version は設問のバージョン） */
+export type FormSubmitOptions = Readonly<{ bot_token?: string; id_token?: string; version?: string }>;
 
 /** 送信の結果（受け付けは作ったレコードの id。業務の失敗は error のコードと応答の状態 status、invalid_input は issues つき） */
-export type FormSubmitCall = Readonly<{ ok: true; value: Readonly<{ id: string }> }> | Readonly<{ ok: false; error: string; status: number; issues?: readonly Issue[]; requestId?: string }>;
+export type FormSubmitCall = Readonly<{ ok: true; value: Readonly<{ id: string }> }> | Readonly<{ ok: false; error: string; status: number; issues?: readonly Issue[]; request_id?: string }>;
 
 const pathOf = (collection: string) => `/forms/${encodeURIComponent(collection)}`;
 
@@ -69,15 +69,15 @@ export function createFormsClient(delivery: Delivery = hostedDelivery()) {
       return (await res.json()) as FormDocument;
     },
     /** 送信（値は項目の key ごと、複数選択は配列） */
-    submit: async (collection: string, values: Readonly<Record<string, string | readonly string[]>>, { botToken, idToken, version }: FormSubmitOptions = {}): Promise<FormSubmitCall> => {
+    submit: async (collection: string, values: Readonly<Record<string, string | readonly string[]>>, { version, ...tokens }: FormSubmitOptions = {}): Promise<FormSubmitCall> => {
       const path = `${pathOf(collection)}${version ? `?version=${encodeURIComponent(version)}` : ''}`;
-      const body = { ...values, ...(botToken !== undefined && { [FORM_BOT_TOKEN_FIELD]: botToken }), ...(idToken !== undefined && { id_token: idToken }) };
+      const body = { ...values, ...tokens };
       const res = await delivery(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const text = await res.text();
       if (res.ok) return { ok: true, value: { id: String((failureOf(text) as { id?: unknown }).id ?? '') } };
       if (res.status >= 500) throw new DeliveryError(path, res.status, text);
       const failure = failureOf(text);
-      return { ok: false, error: typeof failure.code === 'string' ? failure.code : `status_${res.status}`, status: res.status, ...(failure.issues && { issues: failure.issues }), ...(typeof failure.request_id === 'string' && { requestId: failure.request_id }) };
+      return { ok: false, error: typeof failure.code === 'string' ? failure.code : `status_${res.status}`, status: res.status, ...(failure.issues && { issues: failure.issues }), ...(typeof failure.request_id === 'string' && { request_id: failure.request_id }) };
     },
   };
 }
@@ -98,7 +98,7 @@ export async function botTokenOf(request: Request): Promise<string | undefined> 
   return typeof token === 'string' && token !== '' ? token : undefined;
 }
 
-/** 届け先の指定（botToken は botTokenOf で読んだトークン、name は届け先の名前で既定は tunasand） */
+/** 届け先の指定（bot_token は botTokenOf で読んだトークン、name は届け先の名前で既定は tunasand） */
 export type FormDestinationOptions = FormSubmitOptions & Readonly<{ client?: FormsClient; name?: string }>;
 
 /**
@@ -121,7 +121,7 @@ const submitSubmission = (client: FormsClient, collection: string, submission: P
   return client.submit(collection, values, options);
 };
 
-/** 受け取りの処理の指定（submissionHandler の指定。destinations は Tunasand のほかの届け先、botToken は省略すると受け取った本文から読む） */
+/** 受け取りの処理の指定（submissionHandler の指定。destinations は Tunasand のほかの届け先、bot_token は省略すると受け取った本文から読む） */
 export type FormSubmissionHandlerOptions = Omit<SubmissionHandlerOptions, 'destinations' | 'acceptedId'> & FormDestinationOptions & Readonly<{ destinations?: readonly Destination[] }>;
 
 /**
@@ -129,15 +129,15 @@ export type FormSubmissionHandlerOptions = Omit<SubmissionHandlerOptions, 'desti
  * - 受け付けの応答の id は作ったレコードの id
  * - 届け先がすべて失敗し、Tunasand の失敗が業務の失敗（4xx）の場合は、Tunasand の応答と同じ状態とコードで返す（例: 403の bot_challenge_failed）
  */
-export function formSubmissionHandler(collection: string, { destinations = [], client = createFormsClient(), name = 'tunasand', botToken, idToken, version, ...options }: FormSubmissionHandlerOptions) {
+export function formSubmissionHandler(collection: string, { destinations = [], client = createFormsClient(), name = 'tunasand', bot_token, id_token, version, ...options }: FormSubmissionHandlerOptions) {
   return async (request: Request, ctx?: Parameters<ReturnType<typeof submissionHandler>>[1]): Promise<Response> => {
     // submissionHandler が本文を読む前に、トークンを読む
-    const token = botToken ?? (await botTokenOf(request));
+    const token = bot_token ?? (await botTokenOf(request));
     let failure: Readonly<{ error: string; status: number }> | undefined;
     const tunasand: Destination = {
       name,
       deliver: async (submission) => {
-        const sent = await submitSubmission(client, collection, submission, { ...(token !== undefined && { botToken: token }), ...(idToken !== undefined && { idToken }), ...(version !== undefined && { version }) });
+        const sent = await submitSubmission(client, collection, submission, { ...(token !== undefined && { bot_token: token }), ...(id_token !== undefined && { id_token }), ...(version !== undefined && { version }) });
         if (sent.ok) return { ok: true, value: sent.value.id };
         failure = sent;
         return { ok: false, error: sent.error };

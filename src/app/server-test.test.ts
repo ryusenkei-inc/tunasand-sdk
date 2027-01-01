@@ -249,12 +249,12 @@ describe('メモリの口', () => {
 
 describe('サーバーの試験の文脈', () => {
   it('AppServerContext<typeof app> と同じ型で、渡さない records はメモリの口で、渡した口を先にすること', async () => {
-    const ctx = serverTestContext(app, { site: { id: 'i', name: 'n', timeZone: 'UTC', weekStart: 0 } });
+    const ctx = serverTestContext(app, { site: { id: 'i', name: 'n', time_zone: 'UTC', week_start: 0 } });
     expectTypeOf(ctx).toEqualTypeOf<AppServerContext<typeof app>>();
     expectTypeOf(ctx.records).toEqualTypeOf<AppRecordsPort<Collections>>();
     await ctx.records.create(scope, 'staff', { title: 'a' });
     expect(titles(await ctx.records.list(scope, 'staff'))).toEqual(['a']);
-    expect(ctx.site.timeZone).toBe('UTC');
+    expect(ctx.site.time_zone).toBe('UTC');
     const seeded = serverTestContext(app, { records: staff([{ _id: 's1', title: 'seed' }]) });
     expect(titles(await seeded.records.list(scope, 'staff'))).toEqual(['seed']);
   });
@@ -390,7 +390,7 @@ describe('サーバーの試験のコード', () => {
     const { request } = serverTestCode(server, { api: (req) => (seen.push(req), Response.json(GENERAL)) });
     const res = await request('/region', { method: 'POST', caller: { account: 'a1' } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ timeZone: 'Asia/Tokyo', country: 'JP' });
+    expect(await res.json()).toMatchObject({ time_zone: 'Asia/Tokyo', country: 'JP' });
     expect(seen.map(({ method, path, url, body }) => [method, path, url.pathname, body])).toEqual([['GET', '/settings/general', '/settings/general', null]]);
     expect(seen[0]!.headers).toBeInstanceOf(Headers);
   });

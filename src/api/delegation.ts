@@ -50,7 +50,7 @@ function issuerOf(token: string): string | null {
 }
 
 /** 交換の結果（error は OAuth の error の値か、応答が形に合わない upstream） */
-export type DelegationExchangeResult = Readonly<{ ok: true; token: string; expiresIn: number }> | Readonly<{ ok: false; error: string; status: number }>;
+export type DelegationExchangeResult = Readonly<{ ok: true; token: string; expires_in: number }> | Readonly<{ ok: false; error: string; status: number }>;
 
 /** 代理の委任の主張をアカウントの資格のトークンに替える */
 export const exchangeDelegation = (input: DelegationExchange): Promise<DelegationExchangeResult> => exchanged(input, input.delegation);
@@ -72,7 +72,7 @@ async function exchanged(input: Readonly<{ base: string; appId: string; key: App
   });
   const res = await send(new Request(`${input.base}${TOKEN_EXCHANGE.path}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() }));
   const parsed = (await res.json().catch(() => null)) as Readonly<{ access_token?: unknown; expires_in?: unknown }> & { error?: unknown } | null;
-  if (res.ok && typeof parsed?.access_token === 'string') return { ok: true, token: parsed.access_token, expiresIn: Number(parsed.expires_in ?? 0) };
+  if (res.ok && typeof parsed?.access_token === 'string') return { ok: true, token: parsed.access_token, expires_in: Number(parsed.expires_in ?? 0) };
   return { ok: false, error: typeof parsed?.error === 'string' ? parsed.error : 'upstream', status: res.status };
 }
 

@@ -21,7 +21,7 @@ export type ServerTestPorts<A extends AppDefinition = AppDefinition> = { readonl
 export const testScope = (): AppScope => newAppScope();
 
 /** 既定のサイトの設定（Asia/Tokyo、週の始まりは月曜） */
-const TEST_SITE: AppServerContext['site'] = { id: 'site-test', name: 'test', timeZone: 'Asia/Tokyo', weekStart: 1 };
+const TEST_SITE: AppServerContext['site'] = { id: 'site-test', name: 'test', time_zone: 'Asia/Tokyo', week_start: 1 };
 
 const portUnset = (detail: Readonly<{ port: string; method?: string }>): never => {
   throw Object.assign(new Error('server_test_port_unset'), detail);

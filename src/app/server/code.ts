@@ -1,9 +1,8 @@
 import { Temporal } from 'temporal-polyfill';
 import type { PublishCheckRequest, SaveCheckRequest } from '../integrations/types.ts';
-import type { AccountPayment } from '../ports/types.ts';
-import type { AppChannel, AppChannelFollow, AppSiteOrigin, ChannelMode, OutgoingMail, PaymentAccount, PaymentNavigation } from '../ports.ts';
-import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppEventHandlers, AppDeliveryContext, AppEndUsersPort, UnexpectedHandlers, AppEvent, AppRouteRequest, SaveCheck, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
-import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
+import type { ChannelMode, OutgoingMail, PaymentAccount } from '../ports.ts';
+import type { AppCalendarPort, AppRegion, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppEventHandlers, AppDeliveryContext, AppEndUsersPort, UnexpectedHandlers, AppEvent, AppRouteRequest, SaveCheck, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
+import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, ResolvedSlugs, VisibleRecords, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
 import { SecretOwnerKindSchema } from '../../gen/app/schemas.gen.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
 import { appCallResponse } from './appCalls.ts';
@@ -48,13 +47,15 @@ import type {
   WithdrawEndUserData,
   Channel,
   CheckEventsResponses,
+  ProjectOrganization,
+  Site,
   EndUserIdentityItem,
   GetGeneralSettingsResponses,
 } from '../../gen/workspace/types.gen.ts';
 
 /* 同梱のアプリの形のサーバー（AppServer）を、ホスティングするアプリのコードの入口にする変換の層
    - 口は操作 api（公開の API。主体は種類で決まり、request は呼んだ主体 ∩ インストール、ほかはインストール）の呼び出しに組む。scope は1回の呼び出しの操作を指す
-   - 組んだ口: records（list、get、getMany、query、find、create、createLinked、update、delete、intake、collectionId、bound、rollup、rebuild）、collections、region（GET /settings/general）、organization（GET /organization。contactEmail は null）、readableSchema（GET /schema）、endUsers（/end-users と /labels。主体はインストール）、notify（/action-items と /inbox-items）、resolveNotices、settingsOf、egress（操作 fetch）
+   - 組んだ口: records（list、get、getMany、query、find、create、createLinked、update、delete、intake、collectionId、bound、rollup、rebuild）、collections、region（GET /settings/general）、organization（GET /organization）、readableSchema（GET /schema）、endUsers（/end-users と /labels。主体はインストール）、notify（/action-items と /inbox-items）、resolveNotices、settingsOf、egress（操作 fetch）
      records はマニフェストの名前を GET /app/collections/{name} で環境の ID とフィールドの key に解き、/collections/{ID}/records を最新の版で読み書きする（書き込みの条件は _when、作成の日時は _created_at）
      identify（/app/identify-tickets）、schedule（wakeAt は /app/schedule:set）
      files（read はレコードの項目が指すファイルの GET /files/{file}/content、sign は /files/{file}:sign）、resolveSlugs（一覧の filter[_slug][in]）、events（holds と times は /events:check）
@@ -400,9 +401,6 @@ const records = partialPort<AtAnyCollection<AppRecordsPort>>('records', {
 /** エンドユーザーの経路の値（/v0/end-users/<ID>。主体はインストール自身） */
 const endUserOf = (endUserId: string) => ({ end_user: endUserId });
 
-/** 権利の期間の本文 */
-const periodOf = ({ startsOn, endsOn }: Readonly<{ startsOn?: string; endsOn?: string | null }>) => ({ ...(startsOn !== undefined && { starts_on: startsOn }), ...(endsOn !== undefined && { ends_on: endsOn }) });
-
 const entitlementOf = (endUserId: string, entitlementId: string) => ({ end_user: endUserId, entitlement: entitlementId });
 
 /** 発行者の組と主体の本文（ほかの項目は送らない） */
@@ -493,7 +491,7 @@ const endUsers: AppEndUsersPort = {
   issueEmailConfirmation: async (scope, source) =>
     resultOf(await api(callOf(scope), 'POST', '/email-confirmations:issue', source), async (r) => (await bodyOf(IssueEmailConfirmationsResponseShape)(r)).confirmation),
   confirmEmail: async (scope, reply) => resultOf(await api(callOf(scope), 'POST', `/email-confirmations/${encodeURIComponent(reply.code)}:confirm`, { address: reply.address }), bodyOf(ConfirmEmailConfirmationResponseShape)),
-  recordConsent: async (scope, endUserId, { channelId, ...consent }) => done(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserConsentData>('/v0/end-users/{end_user}/consents', endUserOf(endUserId)), { channel: channelId, ...consent, method: 'opt_in' })),
+  recordConsent: async (scope, endUserId, consent) => done(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserConsentData>('/v0/end-users/{end_user}/consents', endUserOf(endUserId)), { ...consent, method: 'opt_in' })),
   setChannelBlock: async (scope, endUserId, channelId, blocked) => done(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserChannelData>('/v0/end-users/{end_user}/channels/{channel}', { end_user: endUserId, channel: channelId }), { blocked })),
   attachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'attach'), (attached) => ({ attached })),
   detachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'detach'), (detached) => ({ detached })),
@@ -506,9 +504,8 @@ const endUsers: AppEndUsersPort = {
   segmentMatch: (scope, segmentId, endUserId) => matchesOf(scope, endUserId, { segment_id: segmentId }),
   conditionMatch: (scope, condition, endUserId) => matchesOf(scope, endUserId, { condition }),
   entitlements: (scope, endUserId) => allPagesOf(scope, ListEndUserEntitlementsResponseShape, apiPathOf<ListEndUserEntitlementsData>('/v0/end-users/{end_user}/entitlements', endUserOf(endUserId))),
-  grantEntitlement: async (scope, endUserId, { targetCollection, targetId, key, ...period }) =>
-    readableOf(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements', endUserOf(endUserId)), { target_id: targetId, ...(targetCollection !== undefined && { target_collection: targetCollection }), ...periodOf(period), ...(key !== undefined && { key }) }), bodyOf(CreateEndUserEntitlementResponseShape)),
-  changeEntitlement: async (scope, endUserId, entitlementId, { version, ...period }) => readableOf(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements/{entitlement}', entitlementOf(endUserId, entitlementId)), { ...periodOf(period), version }), bodyOf(UpdateEndUserEntitlementResponseShape)),
+  grantEntitlement: async (scope, endUserId, grant) => readableOf(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements', endUserOf(endUserId)), grant), bodyOf(CreateEndUserEntitlementResponseShape)),
+  changeEntitlement: async (scope, endUserId, entitlementId, period) => readableOf(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements/{entitlement}', entitlementOf(endUserId, entitlementId)), period), bodyOf(UpdateEndUserEntitlementResponseShape)),
   endEntitlement: async (scope, endUserId, entitlementId) => readableOf(await api(callOf(scope), 'POST', apiPathOf<EndEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements/{entitlement}:end', entitlementOf(endUserId, entitlementId))), bodyOf(EndEndUserEntitlementResponseShape)),
 };
 
@@ -516,10 +513,10 @@ const endUsers: AppEndUsersPort = {
 const ticketCall = async <T>(scope: AppScope, verb: string, body: object, read: (res: Response) => Promise<T>): Promise<AppPortResult<T>> => resultOf(await api(callOf(scope), 'POST', `/app/identify-tickets:${verb}`, body), read);
 
 const identify: AppIdentifyPort = {
-  start: (scope, { channel, returnTo }) => ticketCall(scope, 'start', { channel, return_to: returnTo }, async (r) => (await bodyOf(StartAppIdentifyTicketsResponseShape)(r)).url),
+  start: (scope, input) => ticketCall(scope, 'start', input, async (r) => (await bodyOf(StartAppIdentifyTicketsResponseShape)(r)).url),
   redeem: (scope, ticket) => ticketCall(scope, 'redeem', { ticket }, async (r) => (await bodyOf(RedeemAppIdentifyTicketsResponseShape)(r)).end_user_id),
   inspect: async (scope, ticket) => mapped(await ticketCall(scope, 'lookup', { ticket }, async (r) => (await bodyOf(LookupAppIdentifyTicketsResponseShape)(r)).channel), (channel) => (channel === null ? null : { channel })),
-  complete: (scope, ticket, { idToken }) => ticketCall(scope, 'complete', { ticket, id_token: idToken }, async (r) => (await bodyOf(CompleteAppIdentifyTicketsResponseShape)(r)).return_to),
+  complete: (scope, ticket, proof) => ticketCall(scope, 'complete', { ...proof, ticket }, async (r) => (await bodyOf(CompleteAppIdentifyTicketsResponseShape)(r)).return_to),
   decline: (scope, ticket) => ticketCall(scope, 'reject', { ticket }, async (r) => (await bodyOf(RejectAppIdentifyTicketsResponseShape)(r)).return_to),
 };
 
@@ -527,9 +524,6 @@ const schedule: AppSchedulePort = { wakeAt: async (scope, at) => done(await api(
 
 /** 決済の代理の操作の結果 */
 const purchaseOf = async <T>(scope: AppScope, shape: Shape<T>, path: string, body: unknown, key?: string): Promise<AppPortResult<T>> => resultOf(await api(callOf(scope), 'POST', path, body, key), bodyOf(shape));
-
-/** 決済の画面の移動 */
-const navigationOf = ({ url, pass, expires_at }: Readonly<{ url: string; pass: string; expires_at: string }>): PaymentNavigation => ({ url, pass, expiresAt: expires_at });
 
 /** 本人の決済の代理の操作（本人のない scope は同梱と同じく forbidden） */
 const asEndUser = <T>(scope: AppScope, run: (endUserId: string) => Promise<AppPortResult<T>>): Promise<AppPortResult<T>> => {
@@ -550,15 +544,15 @@ async function paymentAccountOf(scope: AppScope, endUserId: string): Promise<App
   if (!entitlements.ok) return entitlements;
   const today = Temporal.Now.plainDateISO(project.time_zone).toString();
   const byId = new Map(entitlements.value.map((e) => [e.id, e]));
-  const entitlementOf = (id: string | null): AccountPayment['entitlement'] => {
+  const entitlementOf = (id: string | null): PaymentAccount['payments'][number]['entitlement'] => {
     const e = id === null ? undefined : byId.get(id);
-    return e ? { startsOn: e.starts_on, endsOn: e.ends_on, active: e.starts_on <= today && (e.ends_on === null || today <= e.ends_on) } : null;
+    return e ? { starts_on: e.starts_on, ends_on: e.ends_on, active: e.starts_on <= today && (e.ends_on === null || today <= e.ends_on) } : null;
   };
   return {
     ok: true,
     value: {
       subscriptions: subscriptions.value,
-      payments: payments.value.map((p) => ({ id: p.id, offerId: p.offer_id, offerName: p.offer_name, kind: p.kind, amount: p.amount, currency: p.currency, taxCategory: p.tax_category, refunded: p.refunded, paidAt: p.paid_at, entitlement: entitlementOf(p.entitlement_id) })),
+      payments: payments.value.map((p) => ({ ...p, entitlement: entitlementOf(p.entitlement_id) })),
     },
   };
 }
@@ -572,9 +566,9 @@ const payments: AppPaymentsPort = {
     return allPagesOf(scope, ListOffersResponseShape, '/offers', filter);
   },
   account: (scope) => asEndUser(scope, (id) => paymentAccountOf(scope, id)),
-  checkout: (scope, request, options) => asEndUser(scope, async (id) => mapped(await purchaseOf(scope, CheckoutPaymentsResponseShape, '/payments:checkout', { end_user_id: id, ...request }, options?.idempotencyKey), navigationOf)),
+  checkout: (scope, request, options) => asEndUser(scope, (id) => purchaseOf(scope, CheckoutPaymentsResponseShape, '/payments:checkout', { end_user_id: id, ...request }, options?.idempotencyKey)),
   confirm: (scope, checkoutRef) => asEndUser(scope, (id) => purchaseOf(scope, ConfirmPaymentsResponseShape, '/payments:confirm', { end_user_id: id, checkout_ref: checkoutRef })),
-  portal: (scope, returnUrl) => asEndUser(scope, async (id) => mapped(await purchaseOf(scope, OpenPaymentsPortalResponseShape, '/payments:open-portal', { end_user_id: id, return_url: returnUrl }), navigationOf)),
+  portal: (scope, returnUrl) => asEndUser(scope, (id) => purchaseOf(scope, OpenPaymentsPortalResponseShape, '/payments:open-portal', { end_user_id: id, return_url: returnUrl })),
   changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf(scope, SwitchPaymentsPlanResponseShape, '/payments:switch-plan', { end_user_id: id, ...change }, options?.idempotencyKey)),
 };
 
@@ -659,19 +653,6 @@ async function boundChannelOf(scope: AppScope, channelId: string): Promise<Bound
   return isBound(row) ? row : null;
 }
 
-/** アプリが読むチャネルの形 */
-const appChannelOf = (row: BoundChannel): AppChannel => ({
-  id: row.id,
-  kind: row.kind,
-  name: row.name,
-  capabilities: row.capabilities,
-  address: row.address ?? null,
-  isDefault: row.is_default ?? false,
-  settings: row.settings ?? {},
-  externalKeys: row.external_keys ?? {},
-  externalStates: Object.fromEntries(Object.entries(row.external_states ?? {}).map(([mode, { observed_at, ...state }]) => [mode, { ...state, observedAt: observed_at }])),
-});
-
 /** マニフェストのチャネルの種類が宣言した値の名前（秘密値のキーか受信の name。宣言のない名前は app_channel_undeclared） */
 function channelDeclaredName(scope: AppScope, part: 'secrets' | 'inbound', name: string): void {
   const kinds = callOf(scope).manifest.channel_kinds ?? [];
@@ -718,11 +699,8 @@ async function egressCall(scope: AppScope, kind: keyof typeof EGRESS_OPERATIONS,
 }
 
 const channels: AppChannelsPort = {
-  list: async (scope) => (await boundChannelsOf(scope)).map(appChannelOf),
-  get: async (scope, channelId) => {
-    const row = await boundChannelOf(scope, channelId);
-    return row && appChannelOf(row);
-  },
+  list: boundChannelsOf,
+  get: boundChannelOf,
   verifyHmac: async (scope, channelId, key, { body, ...check }) => {
     const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
     return channelCall(scope, 'verified', isBoolean, channelPath(channelId, ':verify'), { key, check: { ...check, body: await base64Of(new Blob([new Uint8Array(bytes)])) } });
@@ -769,15 +747,13 @@ async function sandboxEgressOf(scope: AppScope, input: string | URL, init?: Requ
 }
 
 /** つながりの URL を持つプロジェクトのチャネル */
-const channelFollowsOf = async (scope: AppScope): Promise<readonly AppChannelFollow[]> =>
-  (await channelRowsOf(scope)).flatMap(({ id, kind, kind_label, name, follow }) => (follow ? [{ id, kind, kindLabel: kind_label, name, followLabel: follow.label, url: follow.url, identifiable: follow.identifiable }] : []));
+const channelFollowsOf = async (scope: AppScope): Promise<readonly Channel[]> => (await channelRowsOf(scope)).filter((row) => row.follow !== null);
 
 /** 公開のオリジンを持つプロジェクトのサイト（既定のサイトが先） */
-async function siteOriginsOf(scope: AppScope): Promise<readonly AppSiteOrigin[]> {
+async function siteOriginsOf(scope: AppScope): Promise<readonly Site[]> {
   const rows = await allPagesOf(scope, ListSitesResponseShape, '/sites');
   if (!rows.ok) throw Object.assign(new Error('app_port_refused'), { code: rows.error });
-  const sites = rows.value.flatMap((s) => (s.origin === null ? [] : [{ site: s, origin: s.origin }]));
-  return sites.toSorted((a, b) => Number(b.site.default === true) - Number(a.site.default === true)).map(({ site, origin }) => ({ id: site.id, name: site.name, origin, hosted: site.provider === 'tunasand' }));
+  return rows.value.filter((s) => s.origin !== null).toSorted((a, b) => Number(b.default === true) - Number(a.default === true));
 }
 
 async function channelModeOf(scope: AppScope): Promise<ChannelMode> {
@@ -897,7 +873,7 @@ const files: AppFilesPort = {
   },
   sign: async (scope, { file, ...holder }, options) => {
     const { query } = await fileHolderOf(scope, holder);
-    const res = await api(callOf(scope), 'POST', `/files/${encodeURIComponent(file)}:sign`, { ...query, ...(options?.expiresInSec !== undefined && { expires_in_sec: options.expiresInSec }) });
+    const res = await api(callOf(scope), 'POST', `/files/${encodeURIComponent(file)}:sign`, { ...query, ...options });
     return resultOf(res, async (r) => (await bodyOf(SignFileResponseShape)(r)).url);
   },
 };
@@ -962,16 +938,13 @@ async function projectOf(call: Call): Promise<GetGeneralSettingsResponses[200]> 
 
 async function siteOf(call: Call): Promise<AppSetupContext<unknown>['site']> {
   const { id, name, time_zone, week_start } = await projectOf(call);
-  return { id, name, timeZone: time_zone, weekStart: week_start };
+  return { id, name, time_zone, week_start };
 }
 
-/** 組織（GET /organization。持ち主のメールアドレスはホスティングのコードに渡さないので contactEmail は null） */
-async function organizationOf(scope: AppScope): Promise<AppOrganization> {
+/** 組織（GET /organization） */
+async function organizationOf(scope: AppScope): Promise<ProjectOrganization> {
   const res = await api(callOf(scope), 'GET', '/organization');
-  if (!res.ok) return apiFailed(res);
-  const { id, name, business: b } = await bodyOf(GetOrganizationResponseShape)(res);
-  const business = b && { businessName: b.business_name, representative: b.representative, address: b.address, phone: b.phone, email: b.email, extraFees: b.extra_fees, contactOnRequest: b.contact_on_request, disclosureUrl: b.disclosure_url, taxStatus: b.tax_status, taxRegistrationNumber: b.tax_registration_number };
-  return { id, name, contactEmail: null, business };
+  return res.ok ? bodyOf(GetOrganizationResponseShape)(res) : apiFailed(res);
 }
 
 /** 今のコンテンツスキーマのうち、インストールが読めるコレクションと、スキーマから決まる事実（get_schema の応答の schema と resolved_collections） */
@@ -986,7 +959,7 @@ const readableSchemaOf = (scope: AppScope): Promise<ReadableSchema> => schemaOf(
 
 async function regionOf(scope: AppScope): Promise<AppRegion> {
   const { country, currency, time_zone } = await projectOf(callOf(scope));
-  return { country, currency, timeZone: time_zone };
+  return { country, currency, time_zone };
 }
 
 /** 組み立てで扱うサーバー（設定値の型 S のほかは広げた型） */
@@ -1010,7 +983,7 @@ const SETUP_KEYS: readonly (keyof SetupReads)[] = ['site', 'settings', 'schema']
 const SETUP_UNREAD = new Error('code_setup_unread');
 
 /** 組み立ての時点の値の既定（宣言と処理の名前の確かめだけに使う） */
-const SETUP_DEFAULTS = <S>(server: Server<S>): Setup<S> => ({ site: { value: { id: '', name: '', timeZone: 'Asia/Tokyo', weekStart: 0 } }, settings: { value: server.app.settings.parse({}) }, schema: { value: { schema: { collections: [] }, resolved_collections: {} } } });
+const SETUP_DEFAULTS = <S>(server: Server<S>): Setup<S> => ({ site: { value: { id: '', name: '', time_zone: 'Asia/Tokyo', week_start: 0 } }, settings: { value: server.app.settings.parse({}) }, schema: { value: { schema: { collections: [] }, resolved_collections: {} } } });
 
 const PARTS: readonly (keyof AppServerParts)[] = ['saveChecks', 'routes', 'deliveryRoutes', 'sitePages', 'jobs', 'on', 'provides', 'mailTransport', 'inbound', 'inboundMail', 'rules', 'publishChecks', 'recordListValues', 'draftCollections', 'indicators', 'aggregates', 'onSchedule', 'preview'];
 

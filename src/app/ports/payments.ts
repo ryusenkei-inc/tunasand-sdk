@@ -1,4 +1,3 @@
-import type { AccountPayment } from './types.ts';
 import type * as W from '../../gen/workspace/types.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 import { PaymentCheckoutCapabilitySchema, PaymentCheckoutSchema, PriceViewSchema, SaleOfferSchema, SubscriptionStatusSchema } from '../../gen/app/schemas.gen.ts';
@@ -18,7 +17,13 @@ export const PAYMENT_LIMITS = {
   refMaxChars: PaymentCheckoutSchema.properties.customerRef.maxLength,
   urlMaxChars: PaymentCheckoutSchema.properties.url.maxLength,
 } as const;
-/** 本人の購入の状態（subscriptions は公開の API の購読、payments は支払い） */
-export type PaymentAccount = Readonly<{ subscriptions: readonly Immutable<W.Subscription>[]; payments: readonly AccountPayment[] }>;
+/**
+ * 本人の購入の状態（subscriptions は公開の API の購読、payments は支払い）
+ * - payments の entitlement は支払いの権利の期間で、active は導入先のタイムゾーンの今日に効いているか
+ */
+export type PaymentAccount = Readonly<{
+  subscriptions: readonly Immutable<W.Subscription>[];
+  payments: readonly (Immutable<W.Payment> & Readonly<{ entitlement: (Immutable<Pick<W.Entitlement, 'starts_on' | 'ends_on'>> & Readonly<{ active: boolean }>) | null }>)[];
+}>;
 /** 決済の記録のイベント */
 export const PAYMENT_RECORDED = 'payment.recorded';

@@ -3,10 +3,8 @@
 import type * as gen from '../../gen/app/types.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
-export type AccountPayment = Immutable<gen.AccountPayment>;
 export type AppChannel = Immutable<gen.AppChannel>;
 type AppChannelConnection = Immutable<gen.AppChannelConnection>;
-export type AppChannelFollow = Immutable<gen.AppChannelFollow>;
 export type AppChannelKind = Immutable<gen.AppChannelKind>;
 export type AppChannelSettingDef = Immutable<gen.AppChannelSettingDef>;
 type AppChannelSettingRowField = Immutable<gen.AppChannelSettingRowField>;
@@ -16,7 +14,6 @@ export type AppMailDeclaration = Immutable<gen.AppMailDeclaration>;
 export type AppMailDomain = Immutable<gen.AppMailDomain>;
 export type AppMailSkipReason = Immutable<gen.AppMailSkipReason>;
 export type AppReceivedMail = Immutable<gen.AppReceivedMail>;
-export type AppSiteOrigin = Immutable<gen.AppSiteOrigin>;
 export type CalendarBusy = Immutable<gen.CalendarBusy>;
 export type CalendarChannelStateChanged = Immutable<gen.CalendarChannelStateChanged>;
 export type CalendarChannelStateInput = Immutable<gen.CalendarChannelStateInput>;
@@ -96,8 +93,6 @@ export type PaymentConfirmRequest = Immutable<gen.PaymentConfirmRequest>;
 export type PaymentDisputeState = Immutable<gen.PaymentDisputeState>;
 type PaymentMethodFee = Immutable<gen.PaymentMethodFee>;
 type PaymentMethodType = Immutable<gen.PaymentMethodType>;
-/** 決済の画面への移動（url はサイトが開く画面、pass はアプリの画面の移動の印） */
-export type PaymentNavigation = Immutable<gen.PaymentNavigation & { url: string }>;
 export type PaymentPortalRequest = Immutable<gen.PaymentPortalRequest>;
 export type PaymentRecordedData = Immutable<gen.PaymentRecordedData>;
 export type PaymentReflection = Immutable<gen.PaymentReflection>;

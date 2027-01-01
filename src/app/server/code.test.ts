@@ -217,8 +217,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const { ops, sent } = recorder((method, path) => (path.startsWith('/end-users/u2/') ? new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }) : json(method === 'GET' ? { data: [e], next_cursor: null } : saved)));
     const results = await inRun(async ({ endUsers }, scope) => [
       await endUsers.entitlements(scope, 'u1'),
-      await endUsers.grantEntitlement(scope, 'u1', { targetId: 'basic', startsOn: '2026-01-01', endsOn: null, key: 'k' }),
-      await endUsers.changeEntitlement(scope, 'u1', 'e1', { endsOn: '2026-03-31', version: 1 }),
+      await endUsers.grantEntitlement(scope, 'u1', { target_id: 'basic', starts_on: '2026-01-01', ends_on: null, key: 'k' }),
+      await endUsers.changeEntitlement(scope, 'u1', 'e1', { ends_on: '2026-03-31', version: 1 }),
       await endUsers.endEntitlement(scope, 'u1', 'e1'),
       await endUsers.entitlements(scope, 'u2'),
     ], ops);
@@ -280,17 +280,17 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const holder = { collection: 'lesson', record: 'r1', field: 'body' };
     const results = await inRun(async ({ files, resolveSlugs }, scope) => {
       const read = await files.read(scope, holder);
-      return [read.ok && (await read.value?.text()), await files.sign(scope, { ...holder, file: 'f1' }, { expiresInSec: 60 }), await resolveSlugs(scope, 'news', ['a', 'b', 'a']), await resolveSlugs(scope, 'missing', ['a'])];
+      return [read.ok && (await read.value?.text()), await files.sign(scope, { ...holder, file: 'f1' }, { expires_in_sec: 60 }), await resolveSlugs(scope, 'news', ['a', 'b', 'a']), await resolveSlugs(scope, 'missing', ['a'])];
     }, ops);
     expect(results).toEqual(['中身', { ok: true, value: 'https://media.example/f1' }, { collection: NEWS, ids: { a: 'r1' } }, null]);
     expect(sent).toContainEqual(['POST', '/files/f1:sign', { collection: COLLECTION, record: 'r1', field: 'body_key', expires_in_sec: 60 }]);
     await expect(inRun(({ files }, scope) => files.sign(scope, { ...holder, field: 'other', file: 'f1' }), ops)).rejects.toThrow('app_collection_undeclared');
   });
 
-  test('organization を組織の名前と公開の事業者の情報から組み、持ち主のメールアドレスは null にすること', async () => {
+  test('organization は GET /organization の組織を返すこと', async () => {
     const business = { business_name: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extra_fees: null, contact_on_request: true, disclosure_url: null, tax_status: 'taxable', tax_registration_number: 'T1' };
     const { ops } = apiOf({ '/organization': json({ id: 'o1', slug: 'o', name: '組織', business }) });
-    expect(await inRun(({ organization }, scope) => organization(scope), ops)).toEqual({ id: 'o1', name: '組織', contactEmail: null, business: { businessName: '花屋', representative: '山田', address: null, phone: null, email: 'shop@example.com', extraFees: null, contactOnRequest: true, disclosureUrl: null, taxStatus: 'taxable', taxRegistrationNumber: 'T1' } });
+    expect(await inRun(({ organization }, scope) => organization(scope), ops)).toEqual({ id: 'o1', slug: 'o', name: '組織', business });
   });
 
   test('readableSchema をインストールが読めるコレクションだけのスキーマと、スキーマから決まる事実から組むこと', async () => {
@@ -329,7 +329,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('region を、プロジェクトの国、通貨、時間帯から組むこと', async () => {
     const { ops } = apiOf({ '/settings/general': json({ ...GENERAL, name: '店' }) });
-    expect(await inRun(({ region }, scope) => region(scope), ops)).toEqual({ country: 'JP', currency: 'jpy', timeZone: 'Asia/Tokyo' });
+    expect(await inRun(({ region }, scope) => region(scope), ops)).toEqual({ country: 'JP', currency: 'jpy', time_zone: 'Asia/Tokyo' });
   });
 
   const STAFF = COLLECTION;
@@ -611,7 +611,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(sent).toEqual([['GET', '/app/visible-records?collection=post&ids=a&ids=b', null]]);
   });
 
-  test('payments を公開の API の経路の本人でオファー、購読、支払い、権利、決済のルートに組み、決済の画面の応答を url、pass、expiresAt で返し、本人のない scope は forbidden にすること', async () => {
+  test('payments を公開の API の経路の本人でオファー、購読、支払い、権利、決済のルートに組み、決済の画面の応答を公開の API の形で返し、本人のない scope は forbidden にすること', async () => {
     const entitlement = { id: 'ent-1', target_collection: 'course', target_id: 'basic', starts_on: '2000-01-01', ends_on: null, source: 'manual', installation_id: null, key: null, version: 1 };
     const price = { id: 'pr-1', offer_id: 'of-1', kind: 'one_time', amount: 1000, currency: 'jpy', tax_behavior: 'inclusive', interval: null, entitlement_period: null, state: 'active', lookup_key: 'basic' };
     const offer = { id: 'of-1', name: '講座', target_collection: 'course', target_id: 'basic', delivery_terms: null, cancellation_terms: null, tax_category: 'standard', state: 'active', version: 1, prices: [price] };
@@ -645,9 +645,9 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const call = async (endUser: AppDeliveryContext['endUser']) => (await ((await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/pay`, { method: 'POST' }), delivery: { endUser } }, ops)) as Response).json());
     expect(await call({ id: 'eu-1', installationId: 'site-1' })).toEqual([
       { ok: true, value: [offer] },
-      { ok: true, value: { subscriptions: [subscription], payments: [{ id: 'pay-1', offerId: 'of-1', offerName: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', taxCategory: 'standard', refunded: 0, paidAt: 't', entitlement: { startsOn: '2000-01-01', endsOn: null, active: true } }] } },
-      { ok: true, value: { url: 'https://pay.example/c', pass: 'p', expiresAt: 't' } },
-      { ok: true, value: { url: 'https://pay.example/p', pass: 'q', expiresAt: 'u' } },
+      { ok: true, value: { subscriptions: [subscription], payments: [{ ...payment, entitlement: { starts_on: '2000-01-01', ends_on: null, active: true } }] } },
+      { ok: true, value: answers['/payments:checkout'] },
+      { ok: true, value: answers['/payments:open-portal'] },
       { ok: true, value: { state: 'paid' } },
       { ok: true, value: { timing: 'period_end' } },
     ]);
@@ -787,7 +787,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const { ops, sent } = recorder(answer);
     await code(RUN_CALL, ops);
     await code(RUN_CALL, ops);
-    const assembled = [{ id: 'p1', name: 'P', timeZone: 'Asia/Tokyo', weekStart: 1 }, { label: 'saved' }];
+    const assembled = [{ id: 'p1', name: 'P', time_zone: 'Asia/Tokyo', week_start: 1 }, { label: 'saved' }];
     expect(created.slice(1)).toEqual([assembled, assembled]);
     expect(sent.map((s) => (s as string[])[1])).toEqual(['/settings/general', '/app', '/settings/general', '/app']);
   });
@@ -803,7 +803,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('組み立ての後に初めて site を読んだ呼び出しは失敗し、次の呼び出しから組み立てに引くこと', async () => {
     const zones: string[] = [];
-    const code = appServerCode(runner((ctx) => async () => void zones.push(ctx.site.timeZone)));
+    const code = appServerCode(runner((ctx) => async () => void zones.push(ctx.site.time_zone)));
     const { ops } = recorder(() => json({ ...GENERAL, week_start: 0 }));
     await expect(code(RUN_CALL, ops)).rejects.toThrow('code_setup_unread');
     expect(await code(RUN_CALL, ops)).toEqual({ ok: true });
