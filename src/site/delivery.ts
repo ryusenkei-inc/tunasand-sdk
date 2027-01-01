@@ -4,6 +4,6 @@
    本文: isBody で値の形を確かめ、richTextToHtml で HTML に、plainOf、excerptOf、linksOf、citesOf で文字、抜き出し、サイト内へのリンク先、注の出典に（型は本文の値の JSON Schema から生成）
    非公開の実体（visibility: private）: サイトのサーバーが、変換を足してから signMediaUrl で署名して渡す
    GraphQL: クライアントの graphql（GraphQL Code Generator の client preset の型付きのドキュメント）、一式の path は graphqlPath */
-export { citesOf, createDeliveryClient, createDeliveryClock, excerptOf, hostedDelivery, DeliveryError, fieldOf, isBody, linksOf, plainOf, graphqlPath, limitOf, mediaOf, optionLabels, parseMediaPath, recordsPath, rectParam, richTextToHtml, SIGNATURE_MAX_TTL_SEC, signMediaUrl, subPath, withImageParams } from '../delivery/index.ts';
+export { citesOf, createDeliveryClient, createDeliveryClock, excerptOf, hostedDelivery, DeliveryError, fieldOf, isBody, linksOf, plainOf, graphqlPath, limitOf, mediaOf, optionLabels, parseMediaPath, recordsPath, rectParam, richTextToHtml, SIGNATURE_MAX_TTL_SEC, signMediaUrl, subPath, valuesPath, withImageParams } from '../delivery/index.ts';
 export type { Issue } from '../app/server/types.ts';
 export type { Block, Body, BodyFile, Change, ComponentBlock, CropRect, DeliveredFile, Delivery, GraphqlDocument, GraphqlResponse, GraphqlResultOf, GraphqlVariablesOf, ImageParams, Item, ItemSystemValues, ListFilter, Media, MediaOf, Page, RecordRef, RenderedImage, RenderOptions, RichText } from '../delivery/index.ts';

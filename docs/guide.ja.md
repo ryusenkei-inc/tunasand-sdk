@@ -36,7 +36,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/app/tsconfig.json` | アプリのTypeScriptの設定（`extends`で読む） |
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
 | `@tunasand/sdk/skill` | スキルの形`SkillContent`と検査（`skillContentProblems`、`skillWarnings`）、入口のファイル`SKILL_ENTRY`と上限 |
-| `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`、本文の値の形の判定`isBody`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
+| `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`、本文の値の形の判定`isBody`。ルートは基点からの相対パス、レコードのルートは`recordsPath`、1件だけのコレクションの値のルートは`valuesPath` |
 | `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値、一覧のページ`ListPage`とカーソルの送り（`LIST_START`、`listCursorOf`、`listPagingOf`）。失敗は`DataApiError` |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
 | `@tunasand/sdk/tax` | 金額の値と税の計算（`Money`、通貨と国、`documentTax`、`withholdingTax`、`consumerPriceOf`）。`@tunasand/spec`の`./tax`をそのまま出す |
@@ -70,7 +70,7 @@ if (grant.state === 'denied') return new Response('too_many_requests', { status:
 ## 接続（0.11.0から）
 
 - 公開のAPIの基点: `https://<プロジェクトのID>--api.tunasand.app/v0`。サンドボックスのプロジェクトも、そのプロジェクトのIDで同じ形にする
-- ルート: SDKの接続`Delivery`は基点からの相対パスとクエリ（`/collections`、`/bundle`、`/changes`、`recordsPath('post')`→`/collections/post/records`）を受け取り、接続の側が基点を前に付ける
+- ルート: SDKの接続`Delivery`は基点からの相対パスとクエリ（`/collections`、`/bundle`、`/changes`、`recordsPath('post')`→`/collections/post/records`、1件だけのコレクションは`valuesPath('site')`→`/collections/site/values`）を受け取り、接続の側が基点を前に付ける
 - バインディング（Cloudflare Workers）: `services: [{ "binding": "API", "service": "<API のサーバーの Worker>", "entrypoint": "Delivery" }]`。URLは公開のAPIと同じ形で、プロジェクトはホスト名から決まる
 - 手元の開発（`@tunasand/sdk/site/dev`）: `relayDelivery({ base, apiKey })`は基点`base`へ中継する。`serveDelivery`は受けたパスを基点からのパスとして扱い、戻り値の`origin`を手元のサイトの基点にする
 - CLI（`tunasand site`、`tunasand graphql`）: 環境変数`TUNASAND_DELIVERY_URL`に基点を指定する
@@ -108,12 +108,14 @@ const posts = await client.page(recordsPath('post'), { limit: 10 });
 - Tunasandの運営者は、配信APIのエンドポイントごとの4xxと5xxの率を監視する。サイトが失敗を隠しても、配信APIの側では失敗として数える
 
 ```ts
-import { recordsPath } from '@tunasand/sdk/site/delivery';
+import { recordsPath, valuesPath } from '@tunasand/sdk/site/delivery';
 
 // 失敗はそのまま投げる（サイトの応答は5xx。SDKはログを書き済み）
 const columns = await client.page(recordsPath('column'), { limit: 20 });
 // ないことがある1件: 404 だけが undefined、ほかの失敗は例外
 const notice = await client.find(recordsPath('notice', 'top'));
+// 1件だけのコレクションの値
+const site = await client.get(valuesPath('site'));
 ```
 
 ## 読み取りの文法（0.14.0から）
