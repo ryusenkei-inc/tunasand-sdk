@@ -581,7 +581,7 @@ return new Response(html, { headers: { 'cache-control': 'public, s-maxage=60, st
 - ボット対策: 匿名の送信を受けるフォームは、既定でTunasandがボット対策のトークンを検証する（定義の`bot_challenge: false`で外す）。定義の`bot_challenge`の`{ provider, site_key, token_field }`でページにウィジェットを置き、トークンを本文の`bot_token`で送る。トークンがないか検証を通らなければ`403 bot_challenge_failed`、環境にボット対策の設定がなければ`503 not_configured`。トークンを発行できるのは、プロジェクトのサイトのホスト名のページだけ。シークレットの鍵はTunasandが持ち、サイトは持たない
   - ウィジェットのスクリプトとCSPで許可する送り元は`BOT_CHALLENGE_WIDGETS`（Turnstileは`script-src`と`frame-src`に`https://challenges.cloudflare.com`）
   - サイトのサーバーで中継する場合: `formSubmissionHandler(<コレクション>, { forms })`を受け取りの処理にする（web/formの`submissionHandler`に、受け取った本文のトークンを付けて送る届け先を付ける）。Tunasandの業務の失敗（4xx）は、Tunasandの応答と同じ状態とコードで返す（`403 bot_challenge_failed`など）。サイトのサーバーでは検証しない
-  - ほかの届け先と組み合わせる場合: `formSubmissionHandler`の`destinations`に足す。`submissionHandler`を直接使う場合は、`botTokenOf(request)`で読んだトークンを`formDestination(<コレクション>, { botToken })`に渡す（届け先がすべて失敗した応答は`submissionHandler`の`502 unavailable`）
+  - ほかの届け先と組み合わせる場合: `formSubmissionHandler`の`destinations`に足す。`submissionHandler`を直接使う場合は、`botTokenOf(request)`で読んだトークンを`formDestination(<コレクション>, { bot_token })`に渡す（届け先がすべて失敗した応答は`submissionHandler`の`502 unavailable`）
 - 送信元ごとの回数の制限はサイトの受け取りの処理で行う（web/formの`submissionHandler`の`rateLimiter`）
 
 ## 回数の制限
@@ -704,7 +704,7 @@ const shown = visibleItem(lesson, access, entitledKeysOf(lessonType));
 | `verify(idToken, { ensure? })` | `POST <基点>/end-users:verify` | `{ id_token, ensure? }` |
 | `lookup(endUserId)` | `POST <基点>/end-users:lookup` | `{ end_user_id }` |
 | `prepare()` | `POST <基点>/end-users:prepare` | なし |
-| `link({ idToken, inviteCode })` | `POST <基点>/end-users:link` | `{ id_token, invite_code }` |
+| `link({ id_token, invite_code })` | `POST <基点>/end-users:link` | `{ id_token, invite_code }` |
 | `ensure({ issuer, audience, subject })` | `POST <基点>/end-users:ensure` | `{ issuer, audience, subject }` |
 | `checkSubmission(collection, idToken, version)` | `POST <基点>/forms/<コレクション>/submissions:check?version=` | `{ id_token }` |
 | （なし） | `POST <基点>/end-users` | `{ key? }` |
@@ -712,7 +712,7 @@ const shown = visibleItem(lesson, access, entitledKeysOf(lessonType));
 | （なし、インストールのトークンだけ） | `GET <基点>/end-users/<ID>/consents`・`/end-users/<ID>/channels`・`/offers` | なし（レスポンスは`{ data, next_cursor }`） |
 
 - レスポンス: エンドユーザーのID、状態（`active`・`suspended`）と状態のバージョン`version`、権利のすべて（`entitlements`の対象のコレクション`collection`とレコード`record`（どちらも`{ id, slug }`）・`starts_on`・`ends_on`、失効の時刻`expires_at`、エンドユーザーの状態だけ）、判定の基準の日付`today`、障害の間の猶予`grace_sec`
-- 業務の失敗（`END_USER_API_ERRORS`）は線の上のコードのまま`{ ok: false, error, params?, requestId? }`で返り、ほかは`DeliveryError`。鍵の権限が足りなければ403の`forbidden`（`params.required.operation`）
+- 業務の失敗（`END_USER_API_ERRORS`）は線の上のコードのまま`{ ok: false, error, params?, request_id? }`で返り、ほかは`DeliveryError`。鍵の権限が足りなければ403の`forbidden`（`params.required.operation`）
 - IDトークン: 登録した発行者（設定の発行者と、アプリがマニフェストの`identities`で登録した発行者）のES256かRS256のトークン。発行から10分を過ぎたもの、知らない発行者、別のaudienceのものは`invalid_id_token`
 - 検証はエンドユーザーを作らない。紐付けがなければ`end_user_not_linked`
 - 検証の`ensure`の指定: `verify(idToken, { ensure: true })`は、紐付けがなければIDトークンの組でエンドユーザーを作る（201、あれば200で、レスポンスは検証と同じ形）。操作`ensure`が要り（`@end_users`が`write`の鍵は含む）、ないと`forbidden`。既存のエンドユーザーには結び付けず、確認待ちの紐付けは`end_user_pending`
