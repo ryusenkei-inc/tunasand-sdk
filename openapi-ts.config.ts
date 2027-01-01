@@ -70,6 +70,15 @@ const optionalIdempotencyKey = (spec: Spec): void => {
       for (const p of operation.parameters ?? []) if (p.in === 'header' && p.name?.toLowerCase() === 'idempotency-key') p.required = false;
 };
 
+type Webhook = { post: { requestBody: { content: { 'application/json': { schema: object } } }; responses: Record<string, unknown> } };
+type AppSpec = { webhooks?: Record<string, Webhook>; components: { schemas: Record<string, object> } };
+
+/** 文書の webhooks（ポートの操作。キーは <ポート>/<操作>）を部品 PortOperations にする（input は要求の本文、job は 202 の応答があるか。schemas.gen.ts の PortOperationsSchema） */
+const portOperations = (spec: AppSpec): void => {
+  const operations = Object.entries(spec.webhooks ?? {}).map(([key, { post }]) => [key, { type: 'object', properties: { input: post.requestBody.content['application/json'].schema, job: { const: '202' in post.responses } } }]);
+  spec.components.schemas.PortOperations = { type: 'object', properties: Object.fromEntries(operations), additionalProperties: false };
+};
+
 export default defineConfig([
   ...HTTP_DOCUMENTS.map((name) => ({
     input: documentOf(name),
@@ -85,5 +94,5 @@ export default defineConfig([
   // ファイルの配信の URL の問い合わせの型（配信のホストの操作 get_delivered_file。画像の変換の parameters）
   { input: documentOf('workspace'), output: { path: 'src/gen/delivery', importFileExtension: '.ts' }, parser: { filters: { operations: { include: ['GET /{file}'] }, orphans: false } }, plugins: [{ name: '@hey-api/typescript' as const }] },
   // コアとアプリのコードが受け渡す値の型（部品だけの文書）
-  { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }, CONTRACT_VALUES] },
+  { input: documentOf('app'), output: { path: 'src/gen/app', importFileExtension: '.ts' }, parser: { patch: { input: (spec: object) => portOperations(spec as AppSpec) } }, plugins: [{ name: '@hey-api/typescript' as const, $resolvers: { string: templateType } }, CONTRACT_VALUES] },
 ]);
