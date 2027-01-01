@@ -459,7 +459,7 @@ it('一覧を公開の API から読んで返すこと', async () => {
 - `memoryRecords<C>(seed?, options?)`: `AppRecordsPort<C>`。`seed`はコレクションの名前ごとのレコード（渡した値と別のコピーで持つ）。読み取り（`get`、`getMany`、`list`、`query`、`find`）は`C`にある名前を`C[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す
   - 本物の口と同じ既定で動く。`list`、`query`、`find`は作成の新しい順（`_created_at`があればそれ、なければ保存の後ろが新しい。`seed`は古い順に書く）。`limit`は既定50で1から100の整数（外れは`invalid_input`）、`cursor`で続きを読む
   - `query`の`where`は値の一致、値の一覧（どれか。`APP_RECORD_QUERY_LIMITS.valuesMax`件まで、超えは`invalid_input`）、`gte`、`lt`、`lte`の範囲、`null`（空の項目）で、複数の値の項目は値を含めば当たる。`q`は`options.search`の項目への、大文字小文字と全角半角とかなを問わない検索。`find`は`options.unique`の組の項目（組に合わない`key`は`invalid_input`）
-  - `create`は`_id`（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、`_created_at`と`_updated_at`（ISO 8601のUTC。`options.createdAt`は`_created_at`に入る）、`_version`（1）、`_transition_id`（null）を付ける。`seed`の`_id`と日時はそのまま持つ。`update`は送った項目だけを置き換えて`_version`を進め、`_updated_at`を改める（`options.createdAt`は今の作成の日時より前のときだけ改める）。ないレコードの更新と削除は`not_found`。`createLinked`は参照の項目に作ったレコードのIDを入れる。読んだレコードは`conditionOf`で書き込みの条件にでき、版の不一致と重なりの不在（`absent`、`where`、`except`、`overlaps`）の外れは`invalid_state`の`condition_unmet`。`create`、`createLinked`、`update`は`options.unique`の組の値が同じ行があれば`duplicate_id`で書かない（組の項目のどれかが空の行は重ならない。`createLinked`はどれかが重なれば何も作らない）
+  - `create`は`_id`（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、`_created_at`と`_updated_at`（ISO 8601のUTC。`options.created_at`は`_created_at`に入る）、`_version`（1）、`_transition_id`（null）を付ける。`seed`の`_id`と日時はそのまま持つ。`update`は送った項目だけを置き換えて`_version`を進め、`_updated_at`を改める（`options.created_at`は今の作成の日時より前のときだけ改める）。ないレコードの更新と削除は`not_found`。`createLinked`は参照の項目に作ったレコードのIDを入れる。読んだレコードは`conditionOf`で書き込みの条件にでき、版の不一致と重なりの不在（`absent`、`where`、`except`、`overlaps`）の外れは`invalid_state`の`condition_unmet`。`create`、`createLinked`、`update`は`options.unique`の組の値が同じ行があれば`duplicate_id`で書かない（組の項目のどれかが空の行は重ならない。`createLinked`はどれかが重なれば何も作らない）
   - `options`の`collectionIds`（`collectionId`の値。そのIDでも同じコレクションを引ける）、`unbound`（`bound`が`false`の名前）、`intake`（`intake`の答え。なければ`null`）、`search`（`q`が当たる項目。コレクションの名前ごと）、`unique`（一意の組の一覧。`find`と書き込みの重なりの検査が使う。コレクションの名前ごと）。`rebuild`は呼び出しを`rebuilds`に残して行の数を返す（集計の行は保存しない）
   - 宣言を知らないと本物に揃えられない操作は`server_test_`で始まる例外にする。`search`のないコレクションの`q`は`server_test_search_unset`、`unique`のないコレクションの`find`は`server_test_unique_unset`（`collection`が名前）、`range`と`rollup`は`server_test_unsupported`（`port`が名前）
 - `memoryState(seed?)`、`memoryNotify(requests?)`、`memoryEvents(holds?)`、`memoryFiles(files?)`: `state`、`notify`、`events`、`files`の口。`state`は値をJSONのコピーで持ち、`hold`はほかの`client`が持つレコードを`held: false`で返す。`notify`は渡した配列に要求を足し、アカウントの宛先を`queued`、`@members`を空で返す。`files`のキーは`<コレクション>/<レコード>/<項目>`
@@ -1023,13 +1023,13 @@ if (!(await verifySignedRequest(request, { jwksUrl: env.TUNASAND_SIGNING_KEYS_UR
 const body = (await request.json()) as PublishCheckRequest;
 ```
 
-- 検査だけの実行: 提出・公開前の検査（`publish_check`）の本文の`dryRun`が`true`なら、提出・公開をせずに結果だけを見る依頼（MCPの`check_record`など、0.15.0）
+- 検査だけの実行: 提出・公開前の検査（`publish_check`）の本文の`dry_run`が`true`なら、提出・公開をせずに結果だけを見る依頼（MCPの`check_record`など、0.15.0）
   - レコードは書きかけでもよい。返した`issues`は提出・公開を止めず、人とAIに見せるだけ（`severity: 'warning'`の結果は検査だけの実行でだけ見せ、提出・公開も止めない）
-  - 重い検査（引用の検証など）を`dryRun`のときだけ足してよい。時間切れ（1件3秒）は同じ
+  - 重い検査（引用の検証など）を`dry_run`のときだけ足してよい。時間切れ（1件3秒）は同じ
   - `issues`の`message`はそのままAIと画面に出るため、秘密の値・内部のURLを含めない
 
 ```ts
-if (body.hook === 'publish_check' && body.dryRun) issues.push(...(await verifyQuotes(body.values)));
+if (body.hook === 'publish_check' && body.dry_run) issues.push(...(await verifyQuotes(body.values)));
 ```
 
 - ホスティングするサイトのコードは、外部関数の登録を使わず、マニフェストの`checks`で受ける検査を宣言する（0.13.0から）。管理者の同意の後、Tunasandが割り当ての有効なデプロイのコードを呼び出しの種類`check`で呼ぶ
