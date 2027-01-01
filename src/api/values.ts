@@ -1,6 +1,7 @@
 /* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ。文書にある列挙と上限は生成の schemas.gen.ts から読む */
 
-import { EventEffectSchema, LabelColorSchema, RunLogEntrySchema } from '../gen/workspace/schemas.gen.ts';
+import limits from '@tunasand/spec/definitions/limits.json' with { type: 'json' };
+import { EventEffectSchema, LabelColorSchema, LabelDescriptionSchema, LabelNameSchema, LabelTargetsSchema, RunLogEntrySchema } from '../gen/workspace/schemas.gen.ts';
 import type { GetCollectionRecordData, Level } from '../gen/workspace/types.gen.ts';
 
 /** エンドユーザーの台帳を表す対象（アクティビティのコレクション、キーの対象） */
@@ -54,8 +55,14 @@ export const JSON_BODY_MAX = 1024 * 1024;
 /** ロールの表示の確認で、確かめるロールの ID を送るヘッダー（画面のログインの GET だけ） */
 export const VIEW_AS_HEADER = 'tunasand-view-as' satisfies keyof NonNullable<GetCollectionRecordData['headers']>;
 
-/** ラベルの上限（bulkMax は1回の付け外しの相手の数） */
-export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const;
+/** ラベルの上限（数は文書の definitions/limits.json、字数は LabelName と LabelDescription、bulkMax は1回の付け外しの相手の数で LabelTargets） */
+export const LABEL_LIMITS = {
+  labelsMax: limits.collection_sizes.labels,
+  perTargetMax: limits.labels.per_target_max,
+  nameMaxChars: LabelNameSchema.maxLength,
+  descriptionMaxChars: LabelDescriptionSchema.maxLength,
+  bulkMax: LabelTargetsSchema.maxItems,
+} as const;
 
 /** ラベルの色（画面の部品の色の名前） */
 export const LABEL_COLORS = LabelColorSchema.enum;
@@ -100,15 +107,20 @@ export const SITE_CAPABILITY_PREFIXES = { database: 'site_database:', storage: '
  */
 export const FILE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
 
+/** 契約の1つのファイルの大きさで決まる上限の印 */
+const planSizeMax = (value: string): 'plan' => {
+  if (value !== 'plan') throw new Error(`upload_size_max_unknown: ${value}`);
+  return value;
+};
+
 /**
- * 目的ごとの上限
+ * 目的ごとの上限（文書の definitions/limits.json の uploads）
  * - sizeMax: 1つのファイルの大きさ。plan は契約の1つのファイルの大きさ（subject_limits の file_size_max。契約の写しが読む）
- * - bodyDays: 完了の後に本体を残す日数（超えたら本体を消して expired にする）。null はライブラリーのファイルにするまでの間だけ残す（期限は openHours）
  */
 export const UPLOAD_PURPOSE_LIMITS = {
-  import: { sizeMax: 1024 * 1024 * 1024, bodyDays: 7 },
-  file: { sizeMax: 'plan', bodyDays: null },
-} as const satisfies Readonly<Record<'import' | 'file', Readonly<{ sizeMax: number | 'plan'; bodyDays: number | null }>>>;
+  import: { sizeMax: limits.uploads.import.size_max },
+  file: { sizeMax: planSizeMax(limits.uploads.file.size_max) },
+} as const satisfies Readonly<Record<'import' | 'file', Readonly<{ sizeMax: number | 'plan' }>>>;
 
 /** 目的の1つのファイルの大きさ（fileSizeMax は契約の file_size_max） */
 export const uploadSizeMaxOf = (purpose: keyof typeof UPLOAD_PURPOSE_LIMITS, fileSizeMax: number): number => {

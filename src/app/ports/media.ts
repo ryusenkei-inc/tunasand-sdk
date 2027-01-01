@@ -4,6 +4,7 @@ import type { ImageInputTokenKind } from '../../gen/app/types.gen.ts';
 import {
   DiarizationCapabilitySchema,
   ImageAspectSchema,
+  ImageGenerationRequestSchema,
   ImageEditCapabilitySchema,
   ImageFormatSchema,
   ImageMaskCapabilitySchema,
@@ -16,6 +17,7 @@ import {
 } from '../../gen/app/schemas.gen.ts';
 import type { CodeFetchInit } from '../code.ts';
 import type { PortFileReference, PortFileUrl } from './files.ts';
+import limits from '@tunasand/spec/definitions/limits.json' with { type: 'json' };
 
 /* メディアのポート（文字起こし、画像の生成、音声の合成）の値（型は文書 app.json の生成。中身に Blob と Uint8Array と関数を持つ型はここで書く） */
 
@@ -30,8 +32,8 @@ export const MEDIA_CAPABILITIES = {
   clone: VoiceCloneCapabilitySchema.const,
 } as const;
 
-/** 上限（生成の枚数、1回の合成の文字数は文書の SpeechRequest、AI の画面の音声入力の1回の録音の長さ） */
-export const MEDIA_LIMITS = { imagesMax: 4, speechMaxChars: SpeechRequestSchema.properties.text.maxLength, dictationMaxMs: 180_000 } as const;
+/** 上限（生成の枚数は文書の ImageGenerationRequest、1回の合成の文字数は SpeechRequest、AI の画面の音声入力の1回の録音の長さは definitions/limits.json） */
+export const MEDIA_LIMITS = { imagesMax: ImageGenerationRequestSchema.properties.count.maximum, speechMaxChars: SpeechRequestSchema.properties.text.maxLength, dictationMaxMs: limits.media.dictation_max_ms } as const;
 
 /** 失敗の理由と区分 */
 const MEDIA_FAILURES = {
