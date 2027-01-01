@@ -1,4 +1,4 @@
-/* 操作の確認の出し方: GET /api/me の operations の事実（effect）から重さを導く（本体の同じ名前の値と同じ。照合は本体の試験） */
+/* 操作の確認の出し方: GET /api/me の operations の事実（effect）から重さを導く。直近のログインは同じ応答の recent_login_until */
 
 import type * as Gen from '../gen/app/types.gen.ts';
 import type { OperationEffect as GenOperationEffect } from '../gen/workspace/types.gen.ts';
@@ -25,9 +25,3 @@ export function weightOf(effect: OperationEffect, invocation: Invocation = {}): 
   if (!reversible) return 'heavy';
   return effect.reversal === 'undo' && reach === 'one' && !effect.access && !effect.external.length ? 'light' : 'medium';
 }
-
-/** 直近のログインとみなす本人の確認からの秒数（operations の recentLogin の操作） */
-export const RECENT_LOGIN_WINDOW_SEC = 10 * 60;
-
-/** 直近のログインか（signedInAt は本人の確認の時刻のミリ秒、now はミリ秒） */
-export const recentlySignedIn = (signedInAt: number | null | undefined, now: number): boolean => typeof signedInAt === 'number' && signedInAt <= now && now - signedInAt <= RECENT_LOGIN_WINDOW_SEC * 1000;

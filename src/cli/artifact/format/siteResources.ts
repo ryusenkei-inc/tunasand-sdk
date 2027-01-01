@@ -1,3 +1,5 @@
+import { SiteMigrationFileSchema } from '../../../gen/app/schemas.gen.ts';
+
 /* サイトの資源の宣言とマイグレーションの規則（成果物の索引の検査が使う）
    本体の契約の同じ規則の写し（本体の公開の検査と同じ結果にする。照合する試験はなく、本体の規則を変えたらこの写しも直す） */
 
@@ -9,7 +11,7 @@ const SITE_ASSETS_BINDING = 'ASSETS';
 export const isSiteBindingName = (name: unknown): name is string => typeof name === 'string' && name.length <= SITE_BINDING_NAME.maxLength && SITE_BINDING_NAME.pattern.test(name) && name !== SITE_ASSETS_BINDING;
 
 /** マイグレーション（データベースごとに名前の順で、1つずつ1回だけ適用する。名前は先頭の4桁の番号で並べる） */
-export const SITE_MIGRATION = { pattern: /^[0-9]{4}_[a-z0-9_]{1,60}\.sql$/, perDatabase: 500, sqlBytes: 1_000_000 } as const;
+export const SITE_MIGRATION = { pattern: new RegExp(SiteMigrationFileSchema.properties.name.pattern), perDatabase: 500, sqlBytes: SiteMigrationFileSchema.properties.bytes.maximum } as const;
 
 /** 文の頭で使えない語（トランザクションはバッチとマイグレーションの単位でカーネルが持つ。ほかのデータベースと設定に触れない） */
 const FORBIDDEN_HEADS: ReadonlySet<string> = new Set(['BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'ATTACH', 'DETACH', 'PRAGMA', 'VACUUM']);

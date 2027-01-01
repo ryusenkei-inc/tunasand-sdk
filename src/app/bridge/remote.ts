@@ -397,6 +397,7 @@ const ROOTS: Readonly<Record<EmbedSlot, readonly RemoteComponentName[]>> = {
   'record.field': INPUT_ROOTS,
   dashboard: ['Stat', 'StatGroup', 'ShareChart', 'TrendChart', 'ComparisonChart', 'StagesChart'],
   'list.action': DIALOG_ROOTS,
+  'summary.action': DIALOG_ROOTS,
   dialog: DIALOG_ROOTS,
   'record.tab': ['Section', 'DetailScreen', 'EditScreen'],
   'record.edit': ['RecordEditActions', 'EditContext'],

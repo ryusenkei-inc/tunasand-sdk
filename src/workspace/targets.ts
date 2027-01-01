@@ -1,13 +1,15 @@
-/* 権限の対象の ID の形と、ワークスペースが読む URL の形（本体の同じ名前の値と同じ。照合は本体の試験） */
+import type { ManageCheck, SettingsArea } from '../gen/workspace/types.gen.ts';
+
+/* 権限の対象の ID の形と、ワークスペースが読む URL の形（本体の同じ名前の値と同じ。照合は本体の試験。領域とチェックは文書の SettingsArea と ManageCheck） */
 
 /** 権限の表での設定の領域の id */
-export const settingsTarget = <A extends string>(area: A): `settings:${A}` => `settings:${area}`;
+export const settingsTarget = <A extends SettingsArea>(area: A): `settings:${A}` => `settings:${area}`;
 
 /** 権限の表の対象が設定の領域か */
 export const isSettingsTarget = (id: string): boolean => id.startsWith('settings:');
 
 /** 権限の表での管理の権限の id */
-export const manageTarget = <C extends string>(check: C): `manage:${C}` => `manage:${check}`;
+export const manageTarget = <C extends ManageCheck>(check: C): `manage:${C}` => `manage:${check}`;
 
 /** 権限の表の対象が管理の権限か */
 export const isManageTarget = (id: string): boolean => id.startsWith('manage:');

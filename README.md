@@ -20,10 +20,10 @@ The `tunasand` command is installed with the package (`npx tunasand --help`).
 
 | | |
 | --- | --- |
-| API contract | `@tunasand/spec` `0.8.2` |
+| API contract | `@tunasand/spec` `0.9.0` |
 | Routes | `/v0` |
 
-The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version, and so are the enumerations and limits the SDK exports (`LABEL_COLORS`, `EMBED_SLOTS`, `REPORT_BUCKETS` and others, in the order of the document). A new contract version is adopted in a new SDK version.
+The generated client in `@tunasand/sdk/api` is built from the `@tunasand/spec` documents of that contract version, and so are the enumerations and limits the SDK exports (`LABEL_COLORS`, `EMBED_SLOTS`, `REPORT_BUCKETS` and others, in the order of the document). The screen catalog (`CORE_SCREENS`) and the error statuses (`errorStatusOf`, `RETRYABLE_ERRORS`) are read from its `definitions/screens.json` and `definitions/errors.json`. A new contract version is adopted in a new SDK version.
 
 ## Entry points
 
@@ -64,7 +64,6 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/brand/palette.css` | The brand colors as CSS variables (`--brand-*`) |
 | `@tunasand/sdk/login` | `loginProjectTokens`: obtains project API access tokens from the `tunasand login` credentials (Node) |
 | `@tunasand/sdk/skill` | The `SkillContent` shape and validation |
-| `@tunasand/sdk/analytics` | Page view judgment and recording (`viewOf`, `recordView`) |
 
 Dates and times use `Temporal` (`temporal-polyfill` where the runtime has none), number, money and date display use `Intl`, and message tables use `createTranslator` of `use-intl`. The money and tax calculations are `@tunasand/sdk/tax`.
 

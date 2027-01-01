@@ -1,15 +1,28 @@
-import { z } from 'zod';
+import { Validator } from '@cfworker/json-schema';
 import type * as Gen from '../gen/workspace/types.gen.ts';
-import { RecordSummarySchema, ReportBucketSchema, ReportChartSchema, ReportConditionOpSchema, ReportMeasuredValueSchema, ReportPeriodUnitSchema, ReportPickSchema } from '../gen/workspace/schemas.gen.ts';
+import type { SaveReportInput as GenSaveReportInput } from '../gen/app/types.gen.ts';
+import {
+  CountedActivitySchema,
+  RecordSummarySchema,
+  ReportAxisSchema,
+  ReportBucketSchema,
+  ReportChartSchema,
+  ReportConditionOpSchema,
+  ReportConditionSchema,
+  ReportDefinitionSchema,
+  ReportMeasuredValueSchema,
+  ReportMeasureSchema,
+  ReportPeriodSchema,
+  ReportPeriodUnitSchema,
+  ReportPersonSchema,
+  ReportPickSchema,
+  ReportRatioValueSchema,
+  ReportSourceSchema,
+  ReportValueSchema,
+} from '../gen/workspace/schemas.gen.ts';
 import type { IndicatorValue } from '../app/server/types.ts';
 import { Temporal } from 'temporal-polyfill';
 import type { Immutable } from '../internal/immutable.ts';
-import { plainDateOf } from '../internal/temporal.ts';
-
-/** 項目の参照（key か内部の id） */
-const FIELD_REF_PATTERN = /^(?:[a-z][a-z0-9_]{0,63}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-
-const CALENDAR_DATE = z.string().refine((v): boolean => plainDateOf(v) !== null, { message: 'calendar_date' });
 
 /* カスタムレポート（集計表）の定義と、集計の読み取りの形
    - 定義は分析のアプリのコレクション report のレコードが持つ。コアは集計の読み取り（POST /v0/records:summarize）だけを持つ
@@ -17,24 +30,21 @@ const CALENDAR_DATE = z.string().refine((v): boolean => plainDateOf(v) !== null,
    - コレクションはコレクションの ID、項目は項目の内部の id（key も受け付ける）、アクティビティはアクティビティの ID */
 
 /** カスタムレポートとして保存するダイアログに渡す値（label は名前の欄の最初の値） */
-export type SaveReportInput = Readonly<{ label: string; definition: ReportDefinition }>;
+export type SaveReportInput = Immutable<GenSaveReportInput>;
 
-/** 定義と集計の上限（conditionValuesMax は1つの値の数え方に当てる条件の値の合計で、DB の1文の引数の上限に収める） */
+/** 定義と集計の上限（定義の数と字数は文書の ReportDefinition とその部品。bucketsMax は期間の区切りの数、dayBucketDaysMax は日の区切りの期間の日数） */
 export const REPORT_LIMITS = {
-  valuesMax: 6,
-  rowsMax: 2,
-  columnsMax: 1,
-  conditionsMax: 10,
-  valuesPerConditionMax: 20,
-  conditionValuesMax: 40,
-  rowGroupsMax: 200,
-  columnGroupsMax: 50,
+  valuesMax: ReportDefinitionSchema.properties.values.maxItems,
+  rowsMax: ReportDefinitionSchema.properties.rows.maxItems,
+  columnsMax: ReportDefinitionSchema.properties.columns.maxItems,
+  conditionsMax: ReportDefinitionSchema.properties.filters.maxItems,
+  valuesPerConditionMax: ReportConditionSchema.properties.values.maxItems,
   bucketsMax: 100,
   dayBucketDaysMax: 92,
-  lastMax: 60,
-  labelMax: 80,
-  suffixMax: 8,
-} as const satisfies Readonly<Record<string, number>>;
+  lastMax: ReportPeriodSchema.oneOf[0].properties.last.maximum,
+  labelMax: ReportMeasuredValueSchema.properties.label.maxLength,
+  suffixMax: ReportMeasuredValueSchema.properties.unit.anyOf[1].properties.suffix.maxLength,
+} as const;
 
 /** 期間の区切り（week は月曜から） */
 export type ReportBucket = Immutable<Gen.ReportBucket>;
@@ -59,7 +69,7 @@ export type ReportPick = Immutable<Gen.ReportPick>;
 export const REPORT_PICKS = ReportPickSchema.enum;
 
 /** 項目の値をまとめる集計 */
-export const REPORT_AGGREGATES = ['sum', 'avg', 'min', 'max'] as const;
+export const REPORT_AGGREGATES = ReportMeasureSchema.anyOf[2].propertyNames.enum;
 export type ReportAggregate = (typeof REPORT_AGGREGATES)[number];
 
 /** 相対の期間の単位 */
@@ -67,7 +77,7 @@ export type ReportPeriodUnit = Immutable<Gen.ReportPeriodUnit>;
 export const REPORT_PERIOD_UNITS = ReportPeriodUnitSchema.enum;
 
 /** 期間に置く日時のうち、レコードの作成と更新の日時 */
-export const REPORT_SYSTEM_TIMES = ['_created_at', '_updated_at'] as const;
+export const REPORT_SYSTEM_TIMES = ReportSourceSchema.anyOf[0].properties.at.anyOf[1].enum;
 
 /** 数えるコレクションのレコード（指標の records と共通。at は期間に当てる日付か日時の項目、F は項目の参照の形） */
 export type CountedRecords<F = string> = Readonly<{ collection: string; at: F }>;
@@ -99,10 +109,7 @@ export type ReportRatioValue = Immutable<Gen.ReportRatioValue>;
 export type ReportValue = Immutable<Gen.ReportValue>;
 
 /** 軸（field の through は元の参照の項目で1回だけたどる。person は人の別のコレクションのレコードの項目） */
-export type ReportAxis =
-  | Readonly<{ kind: 'period'; bucket: ReportBucket }>
-  | Readonly<{ kind: 'field'; field: string; through?: string }>
-  | Readonly<{ kind: 'person'; collection: string; field: string; pick: ReportPick }>;
+export type ReportAxis = Immutable<Gen.ReportAxis>;
 
 /** 期間（relative は直近の last 単位で、current は今の単位を含むか。fixed の from と to は日付で、to は含まない） */
 export type ReportPeriod = Immutable<Gen.ReportPeriod>;
@@ -120,59 +127,57 @@ export function measureAggregateOf(measure: ReportMeasure): Readonly<{ aggregate
   return aggregate ? { aggregate, field: measure[aggregate]! } : null;
 }
 
-/* 形 */
+/* 形（文書の ReportDefinition とその部品。検査は @cfworker/json-schema） */
 
-const KEY = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
-const FIELD = z.string().regex(FIELD_REF_PATTERN);
-const ID = z.string().min(1).max(64);
-const ACTIVITY = z.string().min(1).max(200);
-const LABEL = z.string().trim().min(1).max(REPORT_LIMITS.labelMax);
-const DATE = CALENDAR_DATE;
+const DEFINITION_SCHEMAS = {
+  ReportDefinition: ReportDefinitionSchema,
+  ReportValue: ReportValueSchema,
+  ReportMeasuredValue: ReportMeasuredValueSchema,
+  ReportRatioValue: ReportRatioValueSchema,
+  ReportSource: ReportSourceSchema,
+  ReportCondition: ReportConditionSchema,
+  ReportPerson: ReportPersonSchema,
+  ReportPick: ReportPickSchema,
+  ReportConditionOp: ReportConditionOpSchema,
+  CountedActivity: CountedActivitySchema,
+  ReportMeasure: ReportMeasureSchema,
+  ReportAxis: ReportAxisSchema,
+  ReportBucket: ReportBucketSchema,
+  ReportPeriod: ReportPeriodSchema,
+  ReportPeriodUnit: ReportPeriodUnitSchema,
+  ReportChart: ReportChartSchema,
+};
 
-const PERSON = z.strictObject({ collection: ID.describe('Collection ID with exactly one end user field'), pick: z.enum(REPORT_PICKS).describe('The first or the latest record of each end user') });
-const CONDITION = z
-  .strictObject({
-    field: FIELD.describe('ID or key of the field'),
-    through: FIELD.optional().describe('ID or key of a reference field of the source; the condition applies to the field of the referenced record'),
-    person: PERSON.optional().describe('The condition applies to the field of a record of the end user in another collection'),
-    op: z.enum(REPORT_CONDITION_OPS).describe('in and not_in take values, between takes [from, to] inclusive, filled and empty take none'),
-    values: z.array(z.string().min(1).max(256)).min(1).max(REPORT_LIMITS.valuesPerConditionMax).optional(),
-  })
-  .refine((c) => !(c.through && c.person), { path: ['person'] })
-  .refine((c) => (c.op === 'filled' || c.op === 'empty' ? c.values === undefined : c.op === 'between' ? c.values?.length === 2 : c.values !== undefined), { path: ['values'] });
-const CONDITIONS = z.array(CONDITION).max(REPORT_LIMITS.conditionsMax);
-const SOURCE = z.union([
-  z.strictObject({ collection: ID.describe('Collection ID'), at: z.union([FIELD, z.enum(REPORT_SYSTEM_TIMES)]).describe('ID or key of the date or datetime field, or _created_at or _updated_at, that places a record in the period'), where: CONDITIONS.optional() }),
-  z.strictObject({ activity: ACTIVITY.describe('Activity ID; the activity date places a record in the period') }),
-]);
-const MEASURE = z.union([z.enum(['count', 'people']), ...REPORT_AGGREGATES.map((a) => z.strictObject({ [a]: FIELD }))] as unknown as [z.ZodType<'count' | 'people'>, ...z.ZodType<ReportMeasure>[]]);
-const AXIS = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('period'), bucket: z.enum(REPORT_BUCKETS) }),
-  z.strictObject({ kind: z.literal('field'), field: FIELD.describe('ID or key of the field of the source'), through: FIELD.optional().describe('ID or key of a reference field of the source; groups by the field of the referenced record') }),
-  z.strictObject({ kind: z.literal('person'), collection: ID.describe('Collection ID with exactly one end user field'), field: FIELD.describe('ID or key of the field'), pick: z.enum(REPORT_PICKS) }),
-]);
-const SHOW = z.enum(REPORT_SHOWS).optional();
+/** 部品の名前（定義の検査が参照を解く部品。文書の参照の閉包と同じことは definition.test.ts が確かめる） */
+export const REPORT_DEFINITION_SCHEMA_NAMES = Object.keys(DEFINITION_SCHEMAS);
 
-const AMOUNT_UNIT = z.union([z.literal('yen'), z.strictObject({ suffix: z.string().trim().min(1).max(REPORT_LIMITS.suffixMax) })]);
+// 検査器は部品に解いた参照を書き込むため、生成の値の複製を渡す
+const DEFINITION_VALIDATOR = new Validator(JSON.parse(JSON.stringify({ $ref: '#/components/schemas/ReportDefinition', components: { schemas: DEFINITION_SCHEMAS } })), '2020-12', true);
 
-/** 数える値の形 */
-const REPORT_MEASURED_VALUE = z.strictObject({ key: KEY, label: LABEL, source: SOURCE, measure: MEASURE, unit: AMOUNT_UNIT.optional().describe('Unit of sum, avg, min and max; yen formats as Japanese yen'), show: SHOW }) satisfies z.ZodType<ReportMeasuredValue>;
-const RATIO_VALUE = z.strictObject({ key: KEY, label: LABEL, ratio: z.tuple([KEY, KEY]), unit: z.union([z.literal('percent'), AMOUNT_UNIT]), show: SHOW }) satisfies z.ZodType<ReportRatioValue>;
-const PERIOD = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('relative'), last: z.int().min(1).max(REPORT_LIMITS.lastMax), unit: z.enum(REPORT_PERIOD_UNITS), current: z.boolean() }),
-  z.strictObject({ kind: z.literal('fixed'), from: DATE, to: DATE }),
-]);
+/** 子の検査を束ねるだけの誤り（位置は子の誤りで示す） */
+const COMPOSITE_KEYWORDS: ReadonlySet<string> = new Set(['$ref', 'properties', 'items', 'prefixItems', 'additionalProperties', 'anyOf', 'oneOf', 'allOf']);
 
-/** 定義の形 */
-export const REPORT_DEFINITION = z.strictObject({
-  values: z.array(z.union([RATIO_VALUE, REPORT_MEASURED_VALUE])).min(1).max(REPORT_LIMITS.valuesMax),
-  rows: z.array(AXIS).min(1).max(REPORT_LIMITS.rowsMax),
-  columns: z.array(AXIS).max(REPORT_LIMITS.columnsMax),
-  filters: CONDITIONS,
-  period: PERIOD,
-  chart: z.enum(REPORT_CHARTS),
-  chartValue: KEY.describe('Key of the value drawn in the chart'),
-}) satisfies z.ZodType<ReportDefinition>;
+/** 文書の形の誤りの位置（最初の束ねない誤りの位置。形が合えば null） */
+function shapeProblemPath(value: unknown): string | null {
+  const { valid, errors } = DEFINITION_VALIDATOR.validate(value);
+  if (valid) return null;
+  const at = (errors.find((e) => !COMPOSITE_KEYWORDS.has(e.keyword)) ?? errors[0])?.instanceLocation ?? '#';
+  return at.replace(/^#\/?/, '').split('/').filter(Boolean).join('.');
+}
+
+const isDefinitionShape = (value: unknown): value is ReportDefinition => shapeProblemPath(value) === null;
+
+/** 文書の形の外の規則（through と person は片方だけ、values は比べ方の数、数え方の集計は1つ） */
+function ruleProblemPath(d: ReportDefinition): string | null {
+  const conditions = [...d.filters.map((c, i) => [`filters.${i}`, c] as const), ...d.values.flatMap((v, i) => (!isRatioValue(v) && !isActivitySource(v.source) ? (v.source.where ?? []).map((c, j) => [`values.${i}.source.where.${j}`, c] as const) : []))];
+  for (const [path, c] of conditions) {
+    if (c.through !== undefined && c.person !== undefined) return `${path}.person`;
+    const count = c.values?.length;
+    if (c.op === 'filled' || c.op === 'empty' ? count !== undefined : c.op === 'between' ? count !== 2 : count === undefined) return `${path}.values`;
+  }
+  const measure = d.values.findIndex((v) => !isRatioValue(v) && typeof v.measure !== 'string' && Object.keys(v.measure).length !== 1);
+  return measure === -1 ? null : `values.${measure}.measure`;
+}
 
 /* 期間 */
 
@@ -266,9 +271,10 @@ export function sharedCollectionOf(values: readonly ReportValue[]): string | nul
  * - コレクションと項目があるか、読めるか、軸に使える種類かは、集計の読み取りが値ごとと軸ごとに返す（消えた項目の定義も保存は残す）
  */
 export function reportProblems(value: unknown, today?: string, weekStart: Weekday = SUNDAY): ReportProblem[] {
-  const parsed = REPORT_DEFINITION.safeParse(value);
-  if (!parsed.success) return parsed.error.issues.slice(0, 1).map((i) => ({ path: i.path.join('.'), code: 'invalid' }));
-  const d = parsed.data as ReportDefinition;
+  if (!isDefinitionShape(value)) return [{ path: shapeProblemPath(value) ?? '', code: 'invalid' }];
+  const d = value;
+  const rule = ruleProblemPath(d);
+  if (rule !== null) return [{ path: rule, code: 'invalid' }];
   const problems: ReportProblem[] = [];
   const keys = new Map<string, ReportValue>();
   d.values.forEach((v, i) => {
@@ -299,6 +305,9 @@ export function reportProblems(value: unknown, today?: string, weekStart: Weekda
   }
   return problems;
 }
+
+/** 誤りのない定義か（reportProblems が空） */
+export const isReportDefinition = (value: unknown, today?: string, weekStart?: Weekday): value is ReportDefinition => reportProblems(value, today, weekStart).length === 0;
 
 /* 集計の読み取り */
 

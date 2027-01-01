@@ -1,6 +1,6 @@
 {
   "name": "@tunasand/sdk",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "description": "tunasand の導入先のサイトとアプリ向けの SDK（配信 API の取得・本文の型・プレビューの受け口・手元の開発の配信 API・アプリのビルドと検査と公開の CLI）",
   "license": "MIT",
   "author": "RYUSENKEI",
@@ -44,8 +44,7 @@
     "./workspace": "./src/workspace.ts",
     "./templates": "./src/templates.ts",
     "./reports": "./src/reports.ts",
-    "./login": "./src/login.ts",
-    "./analytics": "./src/analytics.ts"
+    "./login": "./src/login.ts"
   },
   "bin": {
     "tunasand": "./dist/cli/main.js"
@@ -182,10 +181,6 @@
       "./login": {
         "types": "./dist/login.d.ts",
         "default": "./dist/login.js"
-      },
-      "./analytics": {
-        "types": "./dist/analytics.d.ts",
-        "default": "./dist/analytics.js"
       }
     }
   },
@@ -198,11 +193,12 @@
     "check:pack": "node scripts/check-pack.ts"
   },
   "dependencies": {
+    "@cfworker/json-schema": "4.1.8",
     "@remote-dom/core": "^1.12.1",
     "@ryusenkei/core": "^0.9.0",
     "@ryusenkei/web": "^0.17.0",
     "@tanstack/react-query": "^5.109.0",
-    "@tunasand/spec": "^0.8.2",
+    "@tunasand/spec": "^0.9.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "json-schema-to-typescript": "^15.0.4",

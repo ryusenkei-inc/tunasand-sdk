@@ -1,7 +1,7 @@
 /* 公開の API の値の名前（イベントの種類、決まった ID とキー、入力の上限）。本体の同じ名前の値と同じ。文書にある列挙と上限は生成の schemas.gen.ts から読む */
 
 import { EventEffectSchema, LabelColorSchema, RunLogEntrySchema } from '../gen/workspace/schemas.gen.ts';
-import type { Level } from '../gen/workspace/types.gen.ts';
+import type { GetCollectionRecordData, Level } from '../gen/workspace/types.gen.ts';
 
 /** エンドユーザーの台帳を表す対象（アクティビティのコレクション、キーの対象） */
 export const END_USERS_KEY_TARGET = '@end_users';
@@ -24,9 +24,6 @@ export const ENTITLEMENT_SAVED = 'entitlement.saved';
 /** メールアドレスの確認のトークンの形と有効の期間 */
 export const EMAIL_CONFIRMATION = { pattern: /^[0-9a-f]{32}$/, ttlMs: 7 * 24 * 60 * 60 * 1000 } as const satisfies Readonly<{ pattern: RegExp; ttlMs: number }>;
 
-/** エンドユーザーとして見る操作の置き場 */
-export const END_USER_VIEW_AS_PANEL = 'sites:view-as';
-
 /** プロジェクトのアクティビティの登録（名前空間、設定のキー、登録の ID） */
 export const PROJECT_ACTIVITIES = { namespace: 'project', settingsKey: 'activities', registered: '16d22184-1e4e-530e-b443-60cadafa4680' } as const;
 
@@ -36,8 +33,8 @@ export const CREATED_AT = 'created_at';
 /** フォームの送信を宣言したアクティビティのコレクション */
 export const DECLARED_FORM = { declared: 'form' } as const;
 
-/** イベントの効果の上限（名前の数、人の数） */
-export const EVENT_EFFECT_LIMITS = { namesMax: EventEffectSchema.properties.names.maxItems, peopleMax: 100_000 } as const satisfies Readonly<Record<string, number>>;
+/** イベントの効果の上限（名前の数。文書の EventEffect） */
+export const EVENT_EFFECT_LIMITS = { namesMax: EventEffectSchema.properties.names.maxItems } as const;
 
 /** サイトの実行のログの種類（code はコードの出力、send は拒否した送信、run は失敗した実行） */
 export const RUN_LOG_KINDS = RunLogEntrySchema.properties.kind.enum;
@@ -55,10 +52,10 @@ export const FILE_SIZE_MAX = 10 * 1024 * 1024;
 export const JSON_BODY_MAX = 1024 * 1024;
 
 /** ロールの表示の確認で、確かめるロールの ID を送るヘッダー（画面のログインの GET だけ） */
-export const VIEW_AS_HEADER = 'tunasand-view-as';
+export const VIEW_AS_HEADER = 'tunasand-view-as' satisfies keyof NonNullable<GetCollectionRecordData['headers']>;
 
 /** ラベルの上限（bulkMax は1回の付け外しの相手の数） */
-export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const satisfies Readonly<Record<string, number>>;
+export const LABEL_LIMITS = { labelsMax: 500, perTargetMax: 50, nameMaxChars: 50, descriptionMaxChars: 200, bulkMax: 100 } as const;
 
 /** ラベルの色（画面の部品の色の名前） */
 export const LABEL_COLORS = LabelColorSchema.enum;

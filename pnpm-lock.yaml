@@ -13,6 +13,9 @@ importers:
 
   .:
     dependencies:
+      '@cfworker/json-schema':
+        specifier: 4.1.8
+        version: 4.1.8
       '@remote-dom/core':
         specifier: ^1.12.1
         version: 1.12.1
@@ -26,8 +29,8 @@ importers:
         specifier: ^5.109.0
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@tunasand/spec':
-        specifier: ^0.8.2
-        version: 0.8.2
+        specifier: ^0.9.0
+        version: 0.9.0
       ajv:
         specifier: ^8.20.0
         version: 8.21.0
@@ -86,6 +89,9 @@ packages:
   '@apidevtools/json-schema-ref-parser@11.9.3':
     resolution: {integrity: sha512-60vepv88RwcJtSHrD6MjIL6Ta3SOYbgfnkHb+ppAVK+o9mXprRtulx7VlRl3lN3bbvysAfCS7WMVfhUYemB0IQ==}
     engines: {node: '>= 16'}
+
+  '@cfworker/json-schema@4.1.8':
+    resolution: {integrity: sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==}
 
   '@eloqnt/icu-minify@4.16.1':
     resolution: {integrity: sha512-buRqfLzvEWAXT5FFiRqhXOICNzOSsbGk3Iz4yiy0Tb23aDbGjBbPe59/PArAlrC0avpQ4SBYIKyLyEMHwyw8bQ==}
@@ -444,8 +450,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@tunasand/spec@0.8.2':
-    resolution: {integrity: sha512-xmUzqs5uSuccVl+zawUIwvs+gWclvNdEwIvjI/g5x/hzICTDenzM/2TZ9lk65uI5lkD0oJjOk48HR9Gw/2CnzQ==}
+  '@tunasand/spec@0.9.0':
+    resolution: {integrity: sha512-UZHbBTDOfBnGHyHBrqXCRBwR97VJJvYBFGtel9zA46fZsrUTEmCUrOM+ZKIJxiaJPjq/zl1V5StJ41Oi5yQgaQ==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1141,6 +1147,8 @@ snapshots:
       '@types/json-schema': 7.0.15
       js-yaml: 4.2.0
 
+  '@cfworker/json-schema@4.1.8': {}
+
   '@eloqnt/icu-minify@4.16.1':
     dependencies:
       '@formatjs/icu-messageformat-parser': 3.5.23
@@ -1376,7 +1384,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  '@tunasand/spec@0.8.2': {}
+  '@tunasand/spec@0.9.0': {}
 
   '@types/chai@5.2.3':
     dependencies:

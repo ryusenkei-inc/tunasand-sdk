@@ -15,11 +15,8 @@ const CONTRACT_VALUES = { name: '@hey-api/schemas' as const, type: 'json' as con
 /** 経路を持つ文書（型、関数、fetch のクライアント） */
 const HTTP_DOCUMENTS = ['workspace', 'console'] as const;
 
-/** 本体が型の文書に書くテンプレートリテラルの埋め込みの pattern（.* は ${string}、数の形は ${number}） */
-const TEMPLATE_HOLES = [
-  ['.*', 'string'],
-  ['-?[0-9]+(?:\\.[0-9]+)?', 'number'],
-] as const;
+/** 本体が型の文書に書くテンプレートリテラルの埋め込みの pattern（zod の文字列の穴は ${string}） */
+const TEMPLATE_HOLES = [['[\\s\\S]{0,}', 'string']] as const;
 
 /** 正規表現で文字そのものを表すときにエスケープする文字 */
 const ESCAPED = '\\^$.*+?()[]{}|';

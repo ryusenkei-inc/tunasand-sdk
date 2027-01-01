@@ -1,5 +1,6 @@
+import workspaceDocument from '@tunasand/spec/openapi/workspace.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
-import { bucketStartOf, bucketStartsOf, type ReportDefinition, reportProblems, reportRangeOf } from './definition.ts';
+import { bucketStartOf, bucketStartsOf, isReportDefinition, REPORT_DEFINITION_SCHEMA_NAMES, type ReportDefinition, reportProblems, reportRangeOf } from './definition.ts';
 
 const DEAL = '0193b5a0-0000-7000-8000-000000000001';
 const PAYMENT = '0193b5a0-0000-7000-8000-000000000002';
@@ -61,6 +62,46 @@ describe('定義の誤り', () => {
 
   it('同じ軸を2回置くと axis_duplicate になること', () => {
     expect(reportProblems({ ...base, rows: [base.rows[0]!, base.rows[0]!] })).toEqual([{ path: 'rows.1', code: 'axis_duplicate' }]);
+  });
+
+  it('文書の上限を超える値は invalid とその値の位置を返すこと', () => {
+    expect(reportProblems({ ...base, period: { kind: 'relative', last: 61, unit: 'month', current: true } })).toEqual([{ path: 'period.last', code: 'invalid' }]);
+  });
+
+  it('暦にない日付の期間は invalid を返すこと', () => {
+    expect(reportProblems({ ...base, period: { kind: 'fixed', from: '2026-01-01', to: '2026-02-30' } })).toEqual([{ path: 'period', code: 'invalid' }]);
+  });
+
+  it('条件の through と person を両方持つと invalid を返すこと', () => {
+    const filters = [{ field: 'plan', through: 'deal', person: { collection: DEAL, pick: 'latest' }, op: 'filled' }] as const;
+    expect(reportProblems({ ...base, filters })).toEqual([{ path: 'filters.0.person', code: 'invalid' }]);
+  });
+
+  it('比べ方に合わない数の値の条件は invalid を返すこと', () => {
+    expect(reportProblems({ ...base, filters: [{ field: 'plan', op: 'between', values: ['a'] }] })).toEqual([{ path: 'filters.0.values', code: 'invalid' }]);
+    expect(reportProblems({ ...base, filters: [{ field: 'plan', op: 'empty', values: ['a'] }] })).toEqual([{ path: 'filters.0.values', code: 'invalid' }]);
+  });
+
+  it('集計を2つ持つ数え方は invalid を返すこと', () => {
+    const values = [base.values[0]!, { ...base.values[1]!, measure: { sum: 'amount', avg: 'amount' } }, base.values[2]!];
+    expect(reportProblems({ ...base, values })).toEqual([{ path: 'values.1.measure', code: 'invalid' }]);
+  });
+
+  it('誤りのない定義だけを定義とみなすこと', () => {
+    expect(isReportDefinition(base)).toBe(true);
+    expect(isReportDefinition({ ...base, chartValue: 'missing' })).toBe(false);
+  });
+
+  it('定義の検査の部品が文書の ReportDefinition の参照の閉包と同じであること', () => {
+    const schemas: Readonly<Record<string, unknown>> = workspaceDocument.components.schemas;
+    const names = new Set<string>();
+    const visit = (name: string): void => {
+      if (names.has(name)) return;
+      names.add(name);
+      for (const [, ref] of JSON.stringify(schemas[name]).matchAll(/"#\/components\/schemas\/([^"]+)"/g)) visit(ref!);
+    };
+    visit('ReportDefinition');
+    expect([...REPORT_DEFINITION_SCHEMA_NAMES].sort()).toEqual([...names].sort());
   });
 });
 
