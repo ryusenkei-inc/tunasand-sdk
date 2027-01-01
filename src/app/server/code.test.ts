@@ -232,6 +232,34 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     ]);
   });
 
+  test('線の上の名前の変換が形の宣言の項目だけを変え、platform-fee のマップ method_fees のキーを変えずに答えの検査を通すこと', async () => {
+    const methodFees = { card: { rate: 360 }, link: { rate: 360 }, konbini: { rate: 275, minimum: 120 }, paypay: { rate: 360 }, customer_balance: { rate: 150 }, alipay: { rate: 360 }, wechat_pay: { rate: 360 } };
+    const answers: Readonly<Record<string, unknown>> = {
+      '/platform-fee': { total_rate: 600, checkout_rate: 240, checkout_method: 'card', method_fees: methodFees, refund: 'proportional', dispute: 'lost' },
+      '/app/mail:send': { status: 'sent', message_id: '<m@example>', transport_id: 't1' },
+      '/email-confirmations:issue': { confirmation: { end_user_id: 'eu-1', address: 'a@example.com', code: 'c1', url: null, expires_at: 't' } },
+    };
+    const { ops, sent } = recorder((_method, path) => (path in answers ? json(answers[path]) : new Response(null, { status: 204 })));
+    const results = await inRun(async ({ payments, mail, endUsers }, scope) => [
+      await payments.platformFee(scope),
+      await mail.send(scope, { to: 'a@example.com', from: { address: 'b@example.com' }, replyTo: 'c@example.com', subject: 's', text: 't', attachments: [{ name: 'a.txt', contentType: 'text/plain', content: new Blob(['a']) }], purpose: 'p', key: 'k' }),
+      await endUsers.issueEmailConfirmation(scope, { endUserId: 'eu-1', requestId: 'rq-1' }),
+      await endUsers.noteLink(scope, 'eu-1', { trigger: 'line', channelId: 'ch-1', occurredAt: 't' }),
+    ], ops);
+    expect(results).toEqual([
+      { ok: true, value: { totalRate: 600, checkoutRate: 240, checkoutMethod: 'card', methodFees, refund: 'proportional', dispute: 'lost' } },
+      { ok: true, value: { status: 'sent', messageId: '<m@example>', transportId: 't1' } },
+      { ok: true, value: { endUserId: 'eu-1', address: 'a@example.com', code: 'c1', url: null, expiresAt: 't' } },
+      { ok: true, value: undefined },
+    ]);
+    expect(sent).toEqual([
+      ['GET', '/platform-fee', null],
+      ['POST', '/app/mail:send', { to: 'a@example.com', from: { address: 'b@example.com' }, reply_to: 'c@example.com', subject: 's', text: 't', attachments: [{ name: 'a.txt', content_type: 'text/plain', content: 'YQ==' }], purpose: 'p', key: 'k' }],
+      ['POST', '/email-confirmations:issue', { end_user_id: 'eu-1', request_id: 'rq-1' }],
+      ['POST', '/end-users/eu-1/entry-changes', { trigger: 'line', channel_id: 'ch-1', occurred_at: 't' }],
+    ]);
+  });
+
   test('files の読み取りと署名をレコードの項目が指すファイルのルートに、resolveSlugs をスラッグの絞り込みの一覧に組むこと', async () => {
     const NEWS = '01900000-0000-7000-8000-000000000002';
     const answers: Readonly<Record<string, Response>> = {

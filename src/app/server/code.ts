@@ -4,7 +4,7 @@ import type { AccountPayment, AccountSubscription, PlatformFeeTerms } from '../p
 import type { AppChannel, AppChannelFollow, AppMailDomain, AppMailSendResult, AppSiteOrigin, ChannelMode, OutgoingMail, PaymentAccount, PaymentNavigation, SaleOffer, SubscriptionChangeTiming } from '../ports.ts';
 import type { AppCalendarPort, AppChannelsPort, AppConnections, AppContext, AppDefinition, AppEventHandlers, AppDeliveryContext, AppEndUsersPort, UnexpectedHandlers, AppEvent, AppRouteRequest, SaveCheck, AppFilesPort, AppIndicatorHandler, AppMailDomainsPort, AppMailPort, AppMessagesPort, AppNotifyPort, AppPaymentsPort, AppPortResult, AppRecordListValues, ReadableSchema, AppRecordsPort, AppResolveNoticesPort, AppScope, AppSearchPort, AppStep, AppServer, AppServerContext, AppServerParts, AppSetupContext, AppStatePort, AppViewsPort, AppIdentifyPort, AppSchedulePort, AppEventsPort, AppHeldEvent } from './declarations.ts';
 import type { AggregateValues, AppCaller, DailyViews, AppListedRecord, IndicatorRange, AppCheckAnswer, AppRow, AppCollectionTarget, AppDeliveryEndUser, AppEventPreview, AppEventName, AppManifest, AppNotifyResult, AppOrganization, AppPortFailure, AppRecord, AppRecordPage, AppRecordQuery, AppRecordSaved, AppRegion, AppWriteCondition, AppWriteOptions, CheckHook, EndUserEntitlementView, EntitlementSavedData, PaymentConfirmState, Problem, PublicBusinessProfile, ResolvedSlugs, VisibleRecords, AppEmailConfirmation, AppEndUserIdentity, AppEndUserIssuer, AppRecordAbsence, AppRecordCondition, EndUserErasure, EndUserStatus } from './types.ts';
-import { codeKeysOf, wireKeysOf } from '../../internal/wireKeys.ts';
+import { shapeKeysOf } from '../../internal/shapeKeys.ts';
 import { SecretOwnerKindSchema } from '../../gen/app/schemas.gen.ts';
 import { type CodeCall, type CodeCheck, type CodeEvent, type CodeHandler, type CodeOperations, defineCode } from '../code.ts';
 import { appCallResponse } from './appCalls.ts';
@@ -17,7 +17,7 @@ import { API_BASE } from '../../internal/apiBase.ts';
 import { isRecord, isTextOrNull } from '../../internal/guards.ts';
 import { type Guard, type Shape, shapedOf } from '../../internal/shape.ts';
 import { AccountSubscriptionShape, AggregateValuesShape, AppEmailConfirmationShape, AppEventPreviewShape, AppMailDomainShape, AppMailSendResultShape, AppNotifyResultShape, AppPortFailureShape, AppRecordIntakeShape, AppRecordSavedShape, CalendarBusyShape, CalendarFailureKindShape, CalendarListingShape, CalendarWriteShape, ChannelModeShape, EntitlementSavedDataShape, MessageReadResultShape, MessageSendResultShape, PlatformFeeTermsShape, PublishCheckRequestShape, ReflectionResultShape, SaleOfferShape, SaveCheckRequestShape, SearchFailureKindShape, SearchInspectionShape, SearchPerformanceReadingShape, SearchPropertiesReadingShape } from '../../gen/app/shapes.gen.ts';
-import { AttachLabelResponseShape, BatchDeleteAppCalendarEventsResponseShape, BatchResolveActionItemsResponseShape, CheckEventsResponseShape, CheckoutPaymentsResponseShape, CompleteAppIdentifyTicketsResponseShape, ConfirmEmailConfirmationResponseShape, ConfirmPaymentsResponseShape, CountEndUsersResponseShape, CreateCollectionRecordResponseShape, CreateCollectionRecordsLinkedResponseShape, CreateEndUserEntitlementResponseShape, DetachLabelResponseShape, EndEndUserEntitlementResponseShape, EnsureEndUsersResponseShape, EraseEndUserResponseShape, GetAppCollectionResponseShape, GetAppResponseShape, GetAppStateResponseShape, GetAppViewsDailyResponseShape, GetAppVisibleRecordsResponseShape, GetChannelResponseShape, GetCollectionRecordResponseShape, GetEndUserResponseShape, GetGeneralSettingsResponseShape, GetOrganizationResponseShape, GetPlatformFeeResponseShape, GetSchemaResponseShape, HoldCollectionRecordResponseShape, IssueEmailConfirmationsResponseShape, ListAppConnectionsResponseShape, ListChannelsResponseShape, ListCollectionRecordsResponseShape, ListEndUserEntitlementsResponseShape, ListEndUserIdentitiesResponseShape, ListEndUserSubscriptionsResponseShape, ListOffersResponseShape, ListPaymentRecordsResponseShape, ListSitesResponseShape, LookupAppIdentifyTicketsResponseShape, OpenPaymentsPortalResponseShape, QueryEndUsersResponseShape, RebuildCollectionRecordsResponseShape, RecordAppViewsResponseShape, RedeemAppIdentifyTicketsResponseShape, RejectAppIdentifyTicketsResponseShape, RollupCollectionRecordsResponseShape, SendAppMailResponseShape, SignFileResponseShape, StartAppIdentifyTicketsResponseShape, SwitchPaymentsPlanResponseShape, UpdateEndUserEntitlementResponseShape } from '../../gen/workspace/shapes.gen.ts';
+import { CheckoutPaymentsRequestShape, ConfirmPaymentsRequestShape, CreateEndUserEntryChangeRequestShape, EnsureEndUsersRequestShape, IssueEmailConfirmationsRequestShape, OpenPaymentsPortalRequestShape, SendAppMailRequestShape, SwitchPaymentsPlanRequestShape, AttachLabelResponseShape, BatchDeleteAppCalendarEventsResponseShape, BatchResolveActionItemsResponseShape, CheckEventsResponseShape, CheckoutPaymentsResponseShape, CompleteAppIdentifyTicketsResponseShape, ConfirmEmailConfirmationResponseShape, ConfirmPaymentsResponseShape, CountEndUsersResponseShape, CreateCollectionRecordResponseShape, CreateCollectionRecordsLinkedResponseShape, CreateEndUserEntitlementResponseShape, DetachLabelResponseShape, EndEndUserEntitlementResponseShape, EnsureEndUsersResponseShape, EraseEndUserResponseShape, GetAppCollectionResponseShape, GetAppResponseShape, GetAppStateResponseShape, GetAppViewsDailyResponseShape, GetAppVisibleRecordsResponseShape, GetChannelResponseShape, GetCollectionRecordResponseShape, GetEndUserResponseShape, GetGeneralSettingsResponseShape, GetOrganizationResponseShape, GetPlatformFeeResponseShape, GetSchemaResponseShape, HoldCollectionRecordResponseShape, IssueEmailConfirmationsResponseShape, ListAppConnectionsResponseShape, ListChannelsResponseShape, ListCollectionRecordsResponseShape, ListEndUserEntitlementsResponseShape, ListEndUserIdentitiesResponseShape, ListEndUserSubscriptionsResponseShape, ListOffersResponseShape, ListPaymentRecordsResponseShape, ListSitesResponseShape, LookupAppIdentifyTicketsResponseShape, OpenPaymentsPortalResponseShape, QueryEndUsersResponseShape, RebuildCollectionRecordsResponseShape, RecordAppViewsResponseShape, RedeemAppIdentifyTicketsResponseShape, RejectAppIdentifyTicketsResponseShape, RollupCollectionRecordsResponseShape, SendAppMailResponseShape, SignFileResponseShape, StartAppIdentifyTicketsResponseShape, SwitchPaymentsPlanResponseShape, UpdateEndUserEntitlementResponseShape } from '../../gen/workspace/shapes.gen.ts';
 import { heldEventOf } from './heldEvent.ts';
 import { newAppScope } from './scope.ts';
 import { plainDateOf, utcTextOf } from '../../internal/temporal.ts';
@@ -170,7 +170,7 @@ const bodyOf =
     shapedOf(shape, await res.json(), apiUnexpected);
 
 /** 線の上の値の項目の名前をコードの形にした値（文書 app.json の部品の形に合わなければ code_api_unexpected の例外） */
-const codeValueOf = <T>(shape: Shape<T>, value: unknown): T => shapedOf(shape, codeKeysOf(value), apiUnexpected);
+const codeValueOf = <T>(shape: Shape<T>, value: unknown): T => shapedOf(shape, shapeKeysOf(shape, value), apiUnexpected);
 
 /** 本文の項目 key の値（文書が形を定めない答え。is に合わなければ code_api_unexpected の例外） */
 const fieldOf =
@@ -482,20 +482,20 @@ const endUsers: AppEndUsersPort = {
   },
   erase: async (scope, endUserId) => resultOf(await api(callOf(scope), 'POST', apiPathOf<EraseEndUserData>('/v0/end-users/{end_user}:erase', endUserOf(endUserId)), { confirm: endUserId }), bodyOf(EraseEndUserResponseShape)),
   ensure: (scope, identity, entry) => registered(scope, identity, async () =>
-    resultOf(await api(callOf(scope), 'POST', '/end-users:ensure', { ...identityOf(identity), ...(entry && { entry: wireKeysOf(entry) }) }), async (r) => ({ endUserId: (await bodyOf(EnsureEndUsersResponseShape)(r)).id, created: r.status === 201 }))),
+    resultOf(await api(callOf(scope), 'POST', '/end-users:ensure', shapeKeysOf(EnsureEndUsersRequestShape, { ...identityOf(identity), ...(entry && { entry }) })), async (r) => ({ endUserId: (await bodyOf(EnsureEndUsersResponseShape)(r)).id, created: r.status === 201 }))),
   setLinkProfile: (scope, identity, profile) => registered(scope, identity, async () => {
     const found = await identityRowOf(scope, identity);
     if (!found.ok) return found;
     if (found.value === null) return { ok: false, error: 'not_found', params: { target: 'end_user' } };
     return done(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserIdentityData>('/v0/end-users/{end_user}/identities/{identity}', { end_user: found.value.end_user_id, identity: found.value.id }), { profile: { name: profile.name, picture: profile.picture } }));
   }),
-  noteLink: async (scope, endUserId, entry) => done(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserEntryChangeData>('/v0/end-users/{end_user}/entry-changes', endUserOf(endUserId)), wireKeysOf(entry))),
+  noteLink: async (scope, endUserId, entry) => done(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserEntryChangeData>('/v0/end-users/{end_user}/entry-changes', endUserOf(endUserId)), shapeKeysOf(CreateEndUserEntryChangeRequestShape, entry))),
   findBySubject: (scope, identity) => registered(scope, identity, async () => mapped(await identityRowOf(scope, identity), (row) => row?.end_user_id ?? null)),
   subjectOf: (scope, endUserId, issuer) => registered(scope, issuer, async () => mapped(await endUserIdentitiesOf(scope, endUserId, issuer), (rows) => rows[0]?.subject ?? null)),
   holdersOf: (scope, issuer) => registered(scope, issuer, async () => mapped(await allPagesOf(scope, ListEndUserIdentitiesResponseShape, apiPathOf<ListEndUserIdentitiesData>('/v0/end-users/{end_user}/identities', endUserOf('-')), activeIdentitiesOf(issuer)), (rows) => [...new Set(rows.map((r) => r.end_user_id))])),
   linkedAt: (scope, endUserId, issuer) => registered(scope, issuer, async () => mapped(await endUserIdentitiesOf(scope, endUserId, issuer), (rows) => rows[0]?.created_at ?? null)),
   issueEmailConfirmation: async (scope, source) =>
-    resultOf(await api(callOf(scope), 'POST', '/email-confirmations:issue', wireKeysOf(source)), async (r) => {
+    resultOf(await api(callOf(scope), 'POST', '/email-confirmations:issue', shapeKeysOf(IssueEmailConfirmationsRequestShape, source)), async (r) => {
       const { confirmation } = await bodyOf(IssueEmailConfirmationsResponseShape)(r);
       return confirmation === null ? null : codeValueOf(AppEmailConfirmationShape, confirmation);
     }),
@@ -532,8 +532,9 @@ const identify: AppIdentifyPort = {
 
 const schedule: AppSchedulePort = { wakeAt: async (scope, at) => done(await api(callOf(scope), 'POST', '/app/schedule:set', { at })) };
 
-/** 決済の代理の操作の結果（本文の項目の名前はコードの形にして送る） */
-const purchaseOf = async <T>(scope: AppScope, shape: Shape<T>, path: string, body: unknown, key?: string): Promise<AppPortResult<T>> => resultOf(await api(callOf(scope), 'POST', path, wireKeysOf(body), key), bodyOf(shape));
+/** 決済の代理の操作の結果（本文の項目の名前は要求の形 request の名前にして送る） */
+const purchaseOf = async <T>(scope: AppScope, request: Shape<unknown>, shape: Shape<T>, path: string, body: unknown, key?: string): Promise<AppPortResult<T>> =>
+  resultOf(await api(callOf(scope), 'POST', path, shapeKeysOf(request, body), key), bodyOf(shape));
 
 /** 決済の画面の移動 */
 const navigationOf = ({ url, pass, expires_at }: Readonly<{ url: string; pass: string; expires_at: string }>): PaymentNavigation => ({ url, pass, expiresAt: expires_at });
@@ -579,10 +580,10 @@ const payments: AppPaymentsPort = {
     return mapped(await allPagesOf(scope, ListOffersResponseShape, '/offers', filter), (rows) => rows.map((row) => codeValueOf(SaleOfferShape, row)));
   },
   account: (scope) => asEndUser(scope, (id) => paymentAccountOf(scope, id)),
-  checkout: (scope, request, options) => asEndUser(scope, async (id) => mapped(await purchaseOf(scope, CheckoutPaymentsResponseShape, '/payments:checkout', { endUserId: id, ...request }, options?.idempotencyKey), navigationOf)),
-  confirm: (scope, checkoutRef) => asEndUser(scope, (id) => purchaseOf(scope, ConfirmPaymentsResponseShape, '/payments:confirm', { endUserId: id, checkoutRef })),
-  portal: (scope, returnUrl) => asEndUser(scope, async (id) => mapped(await purchaseOf(scope, OpenPaymentsPortalResponseShape, '/payments:open-portal', { endUserId: id, returnUrl }), navigationOf)),
-  changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf(scope, SwitchPaymentsPlanResponseShape, '/payments:switch-plan', { endUserId: id, ...change }, options?.idempotencyKey)),
+  checkout: (scope, request, options) => asEndUser(scope, async (id) => mapped(await purchaseOf(scope, CheckoutPaymentsRequestShape, CheckoutPaymentsResponseShape, '/payments:checkout', { endUserId: id, ...request }, options?.idempotencyKey), navigationOf)),
+  confirm: (scope, checkoutRef) => asEndUser(scope, (id) => purchaseOf(scope, ConfirmPaymentsRequestShape, ConfirmPaymentsResponseShape, '/payments:confirm', { endUserId: id, checkoutRef })),
+  portal: (scope, returnUrl) => asEndUser(scope, async (id) => mapped(await purchaseOf(scope, OpenPaymentsPortalRequestShape, OpenPaymentsPortalResponseShape, '/payments:open-portal', { endUserId: id, returnUrl }), navigationOf)),
+  changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf(scope, SwitchPaymentsPlanRequestShape, SwitchPaymentsPlanResponseShape, '/payments:switch-plan', { endUserId: id, ...change }, options?.idempotencyKey)),
 };
 
 /** 添付の中身の base64 */
@@ -611,7 +612,7 @@ const domains: AppMailDomainsPort = {
 const mail: AppMailPort = {
   send: async (scope, { attachments, ...request }) => {
     const files = attachments && (await Promise.all(attachments.map(async (a) => ({ name: a.name, contentType: a.contentType, content: await base64Of(a.content) }))));
-    const res = await api(callOf(scope), 'POST', '/app/mail:send', wireKeysOf({ ...request, ...(files && { attachments: files }) }));
+    const res = await api(callOf(scope), 'POST', '/app/mail:send', shapeKeysOf(SendAppMailRequestShape, { ...request, ...(files && { attachments: files }) }));
     return resultOf(res, async (r) => codeValueOf(AppMailSendResultShape, await bodyOf(SendAppMailResponseShape)(r)));
   },
   domains,
