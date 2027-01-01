@@ -3876,6 +3876,7 @@ exports[`SDK の入口の公開の名前 > 入口ごとの名前が記録と一�
     "errorStatusOf",
     "excerptOf",
     "getAppPermissions",
+    "heldEventOf",
     "idempotencyKeyOf",
     "isBody",
     "isBotRequest",
