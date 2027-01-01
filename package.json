@@ -201,6 +201,7 @@
     "@tunasand/spec": "^0.11.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
+    "intl-messageformat": "^12.2.2",
     "json-schema-to-typescript": "^15.0.4",
     "temporal-polyfill": "^1.0.9",
     "use-intl": "^4.15.1",

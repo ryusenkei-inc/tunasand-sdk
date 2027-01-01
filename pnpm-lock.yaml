@@ -37,6 +37,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      intl-messageformat:
+        specifier: ^12.2.2
+        version: 12.2.2
       json-schema-to-typescript:
         specifier: ^15.0.4
         version: 15.0.4
