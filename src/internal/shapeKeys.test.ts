@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { AppMailSendResultShape, PlatformFeeTermsShape, SaleOfferShape } from '../gen/app/shapes.gen.ts';
-import { GetPlatformFeeResponseShape, IssueEmailConfirmationsRequestShape, SendAppMailRequestShape } from '../gen/workspace/shapes.gen.ts';
+import { CreateMeRecordRequestShape, EnsureAppChannelSettingsRequestShape, GetPlatformFeeResponseShape, IssueEmailConfirmationsRequestShape, SendAppMailRequestShape } from '../gen/workspace/shapes.gen.ts';
 import { shapeKeysOf } from './shapeKeys.ts';
 
 describe('形の宣言に従う項目の名前の変換', () => {
@@ -30,5 +30,11 @@ describe('形の宣言に従う項目の名前の変換', () => {
     expect(SendAppMailRequestShape.is(mail)).toBe(true);
     expect(shapeKeysOf(IssueEmailConfirmationsRequestShape, { endUserId: 'eu-1', requestId: 'rq-1' })).toEqual({ end_user_id: 'eu-1', request_id: 'rq-1' });
     expect(shapeKeysOf(IssueEmailConfirmationsRequestShape, { recordId: 'r1', extraKey: { innerKey: 1 } })).toEqual({ record_id: 'r1', extraKey: { innerKey: 1 } });
+  });
+
+  test('レコードの項目のキーと設定のマップのキーは、名前の形によらず変えないこと', () => {
+    const values = { titleKey: 'a', body_key: { innerKey: 1 } };
+    expect(shapeKeysOf(CreateMeRecordRequestShape, values)).toEqual(values);
+    expect(shapeKeysOf(EnsureAppChannelSettingsRequestShape, { settings: values })).toEqual({ settings: values });
   });
 });

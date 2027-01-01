@@ -258,6 +258,12 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       ['POST', '/email-confirmations:issue', { end_user_id: 'eu-1', request_id: 'rq-1' }],
       ['POST', '/end-users/eu-1/entry-changes', { trigger: 'line', channel_id: 'ch-1', occurred_at: 't' }],
     ]);
+    const issuer = { issuer: 'https://id.example', audience: 'aud-1' };
+    const ensured = recorder(() => new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }));
+    let refused: unknown = null;
+    await appServerCode(runner(({ endUsers }) => async (scope) => (refused = await endUsers.ensure(scope, { ...issuer, subject: 's1' }, { trigger: 'line', eventId: 'ev-1' })), { manifest: { channel_kinds: [{ kind: 'line', label: 'L', capabilities: [], identities: [{ issuer: issuer.issuer, jwks_url: 'https://id.example/jwks', algorithms: ['RS256'], audience_setting: 'aud' }] }] } }))(RUN_CALL, ensured.ops);
+    expect(refused).toEqual({ ok: false, error: 'forbidden' });
+    expect(ensured.sent).toEqual([['POST', '/end-users:ensure', { ...issuer, subject: 's1', entry: { trigger: 'line', event_id: 'ev-1' } }]]);
   });
 
   test('files の読み取りと署名をレコードの項目が指すファイルのルートに、resolveSlugs をスラッグの絞り込みの一覧に組むこと', async () => {
@@ -620,6 +626,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       '/settings/general': GENERAL,
       '/payments:checkout': { url: 'https://pay.example/c', pass: 'p', expires_at: 't' },
       '/payments:open-portal': { url: 'https://pay.example/p', pass: 'q', expires_at: 'u' },
+      '/payments:confirm': { state: 'paid' },
+      '/payments:switch-plan': { timing: 'period_end' },
     };
     const { ops, sent, keys } = recorder((_method, path) => json(answers[path]));
     let run: (scope: AppScope) => Promise<unknown> = async () => null;
@@ -630,6 +638,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
         await payments.account(scope),
         await payments.checkout(scope, { priceId: 'pr-1', successUrl: 'https://s.example/ok', cancelUrl: 'https://s.example/ng' }, { idempotencyKey: 'k1' }),
         await payments.portal(scope, 'https://s.example/back'),
+        await payments.confirm(scope, 'cs-1'),
+        await payments.changeSubscription(scope, { offerId: 'of-1', priceId: 'pr-2' }),
       ];
       return { deliveryRoutes: { pay: handle } };
     }, { deliveryRoutes: { pay: { method: 'POST', path: '/pay', callers: ['end_user'], summary: 's', response: { status: 200 } } } }));
@@ -639,14 +649,18 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       { ok: true, value: { subscriptions: [{ id: 'sub-1', offerId: 'of-1', offerName: '講座', taxCategory: 'standard', price: codePrice, status: 'active', currentPeriodEnd: 't', cancelAtPeriodEnd: false, entitling: true }], payments: [{ id: 'pay-1', offerId: 'of-1', offerName: '講座', kind: 'one_time', amount: 1000, currency: 'jpy', taxCategory: 'standard', refunded: 0, paidAt: 't', entitlement: { startsOn: '2000-01-01', endsOn: null, active: true } }] } },
       { ok: true, value: { url: 'https://pay.example/c', pass: 'p', expiresAt: 't' } },
       { ok: true, value: { url: 'https://pay.example/p', pass: 'q', expiresAt: 'u' } },
+      { ok: true, value: { state: 'paid' } },
+      { ok: true, value: { timing: 'period_end' } },
     ]);
     expect(sent.slice(5)).toEqual([
       ['POST', '/payments:checkout', { end_user_id: 'eu-1', price_id: 'pr-1', success_url: 'https://s.example/ok', cancel_url: 'https://s.example/ng' }],
       ['POST', '/payments:open-portal', { end_user_id: 'eu-1', return_url: 'https://s.example/back' }],
+      ['POST', '/payments:confirm', { end_user_id: 'eu-1', checkout_ref: 'cs-1' }],
+      ['POST', '/payments:switch-plan', { end_user_id: 'eu-1', offer_id: 'of-1', price_id: 'pr-2' }],
     ]);
     expect(keys[5]).toBe('k1');
     sent.length = 0;
-    expect((await call(null)).slice(1)).toEqual([{ ok: false, error: 'forbidden', params: { target: 'end_user' } }, { ok: false, error: 'forbidden', params: { target: 'end_user' } }, { ok: false, error: 'forbidden', params: { target: 'end_user' } }]);
+    expect((await call(null)).slice(1)).toEqual(Array.from({ length: 5 }, () => ({ ok: false, error: 'forbidden', params: { target: 'end_user' } })));
     expect(sent).toEqual([['GET', '/offers?filter%5Btarget_collection%5D%5Beq%5D=course&filter%5Btarget_id%5D%5Beq%5D=basic', null]]);
   });
 
