@@ -319,22 +319,22 @@ export const isReportDefinition = (value: unknown, today?: string, weekStart?: W
 export type SummaryRequestAxis = ReportAxis | Readonly<{ kind: 'project' }>;
 
 /** 集計の読み取りの本文（from と to はプロジェクトのタイムゾーンの日付で、to は含まない。projects は範囲のプロジェクトの ID で、なしは呼んだプロジェクト） */
-export type RecordSummaryRequest = Readonly<{
-  values: readonly Pick<ReportMeasuredValue, 'key' | 'source' | 'measure'>[];
-  rows: readonly SummaryRequestAxis[];
-  columns: readonly SummaryRequestAxis[];
-  filters: readonly ReportCondition[];
-  from: string;
-  to: string;
-  projects?: readonly string[];
-}>;
+export type RecordSummaryRequest = Gen.SummarizeRecordsData['body'];
 
-/** 定義と期間の日付の組から、集計の読み取りの本文（比率と表示は除く） */
+const summaryConditionOf = ({ values, ...rest }: ReportCondition): Gen.ReportCondition => (values ? { ...rest, values: [...values] } : rest);
+
+const summarySourceOf = (source: ReportSource): Gen.ReportSource => {
+  if ('activity' in source) return source;
+  const { where, ...rest } = source;
+  return where ? { ...rest, where: where.map(summaryConditionOf) } : rest;
+};
+
+/** 定義と期間の日付の組から、集計の読み取りの本文（比率と表示は除く。summarizeRecords の body にそのまま渡せる） */
 export const summaryRequestOf = (d: ReportDefinition, range: Readonly<{ from: string; to: string }>): RecordSummaryRequest => ({
-  values: d.values.filter((v): v is ReportMeasuredValue => !isRatioValue(v)).map(({ key, source, measure }) => ({ key, source, measure })),
-  rows: d.rows,
-  columns: d.columns,
-  filters: d.filters,
+  values: d.values.filter((v): v is ReportMeasuredValue => !isRatioValue(v)).map(({ key, source, measure }) => ({ key, source: summarySourceOf(source), measure })),
+  rows: [...d.rows],
+  columns: [...d.columns],
+  filters: d.filters.map(summaryConditionOf),
   from: range.from,
   to: range.to,
 });
