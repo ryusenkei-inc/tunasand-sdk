@@ -32,7 +32,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | Entry point | Contents |
 | --- | --- |
 | `@tunasand/sdk/api` | Typed functions and types for the public API operations, `createApiClient`, wire names and values, the list page `ListPage` and cursor paging (`LIST_START`, `listCursorOf`, `listPagingOf`). Failures are `DataApiError` |
-| `@tunasand/sdk/site/delivery` | Delivery API reads: filtered lists, `/bundle`, ETag, GraphQL, image URL parameters (`withImageParams`), body HTML (`richTextToHtml`) |
+| `@tunasand/sdk/site/delivery` | Delivery API reads: filtered lists, `/bundle`, ETag, GraphQL, image URL parameters (`withImageParams`), body HTML (`richTextToHtml`), the body shape check `isBody` |
 | `@tunasand/sdk/site/operations` | `scopedValue` and helpers for the operations of the call being handled |
 | `@tunasand/sdk/site/resources` | Site resources for hosted site code (`database`, `storage`, `expiringValues`, `tokenBuckets`) and static files of the deployment |
 | `@tunasand/sdk/site/preview` | Extraction of the preview forwarding ticket (`perspectiveTicketOf`) |
@@ -40,11 +40,11 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/site/forms` | Form definitions and submission (`createFormsClient`, `formSubmissionHandler`, bot-token helpers) |
 | `@tunasand/sdk/site/end-users` | End-user API clients (`createEndUsersClient`, `createSelfClient`) and entitlement checks (`endUserAccess`, `visibleItem`) |
 | `@tunasand/sdk/site/dev` | A local delivery API for developing and testing a site (Node) |
-| `@tunasand/sdk/app/server` | Server code of an app: `defineApp`, `AppDefinition`, `AppServer`, route helpers, error responses, `sitePathOf` |
+| `@tunasand/sdk/app/server` | Server code of an app: `defineApp`, `AppDefinition`, `AppServer`, route helpers, error responses, `sitePathOf`, the body shape check `isBody`, `heldEventOf` (reads a stored event for the events port) |
 | `@tunasand/sdk/app/ports` | Contracts between apps that provide a port and apps that use it (payments, messaging, email, media, calendar, search, hosting, channels, connections) |
 | `@tunasand/sdk/app/manifest` | Reading the app manifest document `tunasand-app.json` (Node, build) |
 | `@tunasand/sdk/app/code` | Invocation kinds and operation types for hosted code, `defineCode`, `codeErrorOf` |
-| `@tunasand/sdk/app/end-user-screen` | Loader and page mounting for end-user screens of apps placed on a site, and the screen-side connection |
+| `@tunasand/sdk/app/end-user-screen` | Loader and page mounting for end-user screens of apps placed on a site, and the screen-side connection; `screenKit` builds screen parts, with `bodyOf` for body HTML the app server rendered with `richTextToHtml` |
 | `@tunasand/sdk/app/screen` | Code for hosted app screens (remote DOM): `startRemoteScreens`, `useBridge`, reads and writes (`useApiRead`, `useApiReads`, `useApiFetch`, `useApiWrite`, `useRead`, `useDisplayNames`, `useCan`, `readsStatusOf`), list pages and cursor paging (`ListPage`, `listPagingOf`, the same as `api`) and the public components (React, browser) |
 | `@tunasand/sdk/app/bridge` | Bridge between an embedded screen and the workspace: request, result and event types, limits, message guards |
 | `@tunasand/sdk/app/integrations` | Payload types and signature verification for external functions and webhooks |
@@ -56,7 +56,7 @@ Import only the paths below. `app/*` is for app and site code, a path without a 
 | `@tunasand/sdk/app/tsconfig.json` | The TypeScript configuration for apps (use with `extends`) |
 | `@tunasand/sdk/decimal` | Decimal values and arithmetic |
 | `@tunasand/sdk/tax` | Money values and tax calculations (`Money`, currencies and countries, `documentTax`, `withholdingTax`, `consumerPriceOf`), the `./tax` entry of `@tunasand/spec` as is |
-| `@tunasand/sdk/reports` | Shapes of report tables and chart values |
+| `@tunasand/sdk/reports` | Shapes of report tables and chart values; `summaryRequestOf` makes the `summarizeRecords` body from a report definition |
 | `@tunasand/sdk/catalog` | The catalog of names and messages shown to people (`CATALOGS`, error and problem labels) |
 | `@tunasand/sdk/workspace` | Workspace screen paths and the record pages of apps |
 | `@tunasand/sdk/templates` | Reading project template (package) documents and planning the missing apps |

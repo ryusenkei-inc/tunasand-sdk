@@ -14,7 +14,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 
 | エントリポイント | 内容 |
 | --- | --- |
-| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型（`AppServer`、`AppServerParts`、`AppServerContext`、別のモジュールの部品の型`AppPartOf`）、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`）、アプリの定義を作る`defineApp`、ホスティングするアプリのコードへの変換`appServerCode`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
+| `@tunasand/sdk/app/server` | アプリのサーバーのコード。アプリの定義`AppDefinition`、口と部品の型（`AppServer`、`AppServerParts`、`AppServerContext`、別のモジュールの部品の型`AppPartOf`）、口のID、経路の補助（`PERSON`、`DELEGABLE`、`getMe`、`getAppPermissions`、`appCollectionCan`、`boundedList`）、サイトのパスの正規の形`sitePathOf`（入口`app/build`と同じ関数）、エラーのレスポンス（`appFailure`、`appPortResponse`）、本文の値の形の判定`isBody`、照らすイベントの解釈`heldEventOf`、アプリの定義を作る`defineApp`、ホスティングするアプリのコードへの変換`appServerCode`。口の型が使うスキーマの型（`Collection`、`CollectionSchema`、`FieldDef`、`SelectOption`、`FormDef`、`FormFieldDef`、`FormSubmitter`、`ResolvedCollection`、`ResolvedField`、`ReadableSchema`）は文書`openapi/app.json`と`openapi/workspace.json`から生成した型。サーバーの側の型`AppServer`などは実験的（同梱のアプリのための形で、#801で変わる） |
 | `@tunasand/sdk/app/ports` | 口を提供するアプリと使うアプリの約束（決済、メッセージ、メール、メディア、カレンダー、検索、ホスティング、チャネル、接続、表示名の要求と応答の型と上限） |
 | `@tunasand/sdk/app/manifest` | マニフェストの文書（`tunasand-app.json`）の読み取り`manifestDocumentOf`（Node、ビルド） |
 | `@tunasand/sdk/app/code` | ホスティングするコード（サイト、アプリのサーバー）の呼び出しの種類と操作の型、`defineCode`、`codeErrorOf` |
@@ -24,7 +24,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/site/page-metrics` | 来訪者のブラウザーの画面の計測`reportPageMetrics` |
 | `@tunasand/sdk/site/forms` | フォームの受付の定義の取得と送信`createFormsClient`、Tunasandに中継する受け取りの処理`formSubmissionHandler`、ボット対策のトークンの読み取り`botTokenOf`、web/formの届け先`formDestination`、ウィジェットのスクリプトとCSPの送り元`BOT_CHALLENGE_WIDGETS` |
 | `@tunasand/sdk/site/end-users` | サイトのサーバーのエンドユーザーのAPIの呼び出し（`createEndUsersClient`、`createSelfClient`）と、権利からエンドユーザーだけの項目を見せてよいかの判定（`endUserAccess`、`visibleItem`） |
-| `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（ブラウザ） |
+| `@tunasand/sdk/app/end-user-screen` | アプリのエンドユーザーの画面をサイトに置くローダー`mountEndUserScreen`とサイトのページ`/a/<名前空間>/<画面のパス>`の`mountEndUserScreenPage`、画面（iframeの中）の側の`connectEndUserScreen`、画面の中の実行`screenRuntime`と部品`screenKit`（サーバーが描いた本文のHTMLの要素`bodyOf`を含む。ブラウザ） |
 | `@tunasand/sdk/app/screen` | ホスティングするアプリの画面（remote DOM）の画面のコード。入口`startRemoteScreens`、橋渡し`useBridge`、読みと書き込み（`useApiRead`、`useApiReads`、`useApiFetch`、`useApiWrite`、`useRead`、`useDisplayNames`、`useCan`、`readsStatusOf`）、一覧のページと送り（`ListPage`、`listPagingOf`。`/api`と同じもの）、公開の部品（ワークスペースが本体の部品で描く。HTMLの要素と`style`は描かれない）（React、ブラウザ） |
 | `@tunasand/sdk/app/bridge` | 外の画面（ワークスペースのiframeの中）からワークスペースとやりとりする橋渡しのSDK。ワークスペースと同じ約束の依頼と知らせの型（`BridgeRequests`、`BridgeResults`、`BridgeEvents`）、上限、メッセージの判定、スロット`EmbedSlot`、ホスティングする画面の部品の表`REMOTE_COMPONENTS`と運びの形`REMOTE_FORMATS`、カスタム要素の名前`remoteElementOf`、木の上限と検査`remoteTreeProblem`（DOMを読み込まないので、描く側のサーバーとテストでも読める） |
 | `@tunasand/sdk/app/integrations` | 外部関数・Webhookが受け取る本文の型と署名の検証、外の画面の文脈 |
@@ -36,7 +36,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/app/tsconfig.json` | アプリのTypeScriptの設定（`extends`で読む） |
 | `@tunasand/sdk/site/dev` | 導入先のサイトを手元で開発・テストするときの配信API（Node） |
 | `@tunasand/sdk/skill` | スキルの形`SkillContent`と検査（`skillContentProblems`、`skillWarnings`）、入口のファイル`SKILL_ENTRY`と上限 |
-| `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
+| `@tunasand/sdk/site/delivery` | 公開のAPI `/v0`の配信の取得（一覧の絞り込み・`/bundle`・ETag・GraphQL）、画像のURLの変換`withImageParams`、本文のHTML`richTextToHtml`、本文の値の形の判定`isBody`。ルートは基点からの相対パス、レコードのルートは`recordsPath` |
 | `@tunasand/sdk/api` | 公開のAPIの操作ごとの関数と型（`openapi/workspace.json`の`/v0`の操作から生成。名前は操作のID、例`listCollectionRecords`）、接続から生成の関数に渡すクライアントを作る`createApiClient`、線の上の名前と値、一覧のページ`ListPage`とカーソルの送り（`LIST_START`、`listCursorOf`、`listPagingOf`）。失敗は`DataApiError` |
 | `@tunasand/sdk/decimal` | 10進の小数の値と計算 |
 | `@tunasand/sdk/tax` | 金額の値と税の計算（`Money`、通貨と国、`documentTax`、`withholdingTax`、`consumerPriceOf`）。`@tunasand/spec`の`./tax`をそのまま出す |
@@ -45,7 +45,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/catalog` | Tunasandの人に見せる名前と文言のカタログ`CATALOGS`（操作、操作の履歴、スキルと作業、運営者の経路、設定の領域と管理の権限、イベントとWebhookの購読、画面、通知、申請、外部関数の時点、APIのエラーの文、検査の問題の文）と`catalogText`、エラーと問題の画面の文`errorLabel`、`errorTitle`、`issueLabel`、`problemLabel`、`mergeMessages`、エラーのコードの型`ErrorCode`と再試行できるコード`RETRYABLE_ERRORS`、本文の上限`FILE_SIZE_MAX`と`JSON_BODY_MAX` |
 | `@tunasand/sdk/workspace` | ワークスペースの画面のパス（`workspaceRecordPath`、`workspaceDataPath`、`workspacePagePath`、`workspaceChannelPath`、`workspaceImportPath`、`workspaceApprovalPath`）と、レコードを持つアプリのページ`recordPagesOf` |
 | `@tunasand/sdk/templates` | プロジェクトのテンプレート（パッケージ）の文書の読み。足りないアプリの引き当て`templateAppOf`（発行者の今の短い名前で引く）、当てる計画に使う`resolvedSuites`と`resolvedTemplateCollection`、確認の画面のパス`packageConfirmPath`。文書は`GET /v0/templates`が返す |
-| `@tunasand/sdk/reports` | 集計の表とグラフの値の形 |
+| `@tunasand/sdk/reports` | 集計の表とグラフの値の形。定義から集計の読み取り`summarizeRecords`の`body`を作る`summaryRequestOf` |
 | `@tunasand/sdk/login` | `tunasand login`の資格（CLIの接続、設定のディレクトリは`TUNASAND_CONFIG_DIR`）で、プロジェクトの公開のAPIのアクセストークンを得る関数`loginProjectTokens`（Node） |
 
 日付と時刻は`Temporal`（実行の環境にない所は`temporal-polyfill`）、数と金額と日付の表示は`Intl`、文言の表はuse-intlの`createTranslator`で受ける。金額と税の計算は`@tunasand/sdk/tax`で受ける。
@@ -409,6 +409,7 @@ export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof a
 - サーバーの部品の結び付きは、すべて宣言の名前のキー: `routes`と`deliveryRoutes`は宣言の名前、`jobs`は`schedules`の`name`（`oneTime`の処理は`schedules`にない名前）、`aggregates`は集計のコレクションの名前、`saveChecks`は`checks`の`save_check`のコレクション、`rules`は`checks`の`publish_check`のコレクション（設定で選んだコレクションはIDのキー）、`publishChecks`は`publish_checks`のID、`recordListValues`は`list_values`の`key`、`indicators`は`route`の指標の名前、`sitePages`は`site_pages`の`path`（値はメソッドごとの処理、ないメソッドは405）、`inbound`は`inbound`の`name`、`preview`は`event_preview: true`。間隔は`schedules`の`every`で、`AppJob`に`frequent`はない
 - 別のモジュールの部品の型: `AppPartOf<typeof app, '<部品>', '<名前>'>`（例: `AppPartOf<typeof app, 'routes', 'apply'>`、`AppPartOf<typeof app, 'saveChecks', 'note'>`）、`create`の引数は`AppServerContext<typeof app>`、部品の全体は`AppServerParts<typeof app>`、別に宣言するサーバーは`AppServer<typeof app>`
 - 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`saveChecks`、`rules`、`publishChecks`、`recordListValues`、`indicators`、`sitePages`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
+- 照らすイベント（0.66.0から）: `events`の口の`holds`と`times`に渡す`AppHeldEvent`は、`type`ごとに`data`の形が分かれる（複数の種類の`AppEvent`も同じく分かれ、受けたイベントをそのまま渡せる）。覚えた起点のJSONは`heldEventOf(value)`で読み、種類、対象、人、種類ごとの`data`の形が合わなければ`null`。`data`は受けたイベントのまま覚える
 - 保存の値の型: `saveChecks`のキーは`AppCollections`の名前で、`values`は`AppSavedValues`（レコードの型から`_`で始まるシステムの値を除いた項目の`Partial`）。答えの`values`は検査が変えた項目だけを返す。`record.saved`の`data.declared`と`declaredSaveOf`の結果は`collection`と`changed`の名前が`AppCollections`の名前になる。`AppCollections`に名前のないコレクションと、型を結ばない定義は、値を絞らない
 
 ### サーバーの処理の試験（0.58.0から）
@@ -619,6 +620,8 @@ const client = createDeliveryClient(cachedDelivery(delivery, { cache: caches.def
 - 埋め込み（`embed`）: YouTube・Vimeo・X・Instagram・Spotify・Apple Podcastsの決まったhttpsのURLだけを、制限つきの`iframe`で描く。ほかの提供元は描かない。本文は`iframe`のHTMLを持たない
 - 表の結合（`colspan`・`rowspan`）、見出しのセル、揃え、画像のリンクと横の位置、コードのファイル名を描く
 - HTMLのブロックは既定で描かない（`allowHtml: true`で生のまま）。コンポーネントは`component`が文字列を返せばそれ、`null`なら既定（`link-card`・`embed`・`gallery`）
+- 値の形（0.66.0から）: `isBody(value)`は値が本文の値か（文書の本文の部品で検査する）。JSONで受けた値や設定の値を`Body`として読むときに使う
+- アプリの画面（0.66.0から）: サーバーが`richTextToHtml`で描いたHTMLは、画面の`screenKit`の`bodyOf(html)`で`div.body`に入れる。渡すのは`allowHtml`なしで描いた値だけで、エンドユーザーの入力や外から受けたHTMLは渡さない（画面のオリジンで動く）
 
 ```ts
 import { richTextToHtml } from '@tunasand/sdk/site/delivery';
