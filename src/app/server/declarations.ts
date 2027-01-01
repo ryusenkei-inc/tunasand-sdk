@@ -97,6 +97,7 @@ import type {
   AggregateRange,
   AggregateRollup,
   AggregateValues,
+  AppCallOptions,
   AppCaller,
   AppCollectionTarget,
   AppDeliveryCaller,
@@ -166,9 +167,6 @@ export type SegmentCondition = Readonly<{ op: gen.SegmentCondition['op']; items:
 
 /** 呼び出しのプロジェクトの文脈（中身はコアだけが読み、値はコアだけが作る） */
 export type AppScope = Readonly<{ readonly __appScope: never }>;
-
-/** 口の呼び出しの任意の値（idempotencyKey は業務で決まる冪等の鍵。同じ鍵の再送は最初の結果を返す。なしは呼ぶたびに新しい鍵） */
-export type AppCallOptions = Readonly<{ idempotencyKey?: string }>;
 
 /** 人を作るときの入口のメタ情報（trigger は自分のマニフェストの entry_triggers の key。公開の API の /end-users/{id}/entry-changes の本文） */
 export type AppEntryNote = Immutable<W.CreateEndUserEntryChangeData['body']>;

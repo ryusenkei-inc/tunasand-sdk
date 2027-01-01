@@ -311,7 +311,7 @@ async function wireConditionOf(scope: AppScope, when: AppWriteCondition): Promis
 const writeOf = async (scope: AppScope, target: RecordsTarget, values: Readonly<Record<string, unknown>>, when: AppWriteCondition | undefined, options: AppWriteOptions | undefined) => ({
   ...wireValuesOf(target, values),
   ...(when !== undefined && { _when: await wireConditionOf(scope, when) }),
-  ...(options?.createdAt !== undefined && { _created_at: options.createdAt }),
+  ...(options?.created_at !== undefined && { _created_at: options.created_at }),
 });
 
 const done = async (res: Response): Promise<AppPortResult<void>> => (res.ok ? { ok: true, value: undefined } : failureOf(res));
@@ -566,10 +566,10 @@ const payments: AppPaymentsPort = {
     return allPagesOf(scope, ListOffersResponseShape, '/offers', filter);
   },
   account: (scope) => asEndUser(scope, (id) => paymentAccountOf(scope, id)),
-  checkout: (scope, request, options) => asEndUser(scope, (id) => purchaseOf(scope, CheckoutPaymentsResponseShape, '/payments:checkout', { end_user_id: id, ...request }, options?.idempotencyKey)),
+  checkout: (scope, request, options) => asEndUser(scope, (id) => purchaseOf(scope, CheckoutPaymentsResponseShape, '/payments:checkout', { end_user_id: id, ...request }, options?.idempotency_key)),
   confirm: (scope, checkoutRef) => asEndUser(scope, (id) => purchaseOf(scope, ConfirmPaymentsResponseShape, '/payments:confirm', { end_user_id: id, checkout_ref: checkoutRef })),
   portal: (scope, returnUrl) => asEndUser(scope, (id) => purchaseOf(scope, OpenPaymentsPortalResponseShape, '/payments:open-portal', { end_user_id: id, return_url: returnUrl })),
-  changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf(scope, SwitchPaymentsPlanResponseShape, '/payments:switch-plan', { end_user_id: id, ...change }, options?.idempotencyKey)),
+  changeSubscription: (scope, change, options) => asEndUser(scope, (id) => purchaseOf(scope, SwitchPaymentsPlanResponseShape, '/payments:switch-plan', { end_user_id: id, ...change }, options?.idempotency_key)),
 };
 
 /** 添付の中身の base64 */
@@ -718,8 +718,8 @@ const channels: AppChannelsPort = {
     const rows = await boundChannelsOf(scope);
     return { ok: true, value: Object.fromEntries(rows.flatMap((r) => r.secrets.filter((d) => d.key === key).map((d) => [r.id, d.configured]))) };
   },
-  egress: (scope, channelId, input, init) => egressCall(scope, 'channel', input, init, { channelId }),
-  connectionEgress: (scope, { connectionId, channelKind }, input, init) => egressCall(scope, 'connection', input, init, { connectionId, channelKind }),
+  egress: (scope, channelId, input, init) => egressCall(scope, 'channel', input, init, { channel_id: channelId }),
+  connectionEgress: (scope, { connectionId, channelKind }, input, init) => egressCall(scope, 'connection', input, init, { connection_id: connectionId, channel_kind: channelKind }),
   inboundUrl: async (scope, channelId, name) => {
     channelDeclaredName(scope, 'inbound', name);
     const row = await boundChannelOf(scope, channelId);
@@ -788,7 +788,7 @@ const portResult = async <T>(scope: AppScope, port: string, shape: Guard<T>, met
 };
 
 const messages: AppMessagesPort = {
-  send: (scope, request, options) => portCall(scope, MESSAGE_PORT, MessageSendResultShape, 'POST', '/app/messages:send', request, options?.idempotencyKey),
+  send: (scope, request, options) => portCall(scope, MESSAGE_PORT, MessageSendResultShape, 'POST', '/app/messages:send', request, options?.idempotency_key),
   markRead: (scope, request) => portCall(scope, MESSAGE_PORT, MessageReadResultShape, 'POST', '/app/messages:mark', request),
   received: (scope, input) => portRecord(scope, MESSAGE_PORT, '/app/messages:record', input),
 };
@@ -1168,7 +1168,7 @@ function indicatorRangeOf(text: string): IndicatorRange | null {
     const at = utcTextOf(v);
     return plainDateOf(date) !== null && v.slice(10, 19) === 'T00:00:00' && at ? { date, at } : null;
   });
-  return from && to && !rest.length && from.date < to.date ? { from: from.date, to: to.date, fromAt: from.at, toAt: to.at } : null;
+  return from && to && !rest.length && from.date < to.date ? { from: from.date, to: to.date, from_at: from.at, to_at: to.at } : null;
 }
 
 /** 指標の経路の期間の数の上限（区切りの数の上限と全体の1つ） */

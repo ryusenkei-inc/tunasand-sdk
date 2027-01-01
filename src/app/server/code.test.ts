@@ -211,6 +211,23 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(paths).toEqual(['/app/collections/staff', '/app/collections/tag']);
   });
 
+  test('channels の egress と connectionEgress は、外への要求の操作の入力を線の上の名前で渡すこと', async () => {
+    const calls: [string, unknown][] = [];
+    const ops: CodeOperations = {
+      call: async (name, input) => (calls.push([name, input]), { ok: true, value: { status: 204, headers: [], body: '' } }),
+      open: async () => new Response(),
+      fetch: async () => new Response(),
+      log: async () => {},
+    };
+    const got = await inRun(async ({ channels }, scope) => [await channels.egress(scope, 'ch-1', 'https://x.example/'), await channels.connectionEgress(scope, { connectionId: 'cn-1', channelKind: 'line' }, 'https://x.example/')], ops);
+    const request = { url: 'https://x.example/', method: 'GET', headers: [], body: null };
+    expect(got.map((r) => r.ok)).toEqual([true, true]);
+    expect(calls).toEqual([
+      ['channels.egress', { request, channel_id: 'ch-1' }],
+      ['channels.connection_egress', { request, connection_id: 'cn-1', channel_kind: 'line' }],
+    ]);
+  });
+
   test('endUsers の権利の一覧、付与、変更、終了を、インストールのエンドユーザーのルートに組み、拒否は結果にすること', async () => {
     const e = { id: 'e1', target_collection: COLLECTION, target_id: 'basic', starts_on: '2026-01-01', ends_on: null, source: 'installation', installation_id: 'i1', key: 'k', version: 1 };
     const saved = { ...e, event_id: 'ev1' };
@@ -354,7 +371,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       await records.create(scope, 'staff', { title: 'x' }, { collection: 'staff', record: 'r0', version: 3, transition_id: null }),
       await records.update(scope, 'staff', 'r1', { title: 'y' }),
       await records.delete(scope, 'staff', 'r1'),
-      await records.create(scope, 'shift', { start: 'a' }, [{ absent: 'shift', where: { staff: 'u1' }, overlaps: { start: 'start', end: 'end', from: 'a', to: 'b' } }], { createdAt: '2026-01-01T00:00:00Z' }),
+      await records.create(scope, 'shift', { start: 'a' }, [{ absent: 'shift', where: { staff: 'u1' }, overlaps: { start: 'start', end: 'end', from: 'a', to: 'b' } }], { created_at: '2026-01-01T00:00:00Z' }),
       await records.query(scope, 'staff', { where: { done: true } }),
       await records.query(scope, 'staff', { where: { starts: { gte: '2026-01-01T00:00:00Z', lt: '2026-01-02T00:00:00Z' }, hours: { gte: 2 } } }),
     ], ops);
@@ -635,7 +652,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       run = async (scope) => [
         await payments.offers(scope, { target: { collection: 'course', record: 'basic' } }),
         await payments.account(scope),
-        await payments.checkout(scope, { price_id: 'pr-1', success_url: 'https://s.example/ok', cancel_url: 'https://s.example/ng' }, { idempotencyKey: 'k1' }),
+        await payments.checkout(scope, { price_id: 'pr-1', success_url: 'https://s.example/ok', cancel_url: 'https://s.example/ng' }, { idempotency_key: 'k1' }),
         await payments.portal(scope, 'https://s.example/back'),
         await payments.confirm(scope, 'cs-1'),
         await payments.changeSubscription(scope, { offer_id: 'of-1', price_id: 'pr-2' }),

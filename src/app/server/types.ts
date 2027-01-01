@@ -9,6 +9,7 @@ export type AggregateExtent = Immutable<gen.AggregateExtent>;
 export type AggregateRange = Immutable<gen.AggregateRange>;
 export type AggregateRollup = Immutable<gen.AggregateRollup>;
 export type AggregateValues = Immutable<gen.AggregateValues>;
+export type AppCallOptions = Immutable<gen.AppCallOptions>;
 export type AppCaller = Immutable<gen.AppCaller>;
 export type AppCheckAnswer = Immutable<gen.AppCheckAnswer>;
 export type AppCheckCall = Immutable<gen.AppCheckCall>;
