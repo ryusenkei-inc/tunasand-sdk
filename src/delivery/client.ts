@@ -30,6 +30,9 @@ export type Delivery = (path: string, init?: RequestInit) => Promise<Response>;
 /** コレクションのレコードの経路（id なしは一覧） */
 export const recordsPath = (collection: string, id?: string): string => `/collections/${encodeURIComponent(collection)}/records${id === undefined ? '' : `/${encodeURIComponent(id)}`}`;
 
+/** 1件だけのコレクションの値の経路（一覧の経路は一覧で管理するコレクションだけ） */
+export const valuesPath = (collection: string): string => `/collections/${encodeURIComponent(collection)}/values`;
+
 /** 一式の経路ごとの結果（body は経路の応答の JSON） */
 export type BundleResult = Readonly<{ status: number; body: unknown }>;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDeliveryClient, DeliveryError, type Delivery } from './client.ts';
+import { createDeliveryClient, DeliveryError, type Delivery, valuesPath } from './client.ts';
 
 /** 呼び出しを記録する接続（routes はパスとクエリごとの応答） */
 const fake = (routes: Record<string, () => Response>) => {
@@ -39,6 +39,11 @@ describe('createDeliveryClient', () => {
     expect(await client.file('f2')).toBeUndefined();
     await expect(client.file('f3')).rejects.toMatchObject({ status: 403 });
     expect(calls.map((c) => c.path)).toEqual(['/files/f1/content', '/files/f2/content', '/files/f3/content']);
+  });
+
+  it('1件だけのコレクションの値は /collections/<コレクション>/values を読むこと', async () => {
+    const { delivery } = fake({ '/collections/site/values': () => Response.json({ name: 'a' }) });
+    expect(await createDeliveryClient(delivery).get(valuesPath('site'))).toEqual({ name: 'a' });
   });
 
   it('ETag が一致すれば notModified', async () => {
