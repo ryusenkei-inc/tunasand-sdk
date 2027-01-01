@@ -18,6 +18,32 @@ import { API_BASE } from '../../internal/apiBase.ts';
 import type { ListPage } from '../../api/pages.ts';
 import { plainDateOf, utcTextOf } from '../../internal/temporal.ts';
 import { IDEMPOTENCY_KEY_HEADER, keyedHeaders } from '../../internal/idempotency.ts';
+import { apiPathOf } from '../../internal/apiPath.ts';
+import type {
+  ActivateEndUserData,
+  CreateCollectionRecordData,
+  CreateCollectionRecordsLinkedData,
+  CreateEndUserConsentData,
+  CreateEndUserEntitlementData,
+  CreateEndUserEntryChangeData,
+  DeleteCollectionRecordData,
+  EndEndUserEntitlementData,
+  EraseEndUserData,
+  GetCollectionRecordData,
+  GetEndUserData,
+  ListCollectionRecordsData,
+  ListEndUserEntitlementsData,
+  ListEndUserIdentitiesData,
+  ListEndUserSubscriptionsData,
+  RebuildCollectionRecordsData,
+  RollupCollectionRecordsData,
+  SuspendEndUserData,
+  UpdateCollectionRecordData,
+  UpdateEndUserChannelData,
+  UpdateEndUserEntitlementData,
+  UpdateEndUserIdentityData,
+  WithdrawEndUserData,
+} from '../../gen/workspace/types.gen.ts';
 
 /* 同梱のアプリの形のサーバー（AppServer）を、ホスティングするアプリのコードの入口にする変換の層
    - 口は操作 api（公開の API。主体は種類で決まり、request は呼んだ主体 ∩ インストール、ほかはインストール）の呼び出しに組む。scope は1回の呼び出しの操作を指す
@@ -178,8 +204,9 @@ function namedValuesOf<T extends Readonly<Record<string, unknown>>>(target: Reco
   return Object.fromEntries(Object.entries(values).flatMap(([key, v]) => (key.startsWith('_') ? [[key, v]] : names.has(key) ? [[names.get(key)!, v]] : keepOthers ? [[key, v]] : []))) as T;
 }
 
-/** コレクションのレコードの経路（/v0/collections/<ID>/records） */
-const recordsPath = (target: RecordsTarget, rest = '') => `/collections/${encodeURIComponent(target.collection)}/records${rest}`;
+/** コレクションのレコードの経路の値 */
+const recordsOf = (target: RecordsTarget) => ({ collection: target.collection });
+const recordOf = (target: RecordsTarget, id: string) => ({ collection: target.collection, record: id });
 
 /** 受け付けで読むレコードの値（records.intake の値） */
 type RecordIntake = NonNullable<Extract<Awaited<ReturnType<AppRecordsPort['intake']>>, Readonly<{ ok: true }>>['value']>;
@@ -209,7 +236,7 @@ function listQueryOf(target: RecordsTarget, query: AppRecordQuery & Readonly<{ l
 async function pageOf(scope: AppScope, collection: string, query: AppRecordQuery & Readonly<{ limit?: number; cursor?: string }>): Promise<AppPortResult<AppRecordPage>> {
   if (Object.values(query.where ?? {}).some((v) => Array.isArray(v) && v.length === 0)) return { ok: true, value: { records: [], next: null } };
   const target = await recordsTargetOf(scope, collection);
-  const res = await api(callOf(scope), 'GET', recordsPath(target, listQueryOf(target, query)));
+  const res = await api(callOf(scope), 'GET', `${apiPathOf<ListCollectionRecordsData>('/v0/collections/{collection}/records', recordsOf(target))}${listQueryOf(target, query)}`);
   if (target.fields === null && (res.status === 403 || res.status === 404)) throw new Error('app_collection_undeclared');
   return resultOf(res, async (r) => {
     const { data, next_cursor } = await jsonOf<ListPage<AppRecord>>(r);
@@ -257,7 +284,7 @@ const records = partialPort<AtAnyCollection<AppRecordsPort>>('records', {
   bound: async (scope, collection) => (await collectionTargetOf(scope, collection)) !== null,
   get: async (scope, collection, id) => {
     const target = await recordsTargetOf(scope, collection);
-    const res = await api(callOf(scope), 'GET', recordsPath(target, `/${encodeURIComponent(id)}?perspective=latest`));
+    const res = await api(callOf(scope), 'GET', `${apiPathOf<GetCollectionRecordData>('/v0/collections/{collection}/records/{record}', recordOf(target, id))}?perspective=latest`);
     if (res.status === 404) return { ok: true, value: null };
     return resultOf(res, async (r) => namedValuesOf(target, await jsonOf<AppRecord>(r)));
   },
@@ -280,7 +307,7 @@ const records = partialPort<AtAnyCollection<AppRecordsPort>>('records', {
   },
   create: async (scope, collection, values, when, options) => {
     const target = await recordsTargetOf(scope, collection);
-    const res = await api(callOf(scope), 'POST', recordsPath(target), await writeOf(scope, target, values, when, options));
+    const res = await api(callOf(scope), 'POST', apiPathOf<CreateCollectionRecordData>('/v0/collections/{collection}/records', recordsOf(target)), await writeOf(scope, target, values, when, options));
     if (res.status === 204) return apiFailed(res);
     return resultOf(res, async (r) => ({ id: (await jsonOf<AppRecord>(r))._id }));
   },
@@ -292,39 +319,39 @@ const records = partialPort<AtAnyCollection<AppRecordsPort>>('records', {
         return { collection: of.collection, field: keyOf(of, l.field), values: wireValuesOf(of, l.values) };
       }),
     );
-    return resultOf(await api(callOf(scope), 'POST', recordsPath(target, ':create-linked'), { values: wireValuesOf(target, values), linked: wireLinked }), jsonOf<Readonly<{ id: string; linked: readonly string[] }>>);
+    return resultOf(await api(callOf(scope), 'POST', apiPathOf<CreateCollectionRecordsLinkedData>('/v0/collections/{collection}/records:create-linked', recordsOf(target)), { values: wireValuesOf(target, values), linked: wireLinked }), jsonOf<Readonly<{ id: string; linked: readonly string[] }>>);
   },
   intake: async (scope, collection, id) => {
     const target = await recordsTargetOf(scope, collection);
-    const res = await api(callOf(scope), 'GET', recordsPath(target, `/${encodeURIComponent(id)}?${new URLSearchParams({ perspective: 'latest', fields: '_intake' })}`));
+    const res = await api(callOf(scope), 'GET', `${apiPathOf<GetCollectionRecordData>('/v0/collections/{collection}/records/{record}', recordOf(target, id))}?${new URLSearchParams({ perspective: 'latest', fields: '_intake' })}`);
     if (res.status === 404) return { ok: true, value: null };
     return resultOf(res, async (r) => (await jsonOf<{ _intake?: RecordIntake | null }>(r))._intake ?? null);
   },
   update: async (scope, collection, id, values, when, options) => {
     const target = await recordsTargetOf(scope, collection);
-    return done(await api(callOf(scope), 'PATCH', recordsPath(target, `/${encodeURIComponent(id)}`), await writeOf(scope, target, values, when, options)));
+    return done(await api(callOf(scope), 'PATCH', apiPathOf<UpdateCollectionRecordData>('/v0/collections/{collection}/records/{record}', recordOf(target, id)), await writeOf(scope, target, values, when, options)));
   },
-  delete: async (scope, collection, id) => done(await api(callOf(scope), 'DELETE', recordsPath(await recordsTargetOf(scope, collection), `/${encodeURIComponent(id)}`))),
+  delete: async (scope, collection, id) => done(await api(callOf(scope), 'DELETE', apiPathOf<DeleteCollectionRecordData>('/v0/collections/{collection}/records/{record}', recordOf(await recordsTargetOf(scope, collection), id)))),
   rollup: async (scope, collection, { q, by, order, where, ...rest }) => {
     if (q !== undefined) unsupported('records.rollup.q');
     const target = await recordsTargetOf(scope, collection);
     const orderKey = order === undefined ? undefined : order.startsWith('-') ? `-${keyOf(target, order.slice(1))}` : keyOf(target, order);
     const body = { ...rest, by: by.map((name) => keyOf(target, name)), ...(orderKey !== undefined && { order: orderKey }), ...(where && { where: wireValuesOf(target, where) }) };
-    return resultOf(await api(callOf(scope), 'POST', recordsPath(target, ':rollup'), body), async (r) => (await jsonOf<{ rows: readonly AggregateValues[] }>(r)).rows.map((row) => namedValuesOf(target, row, true)));
+    return resultOf(await api(callOf(scope), 'POST', apiPathOf<RollupCollectionRecordsData>('/v0/collections/{collection}/records:rollup', recordsOf(target)), body), async (r) => (await jsonOf<{ rows: readonly AggregateValues[] }>(r)).rows.map((row) => namedValuesOf(target, row, true)));
   },
   rebuild: async (scope, collection, range, rows) => {
     const target = await recordsTargetOf(scope, collection);
-    return resultOf(await api(callOf(scope), 'POST', recordsPath(target, ':rebuild'), { range, rows: rows.map((row) => wireValuesOf(target, row)) }), async (r) => (await jsonOf<{ count: number }>(r)).count);
+    return resultOf(await api(callOf(scope), 'POST', apiPathOf<RebuildCollectionRecordsData>('/v0/collections/{collection}/records:rebuild', recordsOf(target)), { range, rows: rows.map((row) => wireValuesOf(target, row)) }), async (r) => (await jsonOf<{ count: number }>(r)).count);
   },
 });
 
-/** エンドユーザーの経路（/v0/end-users/<ID>。主体はインストール自身） */
-const endUserPath = (endUserId: string, rest: string) => `/end-users/${encodeURIComponent(endUserId)}${rest}`;
+/** エンドユーザーの経路の値（/v0/end-users/<ID>。主体はインストール自身） */
+const endUserOf = (endUserId: string) => ({ end_user: endUserId });
 
 /** 権利の期間の本文 */
 const periodOf = ({ startsOn, endsOn }: Readonly<{ startsOn?: string; endsOn?: string | null }>) => ({ ...(startsOn !== undefined && { starts_on: startsOn }), ...(endsOn !== undefined && { ends_on: endsOn }) });
 
-const entitlementPath = (endUserId: string, entitlementId: string, verb = '') => endUserPath(endUserId, `/entitlements/${encodeURIComponent(entitlementId)}${verb}`);
+const entitlementOf = (endUserId: string, entitlementId: string) => ({ end_user: endUserId, entitlement: entitlementId });
 
 /** 発行者の組と主体の本文（ほかの項目は送らない） */
 const issuerOf = ({ issuer, audience }: AppEndUserIssuer) => ({ issuer, audience });
@@ -351,7 +378,7 @@ type EndUserIdentityRow = Readonly<{ id: string; subject: string; created_at: st
 const activeIdentitiesOf = (issuer: AppEndUserIssuer) => ({ 'filter[issuer][eq]': issuer.issuer, 'filter[audience][eq]': issuer.audience, 'filter[state][eq]': 'active' });
 
 /** 人の発行者の組の確認済みの紐付け（古い順） */
-const endUserIdentitiesOf = (scope: AppScope, endUserId: string, issuer: AppEndUserIssuer) => allPagesOf<EndUserIdentityRow>(scope, endUserPath(endUserId, '/identities'), activeIdentitiesOf(issuer));
+const endUserIdentitiesOf = (scope: AppScope, endUserId: string, issuer: AppEndUserIssuer) => allPagesOf<EndUserIdentityRow>(scope, apiPathOf<ListEndUserIdentitiesData>('/v0/end-users/{end_user}/identities', endUserOf(endUserId)), activeIdentitiesOf(issuer));
 
 /** マニフェストのチャネルの種類が登録した発行者か（ほかの発行者の組は not_found で、target は発行者） */
 const unregisteredOf = (scope: AppScope, { issuer }: AppEndUserIssuer): AppPortFailure | null =>
@@ -365,13 +392,17 @@ const registered = <T>(scope: AppScope, issuer: AppEndUserIssuer, run: () => Pro
 
 /** 外部の ID の確認済みの紐付け（なければ null） */
 const identityRowOf = async (scope: AppScope, identity: AppEndUserIdentity): Promise<AppPortResult<EndUserIdentityRow | null>> =>
-  mapped(await allPagesOf<EndUserIdentityRow>(scope, endUserPath('-', '/identities'), activeIdentitiesOf(identity)), (rows) => rows.find((r) => r.subject === identity.subject) ?? null);
+  mapped(await allPagesOf<EndUserIdentityRow>(scope, apiPathOf<ListEndUserIdentitiesData>('/v0/end-users/{end_user}/identities', endUserOf('-')), activeIdentitiesOf(identity)), (rows) => rows.find((r) => r.subject === identity.subject) ?? null);
 
 /** 本文を返さない応答（読めない人の 204）を not_found の結果にする */
 const readableOf = async <T>(res: Response, read: (res: Response) => Promise<T>): Promise<AppPortResult<T>> => (res.status === 204 ? { ok: false, error: 'not_found', params: { target: 'end_user' } } : resultOf(res, read));
 
-/** 状態ごとの操作 */
-const STATUS_VERBS: Readonly<Record<EndUserStatus, string>> = { active: ':activate', suspended: ':suspend', withdrawn: ':withdraw' };
+/** 状態ごとの操作のパス */
+const STATUS_PATHS: Readonly<Record<EndUserStatus, (endUserId: string) => string>> = {
+  active: (id) => apiPathOf<ActivateEndUserData>('/v0/end-users/{end_user}:activate', endUserOf(id)),
+  suspended: (id) => apiPathOf<SuspendEndUserData>('/v0/end-users/{end_user}:suspend', endUserOf(id)),
+  withdrawn: (id) => apiPathOf<WithdrawEndUserData>('/v0/end-users/{end_user}:withdraw', endUserOf(id)),
+};
 
 /** 人の ID の一覧の1件が条件に当たるか（POST /v0/end-users:query の ids） */
 const matchesOf = async (scope: AppScope, endUserId: string, body: object): Promise<AppPortResult<boolean>> =>
@@ -384,30 +415,30 @@ const labelCall = async (scope: AppScope, endUserId: string, labelId: string, ve
 /** エンドユーザーの口（セグメントの条件は項目の名前を変えずに送る。絞り込みのキーは項目の ID かキー） */
 const endUsers: AppEndUsersPort = {
   setStatus: async (scope, endUserId, status) => {
-    const looked = await resultOf(await api(callOf(scope), 'GET', endUserPath(endUserId, '')), jsonOf<Readonly<{ end_user: Readonly<{ status: EndUserStatus; version: number }> }>>);
+    const looked = await resultOf(await api(callOf(scope), 'GET', apiPathOf<GetEndUserData>('/v0/end-users/{end_user}', endUserOf(endUserId))), jsonOf<Readonly<{ end_user: Readonly<{ status: EndUserStatus; version: number }> }>>);
     if (!looked.ok) return looked;
     const { end_user: current } = looked.value;
     if (current.status === status) return { ok: true, value: undefined };
-    return done(await api(callOf(scope), 'POST', endUserPath(endUserId, STATUS_VERBS[status]), { version: current.version }));
+    return done(await api(callOf(scope), 'POST', STATUS_PATHS[status](endUserId), { version: current.version }));
   },
-  erase: async (scope, endUserId) => resultOf(await api(callOf(scope), 'POST', endUserPath(endUserId, ':erase'), { confirm: endUserId }), jsonOf<EndUserErasure>),
+  erase: async (scope, endUserId) => resultOf(await api(callOf(scope), 'POST', apiPathOf<EraseEndUserData>('/v0/end-users/{end_user}:erase', endUserOf(endUserId)), { confirm: endUserId }), jsonOf<EndUserErasure>),
   ensure: (scope, identity, entry) => registered(scope, identity, async () =>
     resultOf(await api(callOf(scope), 'POST', '/end-users:ensure', { ...identityOf(identity), ...(entry && { entry: wireKeysOf(entry) }) }), async (r) => ({ endUserId: (await jsonOf<Readonly<{ id: string }>>(r)).id, created: r.status === 201 }))),
   setLinkProfile: (scope, identity, profile) => registered(scope, identity, async () => {
     const found = await identityRowOf(scope, identity);
     if (!found.ok) return found;
     if (found.value === null) return { ok: false, error: 'not_found', params: { target: 'end_user' } };
-    return done(await api(callOf(scope), 'PATCH', endUserPath(found.value.end_user_id, `/identities/${encodeURIComponent(found.value.id)}`), { profile: { name: profile.name, picture: profile.picture } }));
+    return done(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserIdentityData>('/v0/end-users/{end_user}/identities/{identity}', { end_user: found.value.end_user_id, identity: found.value.id }), { profile: { name: profile.name, picture: profile.picture } }));
   }),
-  noteLink: async (scope, endUserId, entry) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, '/entry-changes'), wireKeysOf(entry))),
+  noteLink: async (scope, endUserId, entry) => done(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserEntryChangeData>('/v0/end-users/{end_user}/entry-changes', endUserOf(endUserId)), wireKeysOf(entry))),
   findBySubject: (scope, identity) => registered(scope, identity, async () => mapped(await identityRowOf(scope, identity), (row) => row?.end_user_id ?? null)),
   subjectOf: (scope, endUserId, issuer) => registered(scope, issuer, async () => mapped(await endUserIdentitiesOf(scope, endUserId, issuer), (rows) => rows[0]?.subject ?? null)),
-  holdersOf: (scope, issuer) => registered(scope, issuer, async () => mapped(await allPagesOf<EndUserIdentityRow>(scope, endUserPath('-', '/identities'), activeIdentitiesOf(issuer)), (rows) => [...new Set(rows.map((r) => r.end_user_id))])),
+  holdersOf: (scope, issuer) => registered(scope, issuer, async () => mapped(await allPagesOf<EndUserIdentityRow>(scope, apiPathOf<ListEndUserIdentitiesData>('/v0/end-users/{end_user}/identities', endUserOf('-')), activeIdentitiesOf(issuer)), (rows) => [...new Set(rows.map((r) => r.end_user_id))])),
   linkedAt: (scope, endUserId, issuer) => registered(scope, issuer, async () => mapped(await endUserIdentitiesOf(scope, endUserId, issuer), (rows) => rows[0]?.created_at ?? null)),
   issueEmailConfirmation: async (scope, source) => resultOf(await api(callOf(scope), 'POST', '/email-confirmations:issue', wireKeysOf(source)), async (r) => codeKeysOf(await fieldOf('confirmation')(r)) as AppEmailConfirmation | null),
   confirmEmail: async (scope, reply) => resultOf(await api(callOf(scope), 'POST', `/email-confirmations/${encodeURIComponent(reply.code)}:confirm`, { address: reply.address }), jsonOf<Readonly<{ confirmed: boolean }>>),
-  recordConsent: async (scope, endUserId, { channelId, ...consent }) => done(await api(callOf(scope), 'POST', endUserPath(endUserId, '/consents'), { channel: channelId, ...consent, method: 'opt_in' })),
-  setChannelBlock: async (scope, endUserId, channelId, blocked) => done(await api(callOf(scope), 'PATCH', endUserPath(endUserId, `/channels/${encodeURIComponent(channelId)}`), { blocked })),
+  recordConsent: async (scope, endUserId, { channelId, ...consent }) => done(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserConsentData>('/v0/end-users/{end_user}/consents', endUserOf(endUserId)), { channel: channelId, ...consent, method: 'opt_in' })),
+  setChannelBlock: async (scope, endUserId, channelId, blocked) => done(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserChannelData>('/v0/end-users/{end_user}/channels/{channel}', { end_user: endUserId, channel: channelId }), { blocked })),
   attachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'attach'), (attached) => ({ attached })),
   detachLabel: async (scope, endUserId, labelId) => mapped(await labelCall(scope, endUserId, labelId, 'detach'), (detached) => ({ detached })),
   segmentPeople: async (scope, segmentId, { after, limit }) =>
@@ -418,11 +449,11 @@ const endUsers: AppEndUsersPort = {
   segmentCount: async (scope, segmentId) => resultOf(await api(callOf(scope), 'POST', '/end-users:count', { segment_id: segmentId }), fieldOf<number>('count')),
   segmentMatch: (scope, segmentId, endUserId) => matchesOf(scope, endUserId, { segment_id: segmentId }),
   conditionMatch: (scope, condition, endUserId) => matchesOf(scope, endUserId, { condition }),
-  entitlements: (scope, endUserId) => allPagesOf<EndUserEntitlementView>(scope, endUserPath(endUserId, '/entitlements')),
+  entitlements: (scope, endUserId) => allPagesOf<EndUserEntitlementView>(scope, apiPathOf<ListEndUserEntitlementsData>('/v0/end-users/{end_user}/entitlements', endUserOf(endUserId))),
   grantEntitlement: async (scope, endUserId, { targetCollection, targetId, key, ...period }) =>
-    readableOf(await api(callOf(scope), 'POST', endUserPath(endUserId, '/entitlements'), { target_id: targetId, ...(targetCollection !== undefined && { target_collection: targetCollection }), ...periodOf(period), ...(key !== undefined && { key }) }), jsonOf<EndUserEntitlementView>),
-  changeEntitlement: async (scope, endUserId, entitlementId, { version, ...period }) => readableOf(await api(callOf(scope), 'PATCH', entitlementPath(endUserId, entitlementId), { ...periodOf(period), version }), jsonOf<EndUserEntitlementView>),
-  endEntitlement: async (scope, endUserId, entitlementId) => readableOf(await api(callOf(scope), 'POST', entitlementPath(endUserId, entitlementId, ':end')), jsonOf<EndUserEntitlementView>),
+    readableOf(await api(callOf(scope), 'POST', apiPathOf<CreateEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements', endUserOf(endUserId)), { target_id: targetId, ...(targetCollection !== undefined && { target_collection: targetCollection }), ...periodOf(period), ...(key !== undefined && { key }) }), jsonOf<EndUserEntitlementView>),
+  changeEntitlement: async (scope, endUserId, entitlementId, { version, ...period }) => readableOf(await api(callOf(scope), 'PATCH', apiPathOf<UpdateEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements/{entitlement}', entitlementOf(endUserId, entitlementId)), { ...periodOf(period), version }), jsonOf<EndUserEntitlementView>),
+  endEntitlement: async (scope, endUserId, entitlementId) => readableOf(await api(callOf(scope), 'POST', apiPathOf<EndEndUserEntitlementData>('/v0/end-users/{end_user}/entitlements/{entitlement}:end', entitlementOf(endUserId, entitlementId))), jsonOf<EndUserEntitlementView>),
 };
 
 /** 本人確認の往復の口（切符は本文で送る） */
@@ -461,9 +492,9 @@ type PaymentRecordRow = Readonly<{ id: string; offer_id: string; offer_name: str
 /** 本人の購入の状態（購読、支払い、買い切りの権利の期間。active は導入先のタイムゾーンの今日に効いているか） */
 async function paymentAccountOf(scope: AppScope, endUserId: string): Promise<AppPortResult<PaymentAccount>> {
   const [subscriptions, payments, entitlements, project] = await Promise.all([
-    allPagesOf<unknown>(scope, endUserPath(endUserId, '/subscriptions')),
+    allPagesOf<unknown>(scope, apiPathOf<ListEndUserSubscriptionsData>('/v0/end-users/{end_user}/subscriptions', endUserOf(endUserId))),
     allPagesOf<PaymentRecordRow>(scope, '/payment-records', { 'filter[end_user_id][eq]': endUserId }),
-    allPagesOf<EndUserEntitlementView>(scope, endUserPath(endUserId, '/entitlements')),
+    allPagesOf<EndUserEntitlementView>(scope, apiPathOf<ListEndUserEntitlementsData>('/v0/end-users/{end_user}/entitlements', endUserOf(endUserId))),
     projectOf(callOf(scope)),
   ]);
   if (!subscriptions.ok) return subscriptions;
@@ -794,7 +825,7 @@ const fileIdOf = (value: unknown): string | null => (typeof value === 'string' ?
 const files = partialPort<AppFilesPort>('files', {
   read: async (scope, holder) => {
     const { target, query } = await fileHolderOf(scope, holder);
-    const found = await api(callOf(scope), 'GET', recordsPath(target, `/${encodeURIComponent(query.record)}?${new URLSearchParams({ perspective: 'latest', fields: query.field })}`));
+    const found = await api(callOf(scope), 'GET', `${apiPathOf<GetCollectionRecordData>('/v0/collections/{collection}/records/{record}', recordOf(target, query.record))}?${new URLSearchParams({ perspective: 'latest', fields: query.field })}`);
     if (found.status === 404) return { ok: true, value: null };
     if (!found.ok) return failureOf(found);
     const file = fileIdOf((await jsonOf<AppRecord>(found))[query.field]);

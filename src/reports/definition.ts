@@ -23,6 +23,7 @@ import {
 import type { IndicatorValue } from '../app/server/types.ts';
 import { Temporal } from 'temporal-polyfill';
 import type { Immutable } from '../internal/immutable.ts';
+import limits from '@tunasand/spec/definitions/limits.json' with { type: 'json' };
 
 /* カスタムレポート（集計表）の定義と、集計の読み取りの形
    - 定義は分析のアプリのコレクション report のレコードが持つ。コアは集計の読み取り（POST /v0/records:summarize）だけを持つ
@@ -32,15 +33,15 @@ import type { Immutable } from '../internal/immutable.ts';
 /** カスタムレポートとして保存するダイアログに渡す値（label は名前の欄の最初の値） */
 export type SaveReportInput = Immutable<GenSaveReportInput>;
 
-/** 定義と集計の上限（定義の数と字数は文書の ReportDefinition とその部品。bucketsMax は期間の区切りの数、dayBucketDaysMax は日の区切りの期間の日数） */
+/** 定義と集計の上限（定義の数と字数は文書の ReportDefinition とその部品。bucketsMax は期間の区切りの数、dayBucketDaysMax は日の区切りの期間の日数で definitions/limits.json） */
 export const REPORT_LIMITS = {
   valuesMax: ReportDefinitionSchema.properties.values.maxItems,
   rowsMax: ReportDefinitionSchema.properties.rows.maxItems,
   columnsMax: ReportDefinitionSchema.properties.columns.maxItems,
   conditionsMax: ReportDefinitionSchema.properties.filters.maxItems,
   valuesPerConditionMax: ReportConditionSchema.properties.values.maxItems,
-  bucketsMax: 100,
-  dayBucketDaysMax: 92,
+  bucketsMax: limits.reports.buckets_max,
+  dayBucketDaysMax: limits.reports.day_bucket_days_max,
   lastMax: ReportPeriodSchema.oneOf[0].properties.last.maximum,
   labelMax: ReportMeasuredValueSchema.properties.label.maxLength,
   suffixMax: ReportMeasuredValueSchema.properties.unit.anyOf[1].properties.suffix.maxLength,

@@ -1,14 +1,14 @@
 import type { AppMailDeclaration } from './types.ts';
 import type * as Gen from '../../gen/app/types.gen.ts';
-import { AppMailDomainSchema, MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
+import { AppMailDomainSchema, MailAddressSchema, MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
 /* メールの送信の値（型は文書 app.json の生成。中身に Blob と Uint8Array を持つ型はここで書く） */
 
 /** 能力の要素（送信） */
 const MAIL_CAPABILITIES = { send: 'mail:send' } as const satisfies Readonly<Record<keyof AppMailDeclaration, string>>;
-/** 送るメールの上限（アドレスの字数は RFC 5321 のパスの上限、ドメインの字数は文書の AppMailDomain） */
-export const OUTGOING_MAIL_LIMITS = { addressMaxChars: 254, domainMaxChars: AppMailDomainSchema.properties.domain.maxLength } as const;
+/** 送るメールの上限（アドレスの字数は文書の MailAddress、ドメインの字数は AppMailDomain） */
+export const OUTGOING_MAIL_LIMITS = { addressMaxChars: MailAddressSchema.maxLength, domainMaxChars: AppMailDomainSchema.properties.domain.maxLength } as const;
 /** メールのドメインの確認の状態 */
 export type MailDomainStatus = Immutable<Gen.MailDomainStatus>;
 export const MAIL_DOMAIN_STATUSES = MailDomainStatusSchema.enum;

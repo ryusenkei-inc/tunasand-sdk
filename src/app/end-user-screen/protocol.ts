@@ -1,4 +1,6 @@
 import { isEmbedPath } from '../bridge/protocol.ts';
+import { apiPathOf } from '../../internal/apiPath.ts';
+import type { ResolvePaymentNavigationsData } from '../../gen/workspace/types.gen.ts';
 
 /* エンドユーザーの画面の橋渡しの規約: 埋め込みの部品（iframe の中の画面）とローダー（サイトのオリジン）の間のメッセージ
    - 握手: 画面が window.parent へ hello を送り（秘密を含まない）、ローダーは埋め込みの部品のオリジンとその iframe からの hello にだけ、
@@ -112,7 +114,7 @@ export function endUserScreenHostOf(label: string): Readonly<{ installation: str
 }
 
 /** 決済の画面への移動の印の引き換えの経路（配信の API の基点 /v0 からの相対） */
-export const PAYMENT_NAVIGATION_RESOLVE_PATH = '/payment-navigations:resolve';
+export const PAYMENT_NAVIGATION_RESOLVE_PATH = apiPathOf<ResolvePaymentNavigationsData>('/v0/payment-navigations:resolve');
 
 /** ローダーが開いてよい外のページの URL か（https: はホスト名と、認証情報を含まないこと） */
 export function isEndUserScreenOpenUrl(url: unknown): url is string {

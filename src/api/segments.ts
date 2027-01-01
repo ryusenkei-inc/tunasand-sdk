@@ -1,6 +1,6 @@
 import type { SegmentCondition } from '../app/server/declarations.ts';
 import { collectionByRef, type CollectionSchema, fieldByRef } from '../internal/schemaDocument.ts';
-import { SegmentPredicateSchema, SegmentSchema } from '../gen/workspace/schemas.gen.ts';
+import { SegmentDescriptionSchema, SegmentNameSchema, SegmentPredicateSchema, SegmentSchema } from '../gen/workspace/schemas.gen.ts';
 
 /* セグメントの条件の値の部品（形の検査はサーバーが行う） */
 
@@ -18,8 +18,14 @@ export type SegmentPredicateGroup = Extract<SegmentItem, { op: unknown }>;
 const SEGMENT_ITEMS = SegmentSchema.properties.condition.properties.items;
 const ACTIVITY_PREDICATE = SegmentPredicateSchema.oneOf[2].properties;
 
-/** セグメントの上限（述語の数とアクティビティの日数と回数は文書の Segment と SegmentPredicate、名前と説明の字数） */
-export const SEGMENT_LIMITS = { predicatesMax: SEGMENT_ITEMS.maxItems, nameMaxChars: 50, descriptionMaxChars: 200, activityDaysMax: ACTIVITY_PREDICATE.days.maximum, activityTimesMax: ACTIVITY_PREDICATE.times.maximum } as const;
+/** セグメントの上限（述語の数とアクティビティの日数と回数は文書の Segment と SegmentPredicate、名前と説明の字数は SegmentName と SegmentDescription） */
+export const SEGMENT_LIMITS = {
+  predicatesMax: SEGMENT_ITEMS.maxItems,
+  nameMaxChars: SegmentNameSchema.maxLength,
+  descriptionMaxChars: SegmentDescriptionSchema.maxLength,
+  activityDaysMax: ACTIVITY_PREDICATE.days.maximum,
+  activityTimesMax: ACTIVITY_PREDICATE.times.maximum,
+} as const;
 
 /** 条件の述語の一覧（入れ子を開く） */
 export const predicatesOf = (condition: SegmentCondition): readonly SegmentPredicate[] => condition.items.flatMap((item) => ('kind' in item ? [item] : item.items));

@@ -1,6 +1,6 @@
 /* 公開の SDK のエントリポイント app/integrations: 外部関数・Webhook・外の画面の受け手（本文の型と署名の検証）
    送信の署名: ヘッダーは Standard Webhooks の形、署名の版は OUTBOUND_SIGNING.version（verifySignedRequest）
-   - 公開鍵は送信先の JWKS（Webhook と外部関数は連携の設定に表示する URL、アプリはインストールの ID の signingKeysPath）
+   - 公開鍵は送信先の JWKS（Webhook と外部関数は連携の設定に表示する URL、アプリはインストールの ID の GET /signing-keys/{id}。生成の signingKeys）
    - 鍵は webhook-key-id の kid で選び、方式は JWKS の鍵の alg に従う（OUTBOUND_SIGNING.algs だけを受ける）
    - ローテーション: 新しい鍵で署名し、古い公開鍵は JWKS に期限まで残る。知らない kid は JWKS を取り直す
    画面のトークン: 橋渡しの sessionToken で iframe が受けた JWT を、アプリのサーバーが verifySessionToken で検証
@@ -44,9 +44,6 @@ export const OUTBOUND_SIGNING = {
   toleranceSec: 300,
   jwksMaxAgeSec: 300,
 } as const satisfies Readonly<{ version: string; alg: AsymmetricAlg; algs: readonly AsymmetricAlg[]; headers: Readonly<Record<string, string>>; overlapDays: number; toleranceSec: number; jwksMaxAgeSec: number }>;
-
-/** 送信先の公開鍵の JWKS のパス（公開の API の基点 /v0 からの相対。id は Webhook、外部関数、インストールの ID） */
-const signingKeysPath = (id: string): string => `/signing-keys/${id}`;
 
 /** 外部関数を依頼する時点（save_check はコレクションの保存前、publish_check は提出・公開の前の検査、list_column は一覧の列） */
 export const FUNCTION_HOOKS = FunctionHookSchema.enum;

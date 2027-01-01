@@ -12,17 +12,21 @@ import {
   CalendarPortIdSchema,
   DisplayNamesPortIdSchema,
   HostingPortIdSchema,
+  AppRecordQuerySchema,
   ImageGenerationPortIdSchema,
   MailTransportPortIdSchema,
   MessagePortIdSchema,
   PaymentPortIdSchema,
   SearchPortIdSchema,
   SitePrerenderRuleSchema,
+  SitePrerenderRulesSchema,
   SpeechToTextPortIdSchema,
   TextToSpeechPortIdSchema,
+  ViewInputSchema,
 } from '../../gen/app/schemas.gen.ts';
 import { isBotUserAgent } from '@ryusenkei/web/analytics';
 import errors from '@tunasand/spec/definitions/errors.json' with { type: 'json' };
+import limits from '@tunasand/spec/definitions/limits.json' with { type: 'json' };
 
 /** 口の ID（マニフェストの requires と provides に書く名前。文書の <口>PortId） */
 export const DISPLAY_NAMES_PORT = DisplayNamesPortIdSchema.const;
@@ -88,8 +92,8 @@ async function workspaceListAll<T>(workspace: WorkspaceClient, path: `/api/${str
 /** 設定値のないアプリの設定値の解釈 */
 export const NO_SETTINGS: AppSettings<Readonly<Record<string, never>>> = { parse: () => ({}) };
 
-/** レコードの絞り込みの上限（値の一覧の件数） */
-export const APP_RECORD_QUERY_LIMITS = { valuesMax: 100 } as const;
+/** レコードの絞り込みの上限（値の一覧の件数。文書の AppRecordQuery の where） */
+export const APP_RECORD_QUERY_LIMITS = { valuesMax: AppRecordQuerySchema.properties.where.additionalProperties.anyOf[0].anyOf[3].maxItems } as const;
 
 /**
  * アプリの口の呼ぶ側の誤りのコード（アプリのコードを直すまで回復しない。結果にせず、このコードを code に持つ UsageError を投げる）
@@ -148,8 +152,8 @@ export const PAGE_METRICS_SETTING = 'page_metrics';
 /** ページの計測の点数の値の倍率（CLS は1000倍の整数で送る） */
 export const PAGE_METRIC_SCORE_SCALE = 1000;
 
-/** 閲覧の記録の入力の上限（kind と id の長さ、path の長さ） */
-export const VIEW_INPUT_LIMITS = { textLength: 256, pathLength: 2048 } as const;
+/** 閲覧の記録の入力の上限（kind と id の長さ、path の長さ。文書の ViewInput） */
+export const VIEW_INPUT_LIMITS = { textLength: ViewInputSchema.properties.kind.maxLength, pathLength: ViewInputSchema.properties.path.maxLength } as const;
 
 /** 要求の User-Agent がボットか */
 export const isBotRequest = (request: Request): boolean => isBotUserAgent(request.headers.get('user-agent'));
@@ -157,8 +161,8 @@ export const isBotRequest = (request: Request): boolean => isBotUserAgent(reques
 /** 公開の後の描き直しの提供者の設定のキー */
 export const SITE_PRERENDER_SETTING = 'prerender';
 
-/** 公開の後の描き直しの上限（rows は行の数、pathLength はパスの文字数で文書の SitePrerenderRule） */
-export const SITE_PRERENDER_LIMITS = { rows: 20, pathLength: SitePrerenderRuleSchema.properties.path.maxLength } as const;
+/** 公開の後の描き直しの上限（rows は行の数で文書の SitePrerenderRules、pathLength はパスの文字数で SitePrerenderRule） */
+export const SITE_PRERENDER_LIMITS = { rows: SitePrerenderRulesSchema.maxItems, pathLength: SitePrerenderRuleSchema.properties.path.maxLength } as const;
 
 /** 描き直しの宣言の1行（collection はコレクションの ID、空はすべての公開） */
 export type SitePrerenderRule = Immutable<Gen.SitePrerenderRule>;
@@ -295,74 +299,8 @@ export function settingRowsOf<const F extends readonly AppSettingRowField[]>(key
   });
 }
 
-/** 行の数に上限のある一覧の上限（キーは一覧の宣言の bounded の size） */
-const COLLECTION_SIZE_LIMITS = {
-  views: 50,
-  channels: 50,
-  connections: 50,
-  roles: 50,
-  invitations: 100,
-  supportAccess: 20,
-  endUserGrantDefinitions: 50,
-  endUserGrants: 20,
-  operators: 50,
-  labels: 500,
-  segments: 200,
-  labelTargets: 500,
-  installations: 100,
-  apps: 100,
-  organizationApps: 100,
-  organizationInstalledApps: 100,
-  codeApps: 50,
-  skills: 100,
-  embeds: 100,
-  installationSecrets: 20,
-  projectSecrets: 100,
-  jobs: 200,
-  permissionTargets: 100,
-  notices: 100,
-  actionItems: 200,
-  webhooks: 50,
-  functions: 50,
-  screens: 50,
-  readTokens: 50,
-  shareLinksPerRecord: 50,
-  apiKeys: 50,
-  mailDomains: 10,
-  mcpConnections: 100,
-  sandboxes: 20,
-  backups: 50,
-  organizationMembers: 100,
-  accountOrganizations: 100,
-  accountSessions: 100,
-  accountProjects: 500,
-  artStyles: 50,
-  consentChannels: 60,
-  rankingRecords: 100,
-  projectHosts: 20,
-  siteDomains: 20,
-  organizationContracts: 20,
-  organizationBillingAccounts: 20,
-  organizationInvoices: 500,
-  organizationPaymentFees: 20,
-  organizationTermsAcceptances: 200,
-  appVersions: 1000,
-  graphqlDocuments: 2_000,
-  plans: 50,
-  templates: 20,
-  aiConversations: 200,
-  connectionKinds: 100,
-  appSecrets: 500,
-  costRateVersions: 100,
-  creditRateVersions: 100,
-  creditGrants: 500,
-  walletEntries: 200,
-  operatorParameters: 50,
-  parameterVersions: 200,
-  routines: 50,
-  routineRuns: 100,
-  serviceAccounts: 50,
-} as const satisfies Readonly<Record<CollectionSize, number>>;
+/** 行の数に上限のある一覧の上限（文書の definitions/limits.json の collection_sizes。キーは一覧の宣言の bounded の size） */
+const COLLECTION_SIZE_LIMITS = limits.collection_sizes satisfies Readonly<Record<CollectionSize, number>>;
 
 const ERROR_STATUSES: ReadonlyMap<string, number> = new Map(errors.codes.map(({ code, status }) => [code, status]));
 

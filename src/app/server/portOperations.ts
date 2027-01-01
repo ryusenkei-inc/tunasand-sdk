@@ -1,31 +1,35 @@
 import { PortFileReference, PortFileUrl } from '../ports/files.ts';
-import { CALENDAR_PORT, IMAGE_GENERATION_PORT, MAIL_TRANSPORT_PORT, MESSAGE_PORT, PAYMENT_PORT, SEARCH_PORT, SPEECH_TO_TEXT_PORT, TEXT_TO_SPEECH_PORT } from './values.ts';
+import { PortOperationsSchema } from '../../gen/app/schemas.gen.ts';
 
-/* ポートの操作（コアの契約の portOperations.ts と同じ定義と本体の形）
+/* ポートの操作（文書 app.json の webhooks。キーは <ポート>/<操作>、生成の PortOperationsSchema）
    - コアは種類 request の provide でポートの操作を呼ぶ。入力は args の key の値の JSON のオブジェクト
-   - 提供の関数は scope の後に args の順で受ける。結果の processing は 202 と { ticket, check_at, progress? }（progress は { done, total, unit }。status の結果も同じ）。例外は実行の失敗で、コアは一時的な失敗にする
+   - 提供の関数は scope の後に args の順（要求の本文の required の順）で受ける。結果の processing は 202 と { ticket, check_at, progress? }（progress は { done, total, unit }。status の結果も同じ）。例外は実行の失敗で、コアは一時的な失敗にする
+   - 202 の応答を持つ操作は job、ほかは sync
    - 入力の参照 { $ref, type, bytes } は PortFileReference、署名つき URL { $url, type, bytes } は PortFileUrl にする。結果は参照と URL を持てない */
 
 type PortOperation = Readonly<{ args: readonly string[]; mode: 'sync' | 'job' }>;
 
-const sync = (...args: string[]): PortOperation => ({ args, mode: 'sync' });
-const job = (...args: string[]): PortOperation => ({ args, mode: 'job' });
+type DocumentedOperation = (typeof PortOperationsSchema.properties)[keyof typeof PortOperationsSchema.properties];
+
+const operationOf = ({ properties: { input, job } }: DocumentedOperation): PortOperation => ({ args: 'required' in input ? input.required : [], mode: job.const ? 'job' : 'sync' });
+
+/** 文書の操作をポートごとにまとめる */
+function operationsByPort(): Readonly<Record<string, Readonly<Record<string, PortOperation>>>> {
+  const ports = new Map<string, Readonly<Record<string, PortOperation>>>();
+  for (const [key, operation] of Object.entries(PortOperationsSchema.properties)) {
+    const at = key.lastIndexOf('/');
+    const port = key.slice(0, at);
+    ports.set(port, { ...ports.get(port), [key.slice(at + 1)]: operationOf(operation) });
+  }
+  return Object.fromEntries(ports);
+}
 
 /** 提供者を呼ぶポートの操作（ポート → 操作の名前 → 定義） */
-export const PORT_OPERATIONS = {
-  [MESSAGE_PORT]: { send: sync('request', 'channel'), fetchContent: job('request', 'channel'), markRead: sync('readMark', 'channel') },
-  [PAYMENT_PORT]: { checkout: sync('request', 'channel'), portal: sync('request', 'channel'), confirm: sync('request', 'channel'), changeSubscription: sync('request', 'channel') },
-  [CALENDAR_PORT]: { readBusy: sync('channels', 'range'), upsertEvent: sync('channel', 'key', 'event'), deleteEvent: sync('channel', 'key'), listEvents: sync('channel', 'range') },
-  [SEARCH_PORT]: { readPerformance: job('channel', 'query'), inspectUrl: job('channel', 'url'), properties: sync('connectionId') },
-  [SPEECH_TO_TEXT_PORT]: { transcribe: job('request'), status: job('ticket') },
-  [IMAGE_GENERATION_PORT]: { generate: job('request') },
-  [TEXT_TO_SPEECH_PORT]: { synthesize: job('request'), voices: sync() },
-  [MAIL_TRANSPORT_PORT]: { send: sync('mail') },
-} as const satisfies Readonly<Record<string, Readonly<Record<string, PortOperation>>>>;
+export const PORT_OPERATIONS = operationsByPort();
 
 /** ポートの操作の入力の key（定義のない組は null） */
 export function portArgsOf(port: string, method: string): readonly string[] | null {
-  const methods: Readonly<Record<string, PortOperation>> | undefined = Object.hasOwn(PORT_OPERATIONS, port) ? PORT_OPERATIONS[port as keyof typeof PORT_OPERATIONS] : undefined;
+  const methods = Object.hasOwn(PORT_OPERATIONS, port) ? PORT_OPERATIONS[port] : undefined;
   return methods && Object.hasOwn(methods, method) ? methods[method]!.args : null;
 }
 
