@@ -59,8 +59,8 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 ```ts
 import { tokenBuckets } from '@tunasand/sdk/site/resources';
 
-const grant = await tokenBuckets().take('contact', { perSecond: 1 / 60, burst: 3 }, 0, { scope: 'client' });
-if (grant.state === 'denied') return new Response('too_many_requests', { status: 429, headers: { 'retry-after': String(Math.ceil(grant.retryMs / 1000)) } });
+const grant = await tokenBuckets().take('contact', { per_second: 1 / 60, burst: 3 }, 0, { scope: 'client' });
+if (grant.state === 'denied') return new Response('too_many_requests', { status: 429, headers: { 'retry-after': String(Math.ceil(grant.retry_ms / 1000)) } });
 ```
 
 - `scope`は区画の範囲。`site`（既定）はサイトの全体で1つ、`client`は接続元ごとに数える。`pause`にも同じ`scope`を渡す
