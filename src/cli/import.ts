@@ -3,6 +3,7 @@ import { loginClientOf } from '../internal/accountClient.ts';
 import { DataApiError } from '../internal/apiClient.ts';
 import { createDataClient, type ImportItemResult, jsonLines } from './import/data.ts';
 import { IMPORT_TARGETS, type ImportTarget } from './import/wire.ts';
+import { isRecord } from '../internal/guards.ts';
 import { terminal } from '../internal/terminal.ts';
 
 /* tunasand import（package.json の bin tunasand のサブコマンド）
@@ -26,8 +27,8 @@ type Env = Readonly<Record<string, string | undefined>>;
 /** ファイルの行（JSON Lines か JSON の配列と batches） */
 export function rowsOfFile(file: string, text: string): unknown[] {
   if (/\.(jsonl|ndjson)$/i.test(file)) return jsonLines(text);
-  const value = JSON.parse(text) as unknown;
-  const list = Array.isArray(value) ? value : value && typeof value === 'object' ? ((value as { batches?: unknown }).batches ?? (value as { rows?: unknown }).rows) : undefined;
+  const value: unknown = JSON.parse(text);
+  const list = Array.isArray(value) ? value : isRecord(value) ? (value.batches ?? value.rows) : undefined;
   if (!Array.isArray(list)) throw new Error(MESSAGES.invalidFile(file));
   return list.length > 0 && list.every(Array.isArray) ? list.flat() : list;
 }

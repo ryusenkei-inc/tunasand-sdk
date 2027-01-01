@@ -76,7 +76,8 @@ export async function portInputOf(request: Request): Promise<Readonly<Record<str
   const form = type.startsWith('multipart/form-data') ? await request.formData() : null;
   const json = form ? form.get('input') : await request.text();
   if (typeof json !== 'string') throw new Error('port_body_invalid');
-  const input = await withFiles(JSON.parse(json) as unknown, form);
+  const parsed: unknown = JSON.parse(json);
+  const input = await withFiles(parsed, form);
   if (!isRecord(input)) throw new Error('port_body_invalid');
   return input;
 }

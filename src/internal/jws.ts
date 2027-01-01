@@ -2,12 +2,14 @@
    - 検証は署名とヘッダー（alg、typ、kid）だけを見る。クレームは呼ぶ側で確認する
    - Web Crypto だけを使う（Workers は互換フラグ webcrypto_modern_algorithms、Node は24.7から） */
 
+import { oneOf } from './guards.ts';
+
 /** 公開鍵の方式（JWKS の鍵の alg と JWS のヘッダーの alg） */
 export type AsymmetricAlg = 'ML-DSA-44' | 'ML-DSA-65';
 
 const ASYMMETRIC_ALGS: readonly AsymmetricAlg[] = ['ML-DSA-44', 'ML-DSA-65'];
 
-const isAsymmetricAlg = (alg: unknown): alg is AsymmetricAlg => (ASYMMETRIC_ALGS as readonly unknown[]).includes(alg);
+const isAsymmetricAlg = oneOf(ASYMMETRIC_ALGS);
 
 /** バイト列の base64url（埋めの = なし） */
 export function toBase64Url(bytes: ArrayBuffer | Uint8Array): string {
