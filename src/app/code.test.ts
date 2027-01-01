@@ -4,9 +4,9 @@ import { type CodeHandlers, type CodeOperations, codeErrorOf, defineCode } from 
 const operations = {} as CodeOperations;
 const CALLS = {
   request: { trigger: 'request', request: new Request('https://site.example/') },
-  event: { trigger: 'event', name: 'n', id: 'i', occurredAt: 't', data: 1 },
+  event: { trigger: 'event', name: 'n', id: 'i', occurred_at: 't', data: 1 },
   check: { trigger: 'check', name: 'n', input: 1 },
-  schedule: { trigger: 'schedule', name: 'n', scheduledAt: 't' },
+  schedule: { trigger: 'schedule', name: 'n', scheduled_at: 't' },
 } as const;
 const TRIGGERS = ['request', 'event', 'check', 'schedule'] as const;
 const NONE: CodeHandlers = { request: null, event: null, check: null, schedule: null };

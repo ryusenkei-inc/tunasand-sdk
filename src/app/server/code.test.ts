@@ -8,9 +8,9 @@ import { API_BASE } from '../../internal/apiBase.ts';
 const operations = {} as CodeOperations;
 const CALLS = {
   request: { trigger: 'request', request: new Request('https://site.example/') },
-  event: { trigger: 'event', name: 'n', id: 'i', occurredAt: 't', data: 1 },
+  event: { trigger: 'event', name: 'n', id: 'i', occurred_at: 't', data: 1 },
   check: { trigger: 'check', name: 'n', input: 1 },
-  schedule: { trigger: 'schedule', name: 'n', scheduledAt: 't' },
+  schedule: { trigger: 'schedule', name: 'n', scheduled_at: 't' },
 } as const;
 
 describe('同梱のアプリの形のサーバーの変換', () => {
@@ -55,7 +55,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   const server = (create: AppServer['create'], declared?: Declared): AppServer => ({ app: appOf(declared), create });
   /** 口を使う定期の処理（口の試験は、定期の処理の呼び出しの scope で口を使う） */
   const RUN = 'k-run';
-  const RUN_CALL = { trigger: 'schedule', name: RUN, scheduledAt: 't' } as const;
+  const RUN_CALL = { trigger: 'schedule', name: RUN, scheduled_at: 't' } as const;
   const RUN_SCHEDULES = [{ name: RUN, every: 'daily' }] as const;
   const running = (run: (scope: AppScope) => Promise<unknown>) => ({ jobs: { [RUN]: { label: 'r', run: async (scope: AppScope) => (await run(scope), 0) } } });
   const runner = (create: (ctx: Parameters<AppServer['create']>[0]) => (scope: AppScope) => Promise<unknown>, declared: Declared = {}): AppServer =>
@@ -122,7 +122,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const got: unknown[] = [];
     const code = appServerCode(server(() => ({ on: { 'record.saved': async (_, event) => void got.push(event) } })));
     const saved = { collection: { id: COLLECTION }, record: { id: 'r1' }, end_user_id: 'u1', action: 'updated', changed: ['k1'], imported: false };
-    const call = (declared: unknown[]) => ({ trigger: 'event', name: 'record.saved', id: 'e1', occurredAt: '2026-01-01T00:00:00Z', data: { ...saved, declared } }) as const;
+    const call = (declared: unknown[]) => ({ trigger: 'event', name: 'record.saved', id: 'e1', occurred_at: '2026-01-01T00:00:00Z', data: { ...saved, declared } }) as const;
     expect(await code(call([{ collection: 'staff', changed: ['name'] }, { collection: 'other', changed: [] }]), operations)).toEqual({ ok: true });
     await code(call([]), operations);
     const base = { id: 'e1', seq: 0, type: 'record.saved', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'record', collection: COLLECTION, id: 'r1' }, end_user: { id: 'u1' }, correlationid: 'e1', depth: 0 };
@@ -165,18 +165,18 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const code = appServerCode(server(() => ({ on: { 'calendar.event_changed': async (_, event) => void got.push(event) } })));
     const changed = { channelId: 'ch1', key: 'k', eventId: 'ev1', start: null, end: null, deleted: false, meetingUrl: null, meeting: 'none', provider: 'google' };
     const data = { subject: { kind: 'channel', id: 'ch1' }, end_user: null, data: changed };
-    expect(await code({ trigger: 'event', name: 'calendar.event_changed', id: 'e1', occurredAt: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
+    expect(await code({ trigger: 'event', name: 'calendar.event_changed', id: 'e1', occurred_at: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
     expect(got).toEqual([{ id: 'e1', seq: 0, type: 'calendar.event_changed', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'channel', id: 'ch1' }, end_user: null, correlationid: 'e1', depth: 0, data: changed }]);
-    await expect(code({ trigger: 'event', name: 'message.received', id: 'e2', occurredAt: '2026-01-01T00:00:00Z', data }, operations)).rejects.toThrow('code_trigger_unregistered');
+    await expect(code({ trigger: 'event', name: 'message.received', id: 'e2', occurred_at: '2026-01-01T00:00:00Z', data }, operations)).rejects.toThrow('code_trigger_unregistered');
   });
 
   test('entitlement.saved の呼び出しを、対象を権利、相手の人を保持者の AppEvent にして on に渡すこと', async () => {
     const got: unknown[] = [];
     const code = appServerCode(server(() => ({ on: { 'entitlement.saved': async (_, event) => void got.push(event) } })));
     const data = { entitlement: { id: 'e1' }, end_user_id: 'u1', action: 'change', target_collection: COLLECTION, target_id: 'basic' };
-    expect(await code({ trigger: 'event', name: 'entitlement.saved', id: 'v1', occurredAt: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
+    expect(await code({ trigger: 'event', name: 'entitlement.saved', id: 'v1', occurred_at: '2026-01-01T00:00:00Z', data }, operations)).toEqual({ ok: true });
     expect(got).toEqual([{ id: 'v1', seq: 0, type: 'entitlement.saved', source: '', time: '2026-01-01T00:00:00Z', subject: { kind: 'entitlement', id: 'e1' }, end_user: { id: 'u1' }, correlationid: 'v1', depth: 0, data: { action: 'change', targetCollection: COLLECTION, targetId: 'basic' } }]);
-    await expect(appServerCode(server(() => ({ on: { 'record.saved': async () => {} } })))({ trigger: 'event', name: 'entitlement.saved', id: 'v1', occurredAt: 't', data }, operations)).rejects.toThrow('code_trigger_unregistered');
+    await expect(appServerCode(server(() => ({ on: { 'record.saved': async () => {} } })))({ trigger: 'event', name: 'entitlement.saved', id: 'v1', occurred_at: 't', data }, operations)).rejects.toThrow('code_trigger_unregistered');
   });
 
   /** 公開の API を答えの関数で返す操作（呼んだメソッド、パス、本文を記録する） */
@@ -550,7 +550,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       deliveryRoutes: { head: { method: 'GET', path: '/head', callers: ['anonymous'], summary: 's', request: { query: z.object({ path: z.string().startsWith('/') }) }, response: { status: 200 } } },
     });
     const code = appServerCode({ app, create: () => ({ deliveryRoutes: { head: async (_request, { query }) => (expectTypeOf(query).toEqualTypeOf<{ path: string }>(), Response.json(query)) } }) });
-    const call = async (query: string) => (await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/head?${query}`), delivery: { endUser: null } }, recorder().ops)) as Response;
+    const call = async (query: string) => (await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/head?${query}`), delivery: { end_user: null } }, recorder().ops)) as Response;
     expect(await (await call('path=%2Fa')).json()).toEqual({ path: '/a' });
     expect((await call('path=a')).status).toBe(400);
   });
@@ -598,8 +598,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const deliveryRoutes = { plan: { method: 'GET', path: '/plans/:id', callers: ['end_user'], summary: 's', response: { status: 200 } } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
     const code = appServerCode(server(() => ({ deliveryRoutes: { plan: async (_req: Request, ctx: AppDeliveryRouteContext) => Response.json({ endUser: ctx.endUser, params: ctx.params, same: ctx.scope === ctx.appScope }) } }), { deliveryRoutes }));
     const request = () => new Request(`https://api.example${API_BASE}/apps/k/plans/p1`);
-    const endUser = { id: 'eu-1', installationId: 'site-1' };
-    expect(await ((await code({ trigger: 'request', request: request(), delivery: { endUser } }, recorder().ops)) as Response).json()).toEqual({ endUser, params: { id: 'p1' }, same: true });
+    const endUser = { id: 'eu-1', installation_id: 'site-1' };
+    expect(await ((await code({ trigger: 'request', request: request(), delivery: { end_user: endUser } }, recorder().ops)) as Response).json()).toEqual({ endUser, params: { id: 'p1' }, same: true });
     await expect(code({ trigger: 'request', request: request() }, recorder().ops)).rejects.toThrow('code_route_unknown');
   });
 
@@ -607,7 +607,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const deliveryRoutes = { seen: { method: 'GET', path: '/seen', summary: 's', response: { status: 200 }, reach: 'visible' } } as const satisfies Readonly<Record<string, AppDeliveryRouteDeclaration>>;
     const s = server(() => ({ deliveryRoutes: { seen: async (_req: Request, ctx: AppDeliveryContext) => Response.json(await ctx.visible('post', ['a', 'b'])) } }), { deliveryRoutes });
     const { ops, sent } = recorder(() => json({ visible: { collection: 'c1', ids: ['a'] } }));
-    expect(await ((await appServerCode(s)({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/seen`), delivery: { endUser: null } }, ops)) as Response).json()).toEqual({ collection: 'c1', ids: ['a'] });
+    expect(await ((await appServerCode(s)({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/seen`), delivery: { end_user: null } }, ops)) as Response).json()).toEqual({ collection: 'c1', ids: ['a'] });
     expect(sent).toEqual([['GET', '/app/visible-records?collection=post&ids=a&ids=b', null]]);
   });
 
@@ -642,8 +642,8 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       ];
       return { deliveryRoutes: { pay: handle } };
     }, { deliveryRoutes: { pay: { method: 'POST', path: '/pay', callers: ['end_user'], summary: 's', response: { status: 200 } } } }));
-    const call = async (endUser: AppDeliveryContext['endUser']) => (await ((await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/pay`, { method: 'POST' }), delivery: { endUser } }, ops)) as Response).json());
-    expect(await call({ id: 'eu-1', installationId: 'site-1' })).toEqual([
+    const call = async (endUser: AppDeliveryContext['endUser']) => (await ((await code({ trigger: 'request', request: new Request(`https://api.example${API_BASE}/apps/k/pay`, { method: 'POST' }), delivery: { end_user: endUser } }, ops)) as Response).json());
+    expect(await call({ id: 'eu-1', installation_id: 'site-1' })).toEqual([
       { ok: true, value: [offer] },
       { ok: true, value: { subscriptions: [subscription], payments: [{ ...payment, entitlement: { starts_on: '2000-01-01', ends_on: null, active: true } }] } },
       { ok: true, value: answers['/payments:checkout'] },
@@ -671,11 +671,11 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const request = () => new Request('https://i1--embed.example.app/plans');
     const code = appServerCode({ ...server(create), endUserScreen });
     const built = created;
-    const res = (await code({ trigger: 'request', request: request(), screen: { apiOrigin: 'https://api.example' } }, operations)) as Response;
+    const res = (await code({ trigger: 'request', request: request(), screen: { api_origin: 'https://api.example' } }, operations)) as Response;
     expect(await res.text()).toBe('<p>');
     expect(seen).toEqual([['/plans', { apiOrigin: 'https://api.example', apiBase: `https://api.example${API_BASE}` }]]);
     expect(created).toBe(built);
-    await expect(appServerCode(server(create))({ trigger: 'request', request: request(), screen: { apiOrigin: 'https://api.example' } }, operations)).rejects.toThrow('code_route_unknown');
+    await expect(appServerCode(server(create))({ trigger: 'request', request: request(), screen: { api_origin: 'https://api.example' } }, operations)).rejects.toThrow('code_route_unknown');
   });
 
   test('provide のある要求をポートの操作の提供の関数へ scope と入力の順で渡し、結果を本体にすること', async () => {
@@ -739,10 +739,10 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const job = (id: string, extra = {}) => ({ label: id, run: async () => (ran.push(id), 1), ...extra });
     const schedules = [{ name: 'k-daily', every: 'daily' }] as const;
     const code = appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily'), 'k-once': job('k.once', { oneTime: true }) } }), { manifest: { schedules } }));
-    expect(await code({ trigger: 'schedule', name: 'k-daily', scheduledAt: 't' }, recorder().ops)).toEqual({ ok: true });
-    await expect(code({ trigger: 'schedule', name: 'k-once', scheduledAt: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
+    expect(await code({ trigger: 'schedule', name: 'k-daily', scheduled_at: 't' }, recorder().ops)).toEqual({ ok: true });
+    await expect(code({ trigger: 'schedule', name: 'k-once', scheduled_at: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
     expect(ran).toEqual(['k.daily']);
-    const call = { trigger: 'schedule', name: 'k-daily', scheduledAt: 't' } as const;
+    const call = { trigger: 'schedule', name: 'k-daily', scheduled_at: 't' } as const;
     expect(thrown(() => appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily'), 'k-gone': job('k.gone') } }), { manifest: { schedules } })))).toMatchObject({ message: 'code_job_undeclared: k-gone', target: 'k-gone' });
     expect(thrown(() => appServerCode(server(() => ({ jobs: { 'k-daily': job('k.daily', { oneTime: true }) } }), { manifest: { schedules } })))).toMatchObject({ message: 'code_job_unhandled: k-daily', target: 'k-daily' });
   });
@@ -760,7 +760,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
 
   test('予定の時刻の呼び出し @wake で onSchedule に時刻を渡し、onSchedule のないアプリは何もしないこと', async () => {
     const woke: unknown[] = [];
-    const call = { trigger: 'schedule', name: '@wake', scheduledAt: '2026-12-27T00:00:00Z' } as const;
+    const call = { trigger: 'schedule', name: '@wake', scheduled_at: '2026-12-27T00:00:00Z' } as const;
     expect(await appServerCode(server(() => ({ onSchedule: async (_scope, at) => void woke.push(at) })))(call, recorder().ops)).toEqual({ ok: true });
     expect(await appServerCode(server(() => ({})))(call, recorder().ops)).toEqual({ ok: true });
     expect(woke).toEqual([{ at: '2026-12-27T00:00:00Z' }]);
@@ -771,9 +771,9 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     const aggregate = { label: 'a', rebuild: async (_scope: AppScope, extent: unknown, step: { do: (name: string, run: () => Promise<number>) => Promise<number> }) => (rebuilt.push(extent, await step.do('s', async () => 1)), 1) };
     const collections = [{ name: 'daily_views', label: 'd', kind: 'aggregate', fields: [] }] as const;
     const s = server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] }), { manifest: { collections } });
-    expect(await appServerCode(s)({ trigger: 'schedule', name: 'aggregate-daily_views', scheduledAt: 't' }, recorder().ops)).toEqual({ ok: true });
+    expect(await appServerCode(s)({ trigger: 'schedule', name: 'aggregate-daily_views', scheduled_at: 't' }, recorder().ops)).toEqual({ ok: true });
     expect(rebuilt).toEqual(['recent', 1]);
-    const call = { trigger: 'schedule', name: 'aggregate-daily_views', scheduledAt: 't' } as const;
+    const call = { trigger: 'schedule', name: 'aggregate-daily_views', scheduled_at: 't' } as const;
     expect(thrown(() => appServerCode(server(() => ({}), { manifest: { collections } })))).toMatchObject({ message: 'code_aggregate_unhandled: daily_views', target: 'daily_views' });
     expect(thrown(() => appServerCode(server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] }))))).toMatchObject({ message: 'code_aggregate_undeclared: daily_views', target: 'daily_views' });
   });

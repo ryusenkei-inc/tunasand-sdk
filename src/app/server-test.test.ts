@@ -399,7 +399,7 @@ describe('サーバーの試験のコード', () => {
     const { request, deliver, screen } = serverTestCode(server);
     expect(await (await request('/caller', { caller: { account: 'a1' } })).json()).toEqual({ caller: { account: 'a1' } });
     expect(await (await request('/caller')).json()).toEqual({ caller: null });
-    expect(await (await deliver('/me', { endUser: { id: 'u1', installationId: 'i1' } })).json()).toEqual({ endUser: { id: 'u1', installationId: 'i1' } });
+    expect(await (await deliver('/me', { endUser: { id: 'u1', installation_id: 'i1' } })).json()).toEqual({ endUser: { id: 'u1', installation_id: 'i1' } });
     expect(await (await deliver('/me')).json()).toEqual({ endUser: null });
     expect(await (await screen()).text()).toBe('https://api.example.jp/v0');
     expect(await (await screen('https://api.other.example')).text()).toBe('https://api.other.example/v0');

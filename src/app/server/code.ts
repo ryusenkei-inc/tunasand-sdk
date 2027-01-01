@@ -1066,25 +1066,25 @@ const idOf = (value: unknown): string => {
  * record.saved の呼び出しを、宣言のコレクションごとの AppEvent に（宣言の外は declared を null で1件）
  * data はコアの受け手 hosted-app.on の形（collection と record の id、end_user_id、AppRecordSaved の値、declared は宣言のコレクションごとの値の配列）
  */
-function recordSavedEventsOf({ id, occurredAt, data }: CodeEvent): AppEvent<'record.saved'>[] {
+function recordSavedEventsOf({ id, occurred_at, data }: CodeEvent): AppEvent<'record.saved'>[] {
   if (!isRecord(data) || !Array.isArray(data.declared) || !(data.end_user_id === null || typeof data.end_user_id === 'string')) throw callUnexpected();
   const { collection, record, end_user_id, declared, ...saved } = data;
-  const event = { id, seq: 0, type: 'record.saved', source: '', time: occurredAt, subject: { kind: 'record', collection: idOf(collection), id: idOf(record) }, end_user: end_user_id ? { id: end_user_id } : null, correlationid: id, depth: 0 } as const;
+  const event = { id, seq: 0, type: 'record.saved', source: '', time: occurred_at, subject: { kind: 'record', collection: idOf(collection), id: idOf(record) }, end_user: end_user_id ? { id: end_user_id } : null, correlationid: id, depth: 0 } as const;
   return (declared.length ? declared : [null]).map((d) => ({ ...event, data: shapedOf(AppRecordSavedShape, { ...saved, declared: d }, callUnexpected) }));
 }
 
 /** HOSTED_EVENT_SHAPES の呼び出しを AppEvent に（data はコアの受け手 apps.on の形で、AppEvent の subject、end_user、data） */
-function appEventOf(type: AppEventName, { id, occurredAt, data }: CodeEvent): AppEvent {
+function appEventOf(type: AppEventName, { id, occurred_at, data }: CodeEvent): AppEvent {
   const held = heldEventOf({ ...(isRecord(data) && data), type });
   if (held === null) throw callUnexpected();
-  return { ...held, id, seq: 0, source: '', time: occurredAt, correlationid: id, depth: 0 };
+  return { ...held, id, seq: 0, source: '', time: occurred_at, correlationid: id, depth: 0 };
 }
 
 /** entitlement.saved の呼び出しを AppEvent に（対象は権利、相手の人は保持者。data はコアの受け手 hosted-app.on の形） */
-function entitlementSavedEventOf({ id, occurredAt, data }: CodeEvent): AppEvent<'entitlement.saved'> {
+function entitlementSavedEventOf({ id, occurred_at, data }: CodeEvent): AppEvent<'entitlement.saved'> {
   if (!isRecord(data) || typeof data.end_user_id !== 'string') throw callUnexpected();
   const saved = shapedOf(EntitlementSavedDataShape, { action: data.action, targetCollection: data.target_collection, targetId: data.target_id }, callUnexpected);
-  return { id, seq: 0, type: 'entitlement.saved', source: '', time: occurredAt, subject: { kind: 'entitlement', id: idOf(data.entitlement) }, end_user: { id: data.end_user_id }, correlationid: id, depth: 0, data: saved };
+  return { id, seq: 0, type: 'entitlement.saved', source: '', time: occurred_at, subject: { kind: 'entitlement', id: idOf(data.entitlement) }, end_user: { id: data.end_user_id }, correlationid: id, depth: 0, data: saved };
 }
 
 /** 種類 type の処理に出来事を渡す（処理がなければ false） */
@@ -1417,7 +1417,7 @@ export function appServerCode(server: Server): CodeHandler {
       if (inbound) return inboundCallResponse((await parts(operations)).parts, inbound, request, scopeOf(manifest, operations));
       if (screen) {
         if (!server.endUserScreen) throw new Error('code_route_unknown');
-        return server.endUserScreen(request, { apiOrigin: screen.apiOrigin, apiBase: `${screen.apiOrigin}${API_BASE}` });
+        return server.endUserScreen(request, { apiOrigin: screen.api_origin, apiBase: `${screen.api_origin}${API_BASE}` });
       }
       if (provide) {
         const args = portArgsOf(provide.port, provide.method);
@@ -1443,7 +1443,7 @@ export function appServerCode(server: Server): CodeHandler {
       if (delivery) {
         const found = routeOf(built.deliveryRoutes, request.method, relative);
         if (!found) throw new Error('code_route_unknown');
-        return routeResponse(found, request, deliveryContextOf(manifest, operations, delivery.endUser));
+        return routeResponse(found, request, deliveryContextOf(manifest, operations, delivery.end_user));
       }
       const found = routeOf(built.routes, request.method, relative);
       if (!found) throw new Error('code_route_unknown');
@@ -1462,9 +1462,9 @@ export function appServerCode(server: Server): CodeHandler {
       }
       return { ok: true };
     },
-    schedule: async ({ name, scheduledAt }, operations) => {
+    schedule: async ({ name, scheduled_at }, operations) => {
       if (name === APP_WAKE_SCHEDULE) {
-        await (await parts(operations)).parts.onSchedule?.(scopeOf(manifest, operations), { at: scheduledAt });
+        await (await parts(operations)).parts.onSchedule?.(scopeOf(manifest, operations), { at: scheduled_at });
         return { ok: true };
       }
       const run = (await parts(operations)).runs.find((r) => r.name === name);

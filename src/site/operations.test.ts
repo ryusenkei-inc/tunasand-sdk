@@ -107,9 +107,9 @@ describe('操作の入口', () => {
       check: () => { seen.push(operations()); return { issues: [], values: { a: 1 } }; },
       schedule: () => { seen.push(operations()); return { ok: false }; },
     }));
-    expect(await handler({ trigger: 'event', name: 'n', id: 'i', occurredAt: 't', data: 1 }, named('a'))).toEqual({ ok: true });
+    expect(await handler({ trigger: 'event', name: 'n', id: 'i', occurred_at: 't', data: 1 }, named('a'))).toEqual({ ok: true });
     expect(await handler({ trigger: 'check', name: 'n', input: 1 }, named('a'))).toEqual({ issues: [], values: { a: 1 } });
-    expect(await handler({ trigger: 'schedule', name: 'n', scheduledAt: 't' }, named('a'))).toEqual({ ok: false });
+    expect(await handler({ trigger: 'schedule', name: 'n', scheduled_at: 't' }, named('a'))).toEqual({ ok: false });
     for (const o of seen) expect(await closedOf(() => o.call('x'))).toBe('closed');
     expect(seen).toHaveLength(3);
   });

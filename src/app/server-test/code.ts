@@ -90,12 +90,12 @@ export function serverTestCode<A extends AppDefinition, P extends AppServerParts
     code,
     operations,
     request: (route, { caller, ...init } = {}) => responseOf(code({ trigger: 'request', ...(caller && { caller }), request: new Request(routeUrl(route), init) }, operations)),
-    deliver: (route, { endUser = null, ...init } = {}) => responseOf(code({ trigger: 'request', delivery: { endUser }, request: new Request(routeUrl(route), init) }, operations)),
+    deliver: (route, { endUser = null, ...init } = {}) => responseOf(code({ trigger: 'request', delivery: { end_user: endUser }, request: new Request(routeUrl(route), init) }, operations)),
     provide: (port, method, input) => {
       const init = input instanceof FormData ? { body: input } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) };
       return responseOf(code({ trigger: 'request', provide: { port, method }, request: new Request(routeUrl(`/.ports/${port}/${method}`), { method: 'POST', ...init }) }, operations));
     },
-    screen: (apiOrigin = SCREEN_API_ORIGIN) => responseOf(code({ trigger: 'request', screen: { apiOrigin }, request: new Request(`${APP_ORIGIN}/`) }, operations)),
+    screen: (apiOrigin = SCREEN_API_ORIGIN) => responseOf(code({ trigger: 'request', screen: { api_origin: apiOrigin }, request: new Request(`${APP_ORIGIN}/`) }, operations)),
     check: async (name, input) => {
       const answer = await code({ trigger: 'check', name, input }, operations);
       if (answer instanceof Response || !('issues' in answer)) throw new Error('server_test_checked_expected');
