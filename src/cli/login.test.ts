@@ -20,6 +20,9 @@ const saved = (previews: readonly unknown[] = []) => ({ id: APP, version: VERSIO
 /** 組織のアプリの一覧の1ページ */
 const listed = (names: readonly string[]) => ({ data: names.map((name) => ({ id: APP, name, latest_published_at: PUBLISHED_AT, status: 'active', label: 'ブログ', keys: 0 })), next_cursor: null });
 
+/** テンプレートの文書 */
+const TEMPLATE = { id: '1f48896a-ab43-4d20-9175-7902599a0c9f', slug: 'standard', version: 2, name: '基本の構成', description: '標準の機能だけで始めます。', apps: { 'tunasand:forms': {} } };
+
 const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -207,6 +210,44 @@ describe('tunasand app', () => {
     expect(JSON.parse(Buffer.from(payload!, 'base64url').toString())).toMatchObject({ iss: ORG, aud: CONSOLE });
     expect(error.mock.calls.map(([line]) => String(line).split(':')[0])).toEqual(['app_id_required', 'org_id_required']);
     out.mockRestore();
+    error.mockRestore();
+  });
+
+  it('publish はテンプレートのディレクトリの template.json を組織のテンプレートの経路へ1回送り、--json は応答の published を出すこと', async () => {
+    const { dir, env } = signedInEnv();
+    const template = join(dir, 'standard');
+    mkdirSync(template);
+    writeFileSync(join(template, 'template.json'), JSON.stringify(TEMPLATE));
+    const sent: [string, string, unknown][] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      sent.push([init.method!, url, JSON.parse(String(init.body))]);
+      return Response.json({ id: TEMPLATE.id, slug: TEMPLATE.slug, version: TEMPLATE.version, published: sent.length === 1 }, { status: 201 });
+    }) as typeof fetch;
+    const out = vi.spyOn(terminal, 'out').mockImplementation(() => {});
+    expect(await runLoginCli('publish', ['--org', ORG, '--dir', template, '--json'], env, fetcher)).toBe(0);
+    expect(await runLoginCli('publish', ['--dir', template], { ...env, TUNASAND_ORG: ORG }, fetcher)).toBe(0);
+    expect(sent).toEqual([
+      ['POST', `${CONSOLE}${API_BASE}/organizations/${ORG}/templates`, TEMPLATE],
+      ['POST', `${CONSOLE}${API_BASE}/organizations/${ORG}/templates`, TEMPLATE],
+    ]);
+    expect(out.mock.calls.map(([line]) => line)).toEqual([
+      JSON.stringify({ id: TEMPLATE.id, slug: 'standard', version: 2, published: true }),
+      `unchanged: ${TEMPLATE.id} standard version 2`,
+    ]);
+    out.mockRestore();
+  });
+
+  it('publish は形の違うテンプレートの文書と、アプリの公開の鍵のテンプレートを送らずに失敗すること', async () => {
+    const { dir, env } = signedInEnv();
+    writeFileSync(join(dir, 'template.json'), JSON.stringify({ ...TEMPLATE, version: 0 }));
+    const fetcher = vi.fn() as unknown as typeof fetch;
+    const error = vi.spyOn(terminal, 'error').mockImplementation(() => {});
+    expect(await runLoginCli('publish', ['--org', ORG, '--dir', dir], env, fetcher)).toBe(1);
+    writeFileSync(join(dir, 'template.json'), JSON.stringify(TEMPLATE));
+    const appKey = JSON.stringify({ kty: 'EC', crv: 'P-256', alg: 'ES256' });
+    expect(await runLoginCli('publish', ['--dir', dir], { TUNASAND_PUBLISH_KEY: appKey, TUNASAND_CONSOLE_URL: CONSOLE, TUNASAND_ORG: ORG }, fetcher)).toBe(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(error.mock.calls.map(([line]) => String(line))).toEqual([`${join(dir, 'template.json')}: /version (minimum: must be >= 1)`, 'organization_key_required: テンプレートの公開の鍵は組織の公開の鍵']);
     error.mockRestore();
   });
 });

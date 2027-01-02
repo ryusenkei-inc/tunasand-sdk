@@ -330,6 +330,9 @@ npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
 npx tunasand publish [--org <組織>] [--app <ID か短い名前>] [--dir <アプリ>] [--json]
 # 複数のアプリ（アプリのリポ）
 pnpm -r --no-bail exec tunasand publish --json
+# テンプレート（template.json のあるディレクトリ）: check は文書の形だけを確かめ、publish は組織のテンプレートとして文書を公開する
+npx tunasand check [--dir <テンプレート>]
+npx tunasand publish [--org <組織>] [--dir <テンプレート>] [--json]
 ```
 
 - 実行の入口（0.63.0から）: `build`は、`src/hosted.ts`がなければ`src/server/index.ts`の既定のエクスポート（`AppServer<typeof app>`）を`appServerCode`で変換し、その`app`を出す入口を作って束ねる。`src/hosted.ts`（既定のエクスポートがコード、`app`が`src/index.ts`の`app`）があればそれを入口にする。どちらもなければ`app_entry_missing`で止まる
@@ -339,6 +342,8 @@ pnpm -r --no-bail exec tunasand publish --json
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`
+- テンプレート（0.72.0から）: `--dir`に`template.json`があるディレクトリはテンプレートとして扱い、`build`は要らない。`check`は文書をコンソールの`create_organization_template`（`POST /v0/organizations/{organization}/templates`）の本文の形に当て、合わない箇所を`<ファイル>: <箇所> (<理由>)`で出して拒む（`2`）。アプリが入れられるか、設定値、権限の対象、コレクションの参照は公開の経路が確かめ、合わなければ`invalid_input`と箇所を返す
+- テンプレートの`publish`は、形を確かめてから文書をそのまま送る。版は文書の`version`で、作者が上げる。出力は`published: <ID> <slug> version <版>`で、最新と同じ文書は公開せず`unchanged:`とする。`--json`は`id`、`slug`、`version`、`published`の1行のJSONを出す。組織と資格はアプリと同じで、`TUNASAND_PUBLISH_KEY`は組織の公開の鍵だけを受ける（アプリの公開の鍵は`organization_key_required`）
 - マニフェストの`requires`の`app`は、同じ組織のアプリの短い名前で書ける（登録簿がIDに置き換える）
 - 設定は読むだけにする。`tsconfig.json`は`"extends": "@tunasand/sdk/app/tsconfig.json"`、`eslint.config.js`は`tunasandApp`（`@tunasand/sdk/app/eslint`）を`typescript-eslint`の構文の設定に広げる
 - 画面の確かめは`screenProblems(browser, { dist, fixtures, paths, sources })`で、画面のコードで描く画面を新しいレコードと保存したレコードの文脈で開き、ボタンを押す。問題の行の配列を返す（空なら通る）
