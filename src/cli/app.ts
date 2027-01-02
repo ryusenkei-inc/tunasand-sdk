@@ -10,6 +10,8 @@ import { drawsCode, drawsFrame } from '../internal/screens.ts';
 import { buildSite } from './artifact/site.ts';
 import { checkCode, type CodeProblem } from './artifact/check-code.ts';
 import { manifestWithoutSchema } from './artifact/manifest.ts';
+import type { DocumentProblem } from './document.ts';
+import { portDocumentOf, portFileOf } from './port.ts';
 import { templateDocumentOf, templateFileOf } from './template.ts';
 
 /* tunasand build と tunasand check（package.json の bin tunasand のサブコマンド。--dir のアプリ1つが対象）
@@ -24,7 +26,7 @@ import { templateDocumentOf, templateFileOf } from './template.ts';
    - build と check は、コードの束（appServerCode の組み立て）を読んで、宣言と処理の名前の過不足を検査する
    - check: dist/ を読み、tunasand-app.json をマニフェストの JSON Schema（@tunasand/spec、SDK の束に含める）に当て、画面の束とコードの束の読み込みを検査する
      --manifest <tunasand-app.json> はそのマニフェストだけを検査する（サイト）
-     テンプレートのディレクトリ（template.json がある）は、文書の形だけを検査する（template.ts）
+     テンプレートのディレクトリ（template.json がある）とポートのディレクトリ（port.json がある）は、文書の形だけを検査する（template.ts、port.ts）
    - 公開は tunasand publish（dist/ を読む、login.ts） */
 
 export const APP_EXIT_CODES = { ok: 0, failed: 1, refused: 2 } as const satisfies Readonly<Record<string, number>>;
@@ -48,7 +50,7 @@ const SCREENS_ENTRY = join('src', 'screens.tsx');
 const UI_IMPORT_PROBLEMS: readonly CodeProblem[] = ['platform_import', 'node_import', 'remote_import'];
 
 const MESSAGES = {
-  usage: 'usage: tunasand build [--dir <app>] [--env-dir <dir>] | check [--dir <app|template>] [--manifest <tunasand-app.json>]',
+  usage: 'usage: tunasand build [--dir <app>] [--env-dir <dir>] | check [--dir <app|template|port>] [--manifest <tunasand-app.json>]',
   entryMissing: (file: string) => `app_entry_missing: ${file}`,
   appMissing: (file: string) => `app_missing: ${file}`,
   notHosted: (file: string) => `app_runtime_not_hosted: ${file}`,
@@ -58,6 +60,7 @@ const MESSAGES = {
   notBuilt: (dir: string) => `app_not_built: ${dir}（tunasand build）`,
   manifestUnreadable: (file: string) => `manifest_unreadable: ${file}`,
   templateUnreadable: (file: string) => `template_unreadable: ${file}`,
+  portUnreadable: (file: string) => `port_unreadable: ${file}`,
   manifestProblem: (file: string, path: string, message: string) => `${file}: ${path} (${message})`,
   serverProblem: (file: string, message: string) => `app_server_unreadable: ${file} (${message})`,
   uiProblem: (file: string, line: number, problem: string, detail: string) => `${file}:${line} [${problem}] ${detail}`,
@@ -221,10 +224,9 @@ async function checkApp(dir: string, manifest: string | undefined): Promise<numb
   return APP_EXIT_CODES.ok;
 }
 
-/** テンプレートの文書の形の検査 */
-async function checkTemplate(file: string): Promise<number> {
-  const read = await templateDocumentOf(file);
-  if ('unreadable' in read) return (console.error(MESSAGES.templateUnreadable(file)), APP_EXIT_CODES.failed);
+/** テンプレートかポートの文書の形の検査 */
+function checkDocument(file: string, read: Readonly<{ document: unknown } | { unreadable: true } | { problems: readonly DocumentProblem[] }>, unreadable: string): number {
+  if ('unreadable' in read) return (console.error(unreadable), APP_EXIT_CODES.failed);
   if ('document' in read) return (console.log(MESSAGES.checked(file)), APP_EXIT_CODES.ok);
   for (const p of read.problems) console.error(MESSAGES.manifestProblem(file, p.path, p.message));
   return APP_EXIT_CODES.refused;
@@ -236,8 +238,12 @@ export async function runAppCli(command: 'build' | 'check', argv: readonly strin
   if (!options) return (console.error(MESSAGES.usage), APP_EXIT_CODES.failed);
   const dir = resolve(options.dir ?? '.');
   const template = templateFileOf(dir);
+  const port = portFileOf(dir);
   try {
-    if (command === 'check' && template && options.manifest === undefined) return await checkTemplate(template);
+    if (command === 'check' && options.manifest === undefined) {
+      if (template) return checkDocument(template, await templateDocumentOf(template), MESSAGES.templateUnreadable(template));
+      if (port) return checkDocument(port, await portDocumentOf(port), MESSAGES.portUnreadable(port));
+    }
     if (command === 'check') return await checkApp(dir, options.manifest === undefined ? undefined : resolve(options.manifest));
     return await buildApp(dir, resolve(options['env-dir'] ?? dir), env);
   } catch (e) {

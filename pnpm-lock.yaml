@@ -29,8 +29,8 @@ importers:
         specifier: ^5.109.0
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@tunasand/spec':
-        specifier: ^0.14.0
-        version: 0.14.0
+        specifier: ^0.15.0
+        version: 0.15.0
       ajv:
         specifier: ^8.20.0
         version: 8.21.0
@@ -453,8 +453,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@tunasand/spec@0.14.0':
-    resolution: {integrity: sha512-+2nlUl9AQTQkYiUiQROq7CW8VyQE6owkguzv2GsnywbgArjjojAvplmhu/JWdptfspaasC79HbyZlI7rM77ZrA==}
+  '@tunasand/spec@0.15.0':
+    resolution: {integrity: sha512-dTKx+lXsv/hIdMIOAI3wWOS1zYzomgQSWYcwfqY1LaE4vS79TVCaABOcbWSqSnUoy5uXLeqpGZQZeHjr3r+SOQ==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1387,7 +1387,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  '@tunasand/spec@0.14.0': {}
+  '@tunasand/spec@0.15.0': {}
 
   '@types/chai@5.2.3':
     dependencies:

@@ -349,6 +349,30 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
+  it('ポートのディレクトリの publish が、create_organization_port の本文と応答の形に合うこと', async () => {
+    const { dir, env } = signedIn();
+    const document = {
+      id: '7c1b6d2e-3f4a-4b5c-8d9e-0a1b2c3d4e5f', slug: 'transcribe', major: 1, kind: 'operation',
+      operations: {
+        transcribe: {
+          args: [{ name: 'audio', schema: { type: 'string' } }], result: { type: 'object', properties: { text: { type: 'string' } } }, mode: 'sync',
+          usage: [{ id: '0a6f0b1c-2d3e-4f50-8a9b-1c2d3e4f5a6b', slug: 'audio_minutes', unit: 'minutes', kind: 'event', amount: { from: 'input', pointer: '/audio/minutes' }, dimensions: [{ key: 'model', from: 'input', pointer: '/model' }, { key: 'provider', from: 'provider' }], rated: true }],
+        },
+      },
+      events: { transcribed: { type: 'object' } },
+      provide: { capabilities: ['streaming'], meters: [{ usage: 'audio_minutes', dimensions: ['model'] }] },
+      ja: { label: '文字起こし', operations: { transcribe: '文字起こし' }, usage: { audio_minutes: '音声の分' } },
+    };
+    written(dir, 'port.json', document);
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      [`POST /v0/organizations/${ORG}/ports`]: () => reply({ id: document.id, slug: document.slug, major: document.major, revision: 1, published: true }, 201),
+    }));
+    vi.spyOn(terminal, 'out').mockImplementation(() => undefined);
+    expect(await runLoginCli('publish', ['--org', ORG, '--dir', dir, '--json'], env, fetcher)).toBe(LOGIN_EXIT_CODES.ok);
+    expect(calls).toEqual(['create_organization_port']);
+    expect(problems).toEqual([]);
+  });
+
   it('app secret の list と set と delete が、持ち主の秘密値と接続のクライアントの操作で、値を出さないこと', async () => {
     const { dir, env } = signedIn();
     const file = written(dir, '.env', 'STRIPE_SECRET_KEY=publisher_0123456789wxyz\nSTRIPE_PUBLISHABLE_KEY=pk_test_cli\nCLIENT_ID=client-id\nCLIENT_SECRET=client-secret-value\n');

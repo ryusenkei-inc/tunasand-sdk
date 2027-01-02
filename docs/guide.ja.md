@@ -333,6 +333,9 @@ pnpm -r --no-bail exec tunasand publish --json
 # テンプレート（template.json のあるディレクトリ）: check は文書の形だけを確かめ、publish は組織のテンプレートとして文書を公開する
 npx tunasand check [--dir <テンプレート>]
 npx tunasand publish [--org <組織>] [--dir <テンプレート>] [--json]
+# ポート（port.json のあるディレクトリ）: check は文書の形だけを確かめ、publish は組織のポートとして文書を公開する
+npx tunasand check [--dir <ポート>]
+npx tunasand publish [--org <組織>] [--dir <ポート>] [--json]
 ```
 
 - 実行の入口（0.63.0から）: `build`は、`src/hosted.ts`がなければ`src/server/index.ts`の既定のエクスポート（`AppServer<typeof app>`）を`appServerCode`で変換し、その`app`を出す入口を作って束ねる。`src/hosted.ts`（既定のエクスポートがコード、`app`が`src/index.ts`の`app`）があればそれを入口にする。どちらもなければ`app_entry_missing`で止まる
@@ -344,6 +347,8 @@ npx tunasand publish [--org <組織>] [--dir <テンプレート>] [--json]
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`
 - テンプレート（0.72.0から）: `--dir`に`template.json`があるディレクトリはテンプレートとして扱い、`build`は要らない。`check`は文書をコンソールの`create_organization_template`（`POST /v0/organizations/{organization}/templates`）の本文の形に当て、合わない箇所を`<ファイル>: <箇所> (<理由>)`で出して拒む（`2`）。アプリが入れられるか、設定値、権限の対象、コレクションの参照は公開の経路が確かめ、合わなければ`invalid_input`と箇所を返す
 - テンプレートの`publish`は、形を確かめてから文書をそのまま送る。版は文書の`version`で、作者が上げる。出力は`published: <ID> <slug> version <版>`で、最新と同じ文書は公開せず`unchanged:`とする。`--json`は`id`、`slug`、`version`、`published`の1行のJSONを出す。組織と資格はアプリと同じで、`TUNASAND_PUBLISH_KEY`は組織の公開の鍵だけを受ける（アプリの公開の鍵は`organization_key_required`）
+- ポート（0.73.0から）: `--dir`に`port.json`があるディレクトリはポートとして扱い、`build`は要らない。`template.json`と`port.json`が両方あるディレクトリはテンプレートとして扱う。`check`は文書をコンソールの`create_organization_port`（`POST /v0/organizations/{organization}/ports`）の本文`PortDocument`の形に当て、合わない箇所を`<ファイル>: <箇所> (<理由>)`で出して拒む（`2`）。形は操作の`usage`（`dimensions`は4まで）と提供の`meters`を含む。同じメジャーの追加だけの規則、`usage`の参照の整合、IDの衝突は公開の経路が確かめ、合わなければ`invalid_input`と箇所を返す
+- ポートの`publish`は、形を確かめてから文書をそのまま送る。IDは発行者が文書に決める。出力は`published: <ID> <slug> major <メジャー> revision <リビジョン>`で、最新と同じ文書は公開せず`unchanged:`とする。`--json`は`id`、`slug`、`major`、`revision`、`published`の1行のJSONを出す。組織と資格はテンプレートと同じで、アプリの公開の鍵は`organization_key_required`
 - マニフェストの`requires`の`app`は、同じ組織のアプリの短い名前で書ける（登録簿がIDに置き換える）
 - 設定は読むだけにする。`tsconfig.json`は`"extends": "@tunasand/sdk/app/tsconfig.json"`、`eslint.config.js`は`tunasandApp`（`@tunasand/sdk/app/eslint`）を`typescript-eslint`の構文の設定に広げる
 - 画面の確かめは`screenProblems(browser, { dist, fixtures, paths, sources })`で、画面のコードで描く画面を新しいレコードと保存したレコードの文脈で開き、ボタンを押す。問題の行の配列を返す（空なら通る）
