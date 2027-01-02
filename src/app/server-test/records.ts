@@ -47,9 +47,9 @@ const unset = (code: string, collection: string): never => {
   throw Object.assign(new Error(code), { collection });
 };
 
-/** 更新の options.createdAt は、今の作成の日時より前のときだけ改める */
+/** 更新の options.created_at は、今の作成の日時より前のときだけ改める */
 const backdatedOf = (row: Row, options: AppWriteOptions | undefined) =>
-  options?.createdAt !== undefined && (typeof row._created_at !== 'string' || Date.parse(options.createdAt) < Date.parse(row._created_at)) ? { _created_at: options.createdAt } : {};
+  options?.created_at !== undefined && (typeof row._created_at !== 'string' || Date.parse(options.created_at) < Date.parse(row._created_at)) ? { _created_at: options.created_at } : {};
 
 /** 保存した行をコレクションの型の値に見る（口の型 AppRecordOf は呼ぶ名前で決まるので、保存した行はここで型を付ける） */
 function recordOf<C, K extends string>(row: Row): AppRecordOf<C, K>;
@@ -111,8 +111,8 @@ function pageOf<R>(rows: readonly R[], { cursor, limit }: AppPageRequest): AppPo
  * メモリの records の口（C は tunasand types --app の AppCollections。試験の偽の口）
  * - 型は本物の口と同じ AppRecordsPort<C>。読み取りは C にある名前のレコードを C[K] で、ほかの名前とコレクションの id は AppRecord で返す
  * - 本物の口と同じ既定で動く: 一覧と query と find は作成の新しい順（_created_at があればそれ、なければ保存の後ろが新しい。seed は古い順に書く）、limit は既定50で1から100の整数（外れは invalid_input）、値の一覧は APP_RECORD_QUERY_LIMITS.valuesMax 件まで（超えは invalid_input）、null は空の項目に当たる
- * - create は id（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、_created_at と _updated_at（ISO 8601 の UTC。options.createdAt は _created_at に入る）、_version（1）、_transition_id（null）を付ける。seed の _id と日時はそのまま持つ
- * - update は送った項目だけを置き換えて _version を進め、_updated_at を改める（options.createdAt は今の作成の日時より前のときだけ改める）。conditionOf で書き込みの条件にできる
+ * - create は id（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、_created_at と _updated_at（ISO 8601 の UTC。options.created_at は _created_at に入る）、_version（1）、_transition_id（null）を付ける。seed の _id と日時はそのまま持つ
+ * - update は送った項目だけを置き換えて _version を進め、_updated_at を改める（options.created_at は今の作成の日時より前のときだけ改める）。conditionOf で書き込みの条件にできる
  * - 書き込みの条件 when は、レコードの版の一致と、重なりの不在（absent、where、except、overlaps）を判定する。外れは invalid_state の condition_unmet
  * - create、createLinked、update は options.unique の組の値が同じ行があれば duplicate_id で書かない（createLinked はどれかが重なれば何も作らない）
  * - query は where（一致、値の一覧、範囲）と q（options.search の項目に、大文字小文字と全角半角とかなの違いを問わず当てる）。find は options.unique の組の項目で1件（組に合わない key は invalid_input）
@@ -194,7 +194,7 @@ export function memoryRecords<C = Record<never, never>>(seed: MemoryRecordsSeed<
     },
     create: async (_scope, collection, values, when, writeOptions) => {
       if (unmet(when)) return conditionUnmet();
-      const row = newRow(values, writeOptions?.createdAt);
+      const row = newRow(values, writeOptions?.created_at);
       return written([{ collection, row }]) ? ok({ id: row._id }) : duplicateId();
     },
     createLinked: async (_scope, collection, values, linked) => {

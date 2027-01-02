@@ -1,4 +1,4 @@
-import type { AppCaller, AppDeliveryEndUser, IssueInput } from '../gen/app/types.gen.ts';
+import type * as gen from '../gen/app/types.gen.ts';
 import type { Immutable } from '../internal/immutable.ts';
 
 export { withLength } from './code/response.ts';
@@ -9,25 +9,26 @@ export { withLength } from './code/response.ts';
    束に入る入口なので、検証の定義（zod）を引くモジュールを読まない */
 
 /**
- * 要求（caller はアプリの管理のルートを呼んだ人で、代理の呼び出しは代理された人。人のない呼び出しとサイトのコードはなし）
- * - delivery: マニフェストの delivery_routes の公開の API の経路の呼び出し。endUser はエンドユーザーの代理の本人（コアが確かめた人）
- * - screen: マニフェストの end_user_ui のエンドユーザーの画面の部品の要求。apiOrigin は画面が呼ぶ配信の API のオリジン。操作は渡らない
- * - provide: コアが呼ぶポートの操作（port はポートの ID、method は操作の名前。要求は POST で、本体は app/server の portOperations.ts の形）
- * - publisher: コアがプロジェクトの文脈の外で呼ぶアプリの単位の呼び出し（kind は dispatch か external_key。形は app/server の appCalls.ts）。操作は持ち主の秘密値の口だけ
- * - inbound: コアが呼ぶチャネルの受信の部品（name は inbound の名前、step は accept、process、mail、channelId は受けたチャネル。形は app/server の inboundCalls.ts）
- * - page: マニフェストの site_pages のサイトのページの要求。path は宣言の path、site はページを返すサイト（channel はサイトのチャネルの ID、origin は要求のホストのオリジン）、params はパスの値
+ * 要求（形は app.json の CodeRequest。request は HTTP の要求。caller はアプリの管理のルートを呼んだ人で、代理の呼び出しは代理された人。人のない呼び出しとサイトのコードはなし）
+ * - delivery: マニフェストの delivery_routes の公開の API の経路の呼び出し。end_user はエンドユーザーの代理の本人（コアが確かめた人）
+ * - screen: マニフェストの end_user_ui のエンドユーザーの画面の部品の要求。api_origin は画面が呼ぶ配信の API のオリジン。操作は渡らない
+ * - provide: コアが呼ぶポートの操作（要求は POST で、本体は app/server の portOperations.ts の形）
+ * - publisher: コアがプロジェクトの文脈の外で呼ぶアプリの単位の呼び出し（形は app/server の appCalls.ts）。操作は持ち主の秘密値の口だけ
+ * - inbound: コアが呼ぶチャネルの受信の部品（step は accept、process、mail。形は app/server の inboundCalls.ts）
+ * - page: マニフェストの site_pages のサイトのページの要求
  */
-export type CodeRequest = Readonly<{ trigger: 'request'; request: Request; caller?: Immutable<AppCaller>; delivery?: Readonly<{ endUser: Immutable<AppDeliveryEndUser> | null }>; screen?: Readonly<{ apiOrigin: string }>; provide?: Readonly<{ port: string; method: string }>; publisher?: Readonly<{ kind: 'dispatch' | 'external_key'; name: string }>; inbound?: Readonly<{ name: string; step: 'accept' | 'process' | 'mail'; channelId: string }>; page?: Readonly<{ path: string; site: Readonly<{ channel: string; origin: string }>; params: Readonly<Record<string, string>> }>; preview?: true }>;
-/** イベント（name は購読したイベントの短縮名、id は届け直しでも変わらない。data は Webhook の json の本文の data と同じ形） */
-export type CodeEvent = Readonly<{ trigger: 'event'; name: string; id: string; occurredAt: string; data: unknown }>;
-/** 保存と公開の前の検査（input は JSON の値） */
-export type CodeCheck = Readonly<{ trigger: 'check'; name: string; input: unknown }>;
-export type CodeSchedule = Readonly<{ trigger: 'schedule'; name: string; scheduledAt: string }>;
+export type CodeRequest = Omit<Immutable<gen.CodeRequest>, 'request'> & Readonly<{ request: Request }>;
+/** イベント（形は app.json の CodeEvent。id は届け直しでも変わらない） */
+export type CodeEvent = Immutable<gen.CodeEvent>;
+/** 保存と公開の前の検査（形は app.json の CodeCheck） */
+export type CodeCheck = Immutable<gen.CodeCheck>;
+/** 定期の処理（形は app.json の CodeSchedule） */
+export type CodeSchedule = Immutable<gen.CodeSchedule>;
 /** コードの1回の呼び出し */
 export type CodeCall = CodeRequest | CodeEvent | CodeCheck | CodeSchedule;
 
 /** 検査の答え（values は補正する値だけ。補正がなければ null） */
-export type CodeChecked = Readonly<{ issues: readonly Immutable<IssueInput>[]; values: Readonly<Record<string, unknown>> | null }>;
+export type CodeChecked = Readonly<{ issues: readonly Immutable<gen.IssueInput>[]; values: Readonly<Record<string, unknown>> | null }>;
 /** イベントと定期の処理の成否 */
 export type CodeDone = Readonly<{ ok: boolean }>;
 

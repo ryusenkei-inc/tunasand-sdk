@@ -18,7 +18,7 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 | `@tunasand/sdk/app/ports` | 口を提供するアプリと使うアプリの約束（決済、メッセージ、メール、メディア、カレンダー、検索、ホスティング、チャネル、接続、表示名の要求と応答の型と上限） |
 | `@tunasand/sdk/app/manifest` | マニフェストの文書（`tunasand-app.json`）の読み取り`manifestDocumentOf`（Node、ビルド） |
 | `@tunasand/sdk/app/code` | ホスティングするコード（サイト、アプリのサーバー）の呼び出しの種類と操作の型、`defineCode`、`codeErrorOf` |
-| `@tunasand/sdk/site/operations` | 処理している呼び出しの操作を引数で渡さずに使う`scopedValue`ほか |
+| `@tunasand/sdk/site/operations` | 処理している呼び出しの操作を引数で渡さずに使う`operations()`（`call`は操作の名前から文書の`SiteOperationCall`の入力と`SiteOperationResult`の結果の型で、結果が文書の形でなければ`operation_result_unexpected`の例外）、`scopedValue`ほか |
 | `@tunasand/sdk/site/resources` | ホスティングのサイトのコードが使うサイトの資源（`database`、`storage`、`expiringValues`、`tokenBuckets`）と成果物の静的ファイル、管理者のエンドユーザーとしての表示で表示する人（`previewEndUser`） |
 | `@tunasand/sdk/site/preview` | サーバーのプレビューの転送のチケットの取り出し（`perspectiveTicketOf`） |
 | `@tunasand/sdk/site/page-metrics` | 来訪者のブラウザーの画面の計測`reportPageMetrics` |
@@ -59,8 +59,8 @@ SDKが出す列挙と上限のうち契約の文書にあるもの（`LABEL_COLO
 ```ts
 import { tokenBuckets } from '@tunasand/sdk/site/resources';
 
-const grant = await tokenBuckets().take('contact', { perSecond: 1 / 60, burst: 3 }, 0, { scope: 'client' });
-if (grant.state === 'denied') return new Response('too_many_requests', { status: 429, headers: { 'retry-after': String(Math.ceil(grant.retryMs / 1000)) } });
+const grant = await tokenBuckets().take('contact', { per_second: 1 / 60, burst: 3 }, 0, { scope: 'client' });
+if (grant.state === 'denied') return new Response('too_many_requests', { status: 429, headers: { 'retry-after': String(Math.ceil(grant.retry_ms / 1000)) } });
 ```
 
 - `scope`は区画の範囲。`site`（既定）はサイトの全体で1つ、`client`は接続元ごとに数える。`pause`にも同じ`scope`を渡す
@@ -330,6 +330,9 @@ npx tunasand check [--dir <アプリ>] [--manifest <tunasand-app.json>]
 npx tunasand publish [--org <組織>] [--app <ID か短い名前>] [--dir <アプリ>] [--json]
 # 複数のアプリ（アプリのリポ）
 pnpm -r --no-bail exec tunasand publish --json
+# テンプレート（template.json のあるディレクトリ）: check は文書の形だけを確かめ、publish は組織のテンプレートとして文書を公開する
+npx tunasand check [--dir <テンプレート>]
+npx tunasand publish [--org <組織>] [--dir <テンプレート>] [--json]
 ```
 
 - 実行の入口（0.63.0から）: `build`は、`src/hosted.ts`がなければ`src/server/index.ts`の既定のエクスポート（`AppServer<typeof app>`）を`appServerCode`で変換し、その`app`を出す入口を作って束ねる。`src/hosted.ts`（既定のエクスポートがコード、`app`が`src/index.ts`の`app`）があればそれを入口にする。どちらもなければ`app_entry_missing`で止まる
@@ -339,6 +342,8 @@ pnpm -r --no-bail exec tunasand publish --json
 - 画面の束はzodを含めない（含めば`ui_bundle_zod`で止まる）。画面の宣言と`src/screens.tsx`の有無が合わなければ止まる
 - `publish`の組織は`--org`（IDかスラッグ）か`TUNASAND_ORG`。資格は`tunasand login`か、CIは`TUNASAND_PUBLISH_KEY`の秘密鍵のJWK（組織の公開鍵（ML-DSA-65）は登録と公開、アプリの公開の鍵はそのアプリの公開だけで`--app`はアプリのID）。鍵の資格の組織はIDで渡す
 - `publish`の出力はバージョンのIDと、サイトのバージョンならプレビューのページのURLとする。`--json`は`id`、`name`、`version`、`published`、`published_at`、`previews`の1行のJSONを出す。最新と同じマニフェストとコードは公開せず、`published`が`false`
+- テンプレート（0.72.0から）: `--dir`に`template.json`があるディレクトリはテンプレートとして扱い、`build`は要らない。`check`は文書をコンソールの`create_organization_template`（`POST /v0/organizations/{organization}/templates`）の本文の形に当て、合わない箇所を`<ファイル>: <箇所> (<理由>)`で出して拒む（`2`）。アプリが入れられるか、設定値、権限の対象、コレクションの参照は公開の経路が確かめ、合わなければ`invalid_input`と箇所を返す
+- テンプレートの`publish`は、形を確かめてから文書をそのまま送る。版は文書の`version`で、作者が上げる。出力は`published: <ID> <slug> version <版>`で、最新と同じ文書は公開せず`unchanged:`とする。`--json`は`id`、`slug`、`version`、`published`の1行のJSONを出す。組織と資格はアプリと同じで、`TUNASAND_PUBLISH_KEY`は組織の公開の鍵だけを受ける（アプリの公開の鍵は`organization_key_required`）
 - マニフェストの`requires`の`app`は、同じ組織のアプリの短い名前で書ける（登録簿がIDに置き換える）
 - 設定は読むだけにする。`tsconfig.json`は`"extends": "@tunasand/sdk/app/tsconfig.json"`、`eslint.config.js`は`tunasandApp`（`@tunasand/sdk/app/eslint`）を`typescript-eslint`の構文の設定に広げる
 - 画面の確かめは`screenProblems(browser, { dist, fixtures, paths, sources })`で、画面のコードで描く画面を新しいレコードと保存したレコードの文脈で開き、ボタンを押す。問題の行の配列を返す（空なら通る）
@@ -409,7 +414,7 @@ export const applyNote = (ctx: AppServerContext<typeof app>): AppPartOf<typeof a
 - `defineApp`はサーバーの`create`を呼ばずに完全な`manifest`を作る。`routes`と`delivery_routes`は`routes`と`deliveryRoutes`（名前→宣言）の並びで作り、名前は線に出ない。`manifest`に書かない`routes`と`delivery_routes`は、書くと型で止まる
 - コレクションの型: `defineApp<AppCollections>()(…)`が`tunasand types --app`の`AppCollections`を定義に1回だけ結ぶ（`src/collections.ts`は`import type`で読む）。サーバーの部品の型（`records`の口、`saveChecks`、`on`の`record.saved`）は定義から引くので、部品と別のモジュールに型引数を書かない。型を結ばない定義は`defineApp(…)`
 - 経路の入力: 宣言の`request`の`query`と`body`は zod で書く。SDKが処理の前に1か所で検査し、処理は`ctx.params`（パスの`:<名前>`の区間、`:<名前>:<操作>`は`<名前>`）、`ctx.query`、`ctx.body`で検査した値（`z.output`）を受ける。宣言のない入力は`undefined`。検査の誤りは処理を呼ばずに`invalid_input`の400（`issues`の`path`は`query.<名前>`か`body.<名前>`、壊れたJSONは`body`の`body_not_json`）。`query`の値は宣言のJSON Schemaの型で読む（`z.array`は繰り返しの値の並び、`z.int`と`z.number`は数、`z.boolean`は`true`と`false`、ほかは文字列）。本文を省けるのは zod の`optional`。公開のAPIの経路の`request`も同じ検査をする（マニフェストには載らない）。処理は`request`の本文も読める
-- マニフェストだけから導く行: `list_values`の`route`と、`kind: 'route'`の指標の`route`は、`routes`に足す（`list_values`は人のログインの、指標は代理にも開くGET）。集計のコレクション（`kind: 'aggregate'`）は`schedules`に`aggregate-<名前>`（`every: 'frequent'`）を足す
+- マニフェストだけから導く行: `list_values`の`route`と、`kind: 'route'`の指標の`route`は、`routes`に足す（`list_values`は人のログインの、指標は代理にも開くGET）。集計のコレクション（`kind: 'aggregate'`）は`schedules`に`aggregate-<名前>`（`every: 'frequent'`）を足す。Tunasandは種類`schedule`の名前`aggregate-<名前>`で直近（`recent`）、`@full:<名前>`で全体（`full`）の作り直しを呼ぶ
 - サーバーの部品の結び付きは、すべて宣言の名前のキー: `routes`と`deliveryRoutes`は宣言の名前、`jobs`は`schedules`の`name`（`oneTime`の処理は`schedules`にない名前）、`aggregates`は集計のコレクションの名前、`saveChecks`は`checks`の`save_check`のコレクション、`rules`は`checks`の`publish_check`のコレクション（設定で選んだコレクションはIDのキー）、`publishChecks`は`publish_checks`のID、`recordListValues`は`list_values`の`key`、`indicators`は`route`の指標の名前、`sitePages`は`site_pages`の`path`（値はメソッドごとの処理、ないメソッドは405）、`inbound`は`inbound`の`name`、`preview`は`event_preview: true`。間隔は`schedules`の`every`で、`AppJob`に`frequent`はない
 - 別のモジュールの部品の型: `AppPartOf<typeof app, '<部品>', '<名前>'>`（例: `AppPartOf<typeof app, 'routes', 'apply'>`、`AppPartOf<typeof app, 'saveChecks', 'note'>`）、`create`の引数は`AppServerContext<typeof app>`、部品の全体は`AppServerParts<typeof app>`、別に宣言するサーバーは`AppServer<typeof app>`
 - 過不足の検査: `appServerCode`に渡す`create`の戻り値は、宣言の名前の処理がなくても、宣言にない名前の処理があっても型で止まる（`routes`と`deliveryRoutes`のキーが宣言に揃う）。`jobs`、`aggregates`、`saveChecks`、`rules`、`publishChecks`、`recordListValues`、`indicators`、`sitePages`、`preview`と、型を通らない組み立ては、`appServerCode`の呼び出し（モジュールの読み込み）で、既定の時間帯、設定値、空のスキーマで`create`を呼んで組み立て、`code_<種類>_unhandled: <名前>`（宣言に処理がない）、`code_<種類>_undeclared: <名前>`（処理に宣言がない）、`code_rule_unchecked: <コレクション>`（`checks`の宣言のない規則）の例外にする。`target`が名前。`build`はコードの束を読むのでこの例外で止まり、`check`も`dist/build/server/index.js`を読んで`app_server_unreadable`で拒む。`AppServer<typeof app>`で別に宣言したサーバーは、宣言の名前の処理がない組み立てだけを型で止める
@@ -459,7 +464,7 @@ it('一覧を公開の API から読んで返すこと', async () => {
 - `memoryRecords<C>(seed?, options?)`: `AppRecordsPort<C>`。`seed`はコレクションの名前ごとのレコード（渡した値と別のコピーで持つ）。読み取り（`get`、`getMany`、`list`、`query`、`find`）は`C`にある名前を`C[K]`で、ほかの名前とコレクションのIDを`AppRecord`で返す
   - 本物の口と同じ既定で動く。`list`、`query`、`find`は作成の新しい順（`_created_at`があればそれ、なければ保存の後ろが新しい。`seed`は古い順に書く）。`limit`は既定50で1から100の整数（外れは`invalid_input`）、`cursor`で続きを読む
   - `query`の`where`は値の一致、値の一覧（どれか。`APP_RECORD_QUERY_LIMITS.valuesMax`件まで、超えは`invalid_input`）、`gte`、`lt`、`lte`の範囲、`null`（空の項目）で、複数の値の項目は値を含めば当たる。`q`は`options.search`の項目への、大文字小文字と全角半角とかなを問わない検索。`find`は`options.unique`の組の項目（組に合わない`key`は`invalid_input`）
-  - `create`は`_id`（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、`_created_at`と`_updated_at`（ISO 8601のUTC。`options.createdAt`は`_created_at`に入る）、`_version`（1）、`_transition_id`（null）を付ける。`seed`の`_id`と日時はそのまま持つ。`update`は送った項目だけを置き換えて`_version`を進め、`_updated_at`を改める（`options.createdAt`は今の作成の日時より前のときだけ改める）。ないレコードの更新と削除は`not_found`。`createLinked`は参照の項目に作ったレコードのIDを入れる。読んだレコードは`conditionOf`で書き込みの条件にでき、版の不一致と重なりの不在（`absent`、`where`、`except`、`overlaps`）の外れは`invalid_state`の`condition_unmet`。`create`、`createLinked`、`update`は`options.unique`の組の値が同じ行があれば`duplicate_id`で書かない（組の項目のどれかが空の行は重ならない。`createLinked`はどれかが重なれば何も作らない）
+  - `create`は`_id`（UUID v7。同じミリ秒の作成も作成の順に並ぶ）、`_created_at`と`_updated_at`（ISO 8601のUTC。`options.created_at`は`_created_at`に入る）、`_version`（1）、`_transition_id`（null）を付ける。`seed`の`_id`と日時はそのまま持つ。`update`は送った項目だけを置き換えて`_version`を進め、`_updated_at`を改める（`options.created_at`は今の作成の日時より前のときだけ改める）。ないレコードの更新と削除は`not_found`。`createLinked`は参照の項目に作ったレコードのIDを入れる。読んだレコードは`conditionOf`で書き込みの条件にでき、版の不一致と重なりの不在（`absent`、`where`、`except`、`overlaps`）の外れは`invalid_state`の`condition_unmet`。`create`、`createLinked`、`update`は`options.unique`の組の値が同じ行があれば`duplicate_id`で書かない（組の項目のどれかが空の行は重ならない。`createLinked`はどれかが重なれば何も作らない）
   - `options`の`collectionIds`（`collectionId`の値。そのIDでも同じコレクションを引ける）、`unbound`（`bound`が`false`の名前）、`intake`（`intake`の答え。なければ`null`）、`search`（`q`が当たる項目。コレクションの名前ごと）、`unique`（一意の組の一覧。`find`と書き込みの重なりの検査が使う。コレクションの名前ごと）。`rebuild`は呼び出しを`rebuilds`に残して行の数を返す（集計の行は保存しない）
   - 宣言を知らないと本物に揃えられない操作は`server_test_`で始まる例外にする。`search`のないコレクションの`q`は`server_test_search_unset`、`unique`のないコレクションの`find`は`server_test_unique_unset`（`collection`が名前）、`range`と`rollup`は`server_test_unsupported`（`port`が名前）
 - `memoryState(seed?)`、`memoryNotify(requests?)`、`memoryEvents(holds?)`、`memoryFiles(files?)`: `state`、`notify`、`events`、`files`の口。`state`は値をJSONのコピーで持ち、`hold`はほかの`client`が持つレコードを`held: false`で返す。`notify`は渡した配列に要求を足し、アカウントの宛先を`queued`、`@members`を空で返す。`files`のキーは`<コレクション>/<レコード>/<項目>`
@@ -581,7 +586,7 @@ return new Response(html, { headers: { 'cache-control': 'public, s-maxage=60, st
 - ボット対策: 匿名の送信を受けるフォームは、既定でTunasandがボット対策のトークンを検証する（定義の`bot_challenge: false`で外す）。定義の`bot_challenge`の`{ provider, site_key, token_field }`でページにウィジェットを置き、トークンを本文の`bot_token`で送る。トークンがないか検証を通らなければ`403 bot_challenge_failed`、環境にボット対策の設定がなければ`503 not_configured`。トークンを発行できるのは、プロジェクトのサイトのホスト名のページだけ。シークレットの鍵はTunasandが持ち、サイトは持たない
   - ウィジェットのスクリプトとCSPで許可する送り元は`BOT_CHALLENGE_WIDGETS`（Turnstileは`script-src`と`frame-src`に`https://challenges.cloudflare.com`）
   - サイトのサーバーで中継する場合: `formSubmissionHandler(<コレクション>, { forms })`を受け取りの処理にする（web/formの`submissionHandler`に、受け取った本文のトークンを付けて送る届け先を付ける）。Tunasandの業務の失敗（4xx）は、Tunasandの応答と同じ状態とコードで返す（`403 bot_challenge_failed`など）。サイトのサーバーでは検証しない
-  - ほかの届け先と組み合わせる場合: `formSubmissionHandler`の`destinations`に足す。`submissionHandler`を直接使う場合は、`botTokenOf(request)`で読んだトークンを`formDestination(<コレクション>, { botToken })`に渡す（届け先がすべて失敗した応答は`submissionHandler`の`502 unavailable`）
+  - ほかの届け先と組み合わせる場合: `formSubmissionHandler`の`destinations`に足す。`submissionHandler`を直接使う場合は、`botTokenOf(request)`で読んだトークンを`formDestination(<コレクション>, { bot_token })`に渡す（届け先がすべて失敗した応答は`submissionHandler`の`502 unavailable`）
 - 送信元ごとの回数の制限はサイトの受け取りの処理で行う（web/formの`submissionHandler`の`rateLimiter`）
 
 ## 回数の制限
@@ -704,7 +709,7 @@ const shown = visibleItem(lesson, access, entitledKeysOf(lessonType));
 | `verify(idToken, { ensure? })` | `POST <基点>/end-users:verify` | `{ id_token, ensure? }` |
 | `lookup(endUserId)` | `POST <基点>/end-users:lookup` | `{ end_user_id }` |
 | `prepare()` | `POST <基点>/end-users:prepare` | なし |
-| `link({ idToken, inviteCode })` | `POST <基点>/end-users:link` | `{ id_token, invite_code }` |
+| `link({ id_token, invite_code })` | `POST <基点>/end-users:link` | `{ id_token, invite_code }` |
 | `ensure({ issuer, audience, subject })` | `POST <基点>/end-users:ensure` | `{ issuer, audience, subject }` |
 | `checkSubmission(collection, idToken, version)` | `POST <基点>/forms/<コレクション>/submissions:check?version=` | `{ id_token }` |
 | （なし） | `POST <基点>/end-users` | `{ key? }` |
@@ -712,7 +717,7 @@ const shown = visibleItem(lesson, access, entitledKeysOf(lessonType));
 | （なし、インストールのトークンだけ） | `GET <基点>/end-users/<ID>/consents`・`/end-users/<ID>/channels`・`/offers` | なし（レスポンスは`{ data, next_cursor }`） |
 
 - レスポンス: エンドユーザーのID、状態（`active`・`suspended`）と状態のバージョン`version`、権利のすべて（`entitlements`の対象のコレクション`collection`とレコード`record`（どちらも`{ id, slug }`）・`starts_on`・`ends_on`、失効の時刻`expires_at`、エンドユーザーの状態だけ）、判定の基準の日付`today`、障害の間の猶予`grace_sec`
-- 業務の失敗（`END_USER_API_ERRORS`）は線の上のコードのまま`{ ok: false, error, params?, requestId? }`で返り、ほかは`DeliveryError`。鍵の権限が足りなければ403の`forbidden`（`params.required.operation`）
+- 業務の失敗（`END_USER_API_ERRORS`）は線の上のコードのまま`{ ok: false, error, params?, request_id? }`で返り、ほかは`DeliveryError`。鍵の権限が足りなければ403の`forbidden`（`params.required.operation`）
 - IDトークン: 登録した発行者（設定の発行者と、アプリがマニフェストの`identities`で登録した発行者）のES256かRS256のトークン。発行から10分を過ぎたもの、知らない発行者、別のaudienceのものは`invalid_id_token`
 - 検証はエンドユーザーを作らない。紐付けがなければ`end_user_not_linked`
 - 検証の`ensure`の指定: `verify(idToken, { ensure: true })`は、紐付けがなければIDトークンの組でエンドユーザーを作る（201、あれば200で、レスポンスは検証と同じ形）。操作`ensure`が要り（`@end_users`が`write`の鍵は含む）、ないと`forbidden`。既存のエンドユーザーには結び付けず、確認待ちの紐付けは`end_user_pending`
@@ -1023,13 +1028,13 @@ if (!(await verifySignedRequest(request, { jwksUrl: env.TUNASAND_SIGNING_KEYS_UR
 const body = (await request.json()) as PublishCheckRequest;
 ```
 
-- 検査だけの実行: 提出・公開前の検査（`publish_check`）の本文の`dryRun`が`true`なら、提出・公開をせずに結果だけを見る依頼（MCPの`check_record`など、0.15.0）
+- 検査だけの実行: 提出・公開前の検査（`publish_check`）の本文の`dry_run`が`true`なら、提出・公開をせずに結果だけを見る依頼（MCPの`check_record`など、0.15.0）
   - レコードは書きかけでもよい。返した`issues`は提出・公開を止めず、人とAIに見せるだけ（`severity: 'warning'`の結果は検査だけの実行でだけ見せ、提出・公開も止めない）
-  - 重い検査（引用の検証など）を`dryRun`のときだけ足してよい。時間切れ（1件3秒）は同じ
+  - 重い検査（引用の検証など）を`dry_run`のときだけ足してよい。時間切れ（1件3秒）は同じ
   - `issues`の`message`はそのままAIと画面に出るため、秘密の値・内部のURLを含めない
 
 ```ts
-if (body.hook === 'publish_check' && body.dryRun) issues.push(...(await verifyQuotes(body.values)));
+if (body.hook === 'publish_check' && body.dry_run) issues.push(...(await verifyQuotes(body.values)));
 ```
 
 - ホスティングするサイトのコードは、外部関数の登録を使わず、マニフェストの`checks`で受ける検査を宣言する（0.13.0から）。管理者の同意の後、Tunasandが割り当ての有効なデプロイのコードを呼び出しの種類`check`で呼ぶ

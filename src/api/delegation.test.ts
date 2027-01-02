@@ -12,8 +12,8 @@ describe('トークンの交換（アプリのサーバーの側）', () => {
     const sent: URLSearchParams[] = [];
     const fetch = async (request: Request) => (sent.push(new URLSearchParams(await request.text())), Response.json({ access_token: 'tns_ut_x', expires_in: 600 }));
     const input = { base: 'https://pc.example.jp', appId: 'app_1', key, fetch };
-    expect(await exchangeSessionToken({ ...input, sessionToken: tokenWith('tns_st_') })).toEqual({ ok: true, token: 'tns_ut_x', expiresIn: 600 });
-    expect(await exchangeDelegation({ ...input, delegation: tokenWith('tns_dt_') })).toEqual({ ok: true, token: 'tns_ut_x', expiresIn: 600 });
+    expect(await exchangeSessionToken({ ...input, sessionToken: tokenWith('tns_st_') })).toEqual({ ok: true, token: 'tns_ut_x', expires_in: 600 });
+    expect(await exchangeDelegation({ ...input, delegation: tokenWith('tns_dt_') })).toEqual({ ok: true, token: 'tns_ut_x', expires_in: 600 });
     expect(sent.map((s) => s.get('subject_token')?.slice(0, 7))).toEqual(['tns_st_', 'tns_dt_']);
     for (const form of sent) {
       expect(form.get('client_assertion_type')).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');

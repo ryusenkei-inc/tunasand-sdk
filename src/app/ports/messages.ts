@@ -1,10 +1,10 @@
 import type * as gen from '../../gen/app/types.gen.ts';
 import { MessageAddressSchema, MessageReadRequestSchema, MessageReceivedInputSchema, MessageSenderSchema, MessageSendRequestSchema, PortMessageSchema, ReceivedItemSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
-import type { FileMessage, MessageRecipient, ReceivedMediaSource } from './types.ts';
+import type { MessageRecipient } from './types.ts';
 
 /* メッセージの送受信のポートの値（型は文書 app.json の生成）
-   - 中身に Blob を持つ型と、名前空間つきの本文（kind が `<名前空間>.<名前>`）を含む型はここで書く（文書の文字列の kind では本文の種類で絞れない） */
+   - 中身に Blob を持つ型は、文書の型のファイルの項目を Blob にする */
 
 /** 受信のイベント */
 export const MESSAGE_RECEIVED = 'message.received';
@@ -20,17 +20,14 @@ export const MESSAGE_LIMITS = {
   textMaxChars: PortMessageSchema.anyOf[0].properties.text.maxLength,
   urlMaxChars: PortMessageSchema.anyOf[1].properties.url.maxLength,
   actionDataMaxChars: ReceivedItemSchema.anyOf[6].properties.data.maxLength,
-  eventIdMaxChars: MessageReceivedInputSchema.properties.eventId.maxLength,
-  readMarkMaxChars: MessageReadRequestSchema.properties.readMark.maxLength,
-  replyMarkMaxChars: MessageReceivedInputSchema.properties.replyMark.anyOf[0].maxLength,
+  eventIdMaxChars: MessageReceivedInputSchema.properties.event_id.maxLength,
+  readMarkMaxChars: MessageReadRequestSchema.properties.read_mark.maxLength,
+  replyMarkMaxChars: MessageReceivedInputSchema.properties.reply_mark.anyOf[0].maxLength,
   addressMaxChars: MessageAddressSchema.properties.address.maxLength,
   nameMaxChars: MessageSenderSchema.anyOf[1].properties.name.maxLength,
   subjectMaxChars: MessageSendRequestSchema.properties.subject.maxLength,
   throttleKeyMaxChars: MessageSendRequestSchema.properties.throttle.maxLength,
 } as const;
-
-/** 名前空間つきの本文（kind は `<名前空間>.<名前>`、ほかの項目はプロバイダーが決める） */
-type ExtensionItem = Readonly<{ kind: `${string}.${string}` }> & Readonly<Record<string, unknown>>;
 
 /** メッセージ（kind は能力） */
 export type PortMessage = Immutable<gen.PortMessage>;
@@ -39,24 +36,19 @@ export type PortMessage = Immutable<gen.PortMessage>;
 export type OutgoingMessage = Immutable<gen.OutgoingMessage>;
 
 /** 受信の1件（action は操作の受け取りのデータ） */
-export type ReceivedItem =
-  | Readonly<{ kind: 'text'; text: string }>
-  | (Readonly<{ kind: 'image' }> & ReceivedMediaSource)
-  | (Readonly<{ kind: 'video'; durationMs?: number }> & ReceivedMediaSource)
-  | ExtensionItem
-  | Readonly<{ kind: 'action'; data: string }>;
+export type ReceivedItem = Immutable<gen.ReceivedItem>;
 
 /** 送信の依頼 */
-export type MessageSendRequest = Omit<Immutable<gen.MessageSendRequest>, 'messages'> & Readonly<{ messages: readonly OutgoingMessage[] }>;
+export type MessageSendRequest = Immutable<gen.MessageSendRequest>;
 /** 受信のイベント */
-export type MessageReceived = Omit<Immutable<gen.MessageReceived>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
+export type MessageReceived = Immutable<gen.MessageReceived>;
 /** アプリの on が受ける受信の data */
-export type MessageReceivedData = Omit<Immutable<gen.MessageReceivedData>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
+export type MessageReceivedData = Immutable<gen.MessageReceivedData>;
 /** プロバイダーが出す受信 */
-export type MessageReceivedInput = Omit<Immutable<gen.MessageReceivedInput>, 'items'> & Readonly<{ items: readonly ReceivedItem[] }>;
+export type MessageReceivedInput = Immutable<gen.MessageReceivedInput>;
 
 /** 中身に解いた添付（プロバイダーが受ける） */
-export type MessageAttachment = Readonly<{ id: string; name: string; contentType: string; size: number; content: Blob }>;
+export type MessageAttachment = Omit<Immutable<gen.MessageAttachment>, 'content'> & Readonly<{ content: Blob }>;
 
 /** プロバイダーが受けるメッセージ（添付は中身に解いたもの） */
 export type ProviderMessage = PortMessage | Readonly<{ kind: 'file'; attachment: MessageAttachment }>;
@@ -66,6 +58,5 @@ export type ProviderSendRequest = Omit<MessageSendRequest, 'messages' | 'to' | '
 
 /** 受信の本文の読み取りの結果（processing は取り込み中、gone は消えた本文） */
 export type MessageContentResult =
-  | Readonly<{ status: 'ready'; body: Blob; contentType: string; durationMs?: number }>
-  | Readonly<{ status: 'processing' }>
-  | Readonly<{ status: 'gone' }>;
+  | (Omit<Extract<Immutable<gen.MessageContentResult>, Readonly<{ status: 'ready' }>>, 'body'> & Readonly<{ body: Blob }>)
+  | Exclude<Immutable<gen.MessageContentResult>, Readonly<{ status: 'ready' }>>;

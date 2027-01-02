@@ -1,4 +1,6 @@
 import type { CodeOperations } from '../code.ts';
+import type { CodePublisher } from '../../gen/app/types.gen.ts';
+import type { Immutable } from '../../internal/immutable.ts';
 import type { ChannelMode } from '../ports.ts';
 import type { AppPublisherSecrets, AppServer } from './declarations.ts';
 
@@ -9,9 +11,6 @@ import type { AppPublisherSecrets, AppServer } from './declarations.ts';
 
 /** 持ち主の秘密値の口の操作の名前 */
 export const PUBLISHER_OPERATIONS = { verifyHmac: 'publisher.verify_hmac', egress: 'publisher.egress' } as const;
-
-/** コアが呼ぶアプリの単位の呼び出し（kind は種類、name は inbound の名前かチャネルの種類） */
-export type AppCall = Readonly<{ kind: 'dispatch' | 'external_key'; name: string }>;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -43,7 +42,7 @@ export function publisherSecretsOf(operations: CodeOperations): AppPublisherSecr
 const isMode = (v: unknown): v is ChannelMode => v === 'live' || v === 'sandbox';
 
 /** アプリの単位の呼び出しの応答（定義のない名前は例外） */
-export async function appCallResponse(server: Pick<AppServer, 'inboundDispatch' | 'externalKeyCheck'>, call: AppCall, request: Request, operations: CodeOperations): Promise<Response> {
+export async function appCallResponse(server: Pick<AppServer, 'inboundDispatch' | 'externalKeyCheck'>, call: Immutable<CodePublisher>, request: Request, operations: CodeOperations): Promise<Response> {
   const publisher = publisherSecretsOf(operations);
   if (call.kind === 'dispatch') {
     const dispatch = server.inboundDispatch && Object.hasOwn(server.inboundDispatch, call.name) ? server.inboundDispatch[call.name] : undefined;

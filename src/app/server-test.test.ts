@@ -76,14 +76,14 @@ describe('メモリの records の口', () => {
     }
   });
 
-  it('seed の _id と日時をそのまま持ち、update は _updated_at を改め、options.createdAt は今の作成の日時より前のときだけ改めること', async () => {
+  it('seed の _id と日時をそのまま持ち、update は _updated_at を改め、options.created_at は今の作成の日時より前のときだけ改めること', async () => {
     const records = staff([{ _id: 'keep-1', title: 'a', _created_at: '2026-06-01T00:00:00.000Z' }]);
     expect(portValue(await records.get(scope, 'staff', 'keep-1'))).toEqual({ _id: 'keep-1', title: 'a', _created_at: '2026-06-01T00:00:00.000Z' });
-    await records.update(scope, 'staff', 'keep-1', { title: 'b' }, undefined, { createdAt: '2026-07-01T00:00:00.000Z' });
+    await records.update(scope, 'staff', 'keep-1', { title: 'b' }, undefined, { created_at: '2026-07-01T00:00:00.000Z' });
     const later = portValue(await records.get(scope, 'staff', 'keep-1'));
     expect(later).toMatchObject({ _created_at: '2026-06-01T00:00:00.000Z', _version: 1 });
     expect(later?._updated_at).toMatch(ISO_UTC);
-    await records.update(scope, 'staff', 'keep-1', {}, undefined, { createdAt: '2026-05-01T00:00:00.000Z' });
+    await records.update(scope, 'staff', 'keep-1', {}, undefined, { created_at: '2026-05-01T00:00:00.000Z' });
     expect(portValue(await records.get(scope, 'staff', 'keep-1'))?._created_at).toBe('2026-05-01T00:00:00.000Z');
   });
 
@@ -124,7 +124,7 @@ describe('メモリの records の口', () => {
     expect(titles(await records.list(scope, 'staff'))).toEqual(['d', 'c', 'b', 'a']);
     await records.create(scope, 'staff', { title: 'e' });
     expect(titles(await records.query(scope, 'staff', {}))).toEqual(['e', 'd', 'c', 'b', 'a']);
-    await records.create(scope, 'staff', { title: 'f' }, undefined, { createdAt: '2026-01-15' });
+    await records.create(scope, 'staff', { title: 'f' }, undefined, { created_at: '2026-01-15' });
     expect(titles(await records.list(scope, 'staff'))).toEqual(['e', 'd', 'f', 'c', 'b', 'a']);
   });
 
@@ -249,12 +249,12 @@ describe('メモリの口', () => {
 
 describe('サーバーの試験の文脈', () => {
   it('AppServerContext<typeof app> と同じ型で、渡さない records はメモリの口で、渡した口を先にすること', async () => {
-    const ctx = serverTestContext(app, { site: { id: 'i', name: 'n', timeZone: 'UTC', weekStart: 0 } });
+    const ctx = serverTestContext(app, { site: { id: 'i', name: 'n', time_zone: 'UTC', week_start: 0 } });
     expectTypeOf(ctx).toEqualTypeOf<AppServerContext<typeof app>>();
     expectTypeOf(ctx.records).toEqualTypeOf<AppRecordsPort<Collections>>();
     await ctx.records.create(scope, 'staff', { title: 'a' });
     expect(titles(await ctx.records.list(scope, 'staff'))).toEqual(['a']);
-    expect(ctx.site.timeZone).toBe('UTC');
+    expect(ctx.site.time_zone).toBe('UTC');
     const seeded = serverTestContext(app, { records: staff([{ _id: 's1', title: 'seed' }]) });
     expect(titles(await seeded.records.list(scope, 'staff'))).toEqual(['seed']);
   });
@@ -274,7 +274,7 @@ describe('サーバーの試験の文脈', () => {
   });
 
   it('口はメソッドの一部（入れ子の口も一部）を渡せ、渡さないメソッドを読むと server_test_port_unset の例外で口とメソッドの道を示すこと', async () => {
-    const domain = { domain: 'example.jp', status: 'verified', checkedAt: '2026-12-31T00:00:00.000Z' } as const;
+    const domain = { domain: 'example.jp', status: 'verified', checked_at: '2026-12-31T00:00:00.000Z' } as const;
     const ports: ServerTestPorts<typeof app> = { mail: { domains: { list: async () => ({ ok: true, value: [] }) } }, records: { get: async () => ({ ok: true, value: null }) } };
     expectTypeOf(ports.records).toExtend<Partial<AppRecordsPort<Collections>> | undefined>();
     const ctx = serverTestContext(app, ports);
@@ -390,7 +390,7 @@ describe('サーバーの試験のコード', () => {
     const { request } = serverTestCode(server, { api: (req) => (seen.push(req), Response.json(GENERAL)) });
     const res = await request('/region', { method: 'POST', caller: { account: 'a1' } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ timeZone: 'Asia/Tokyo', country: 'JP' });
+    expect(await res.json()).toMatchObject({ time_zone: 'Asia/Tokyo', country: 'JP' });
     expect(seen.map(({ method, path, url, body }) => [method, path, url.pathname, body])).toEqual([['GET', '/settings/general', '/settings/general', null]]);
     expect(seen[0]!.headers).toBeInstanceOf(Headers);
   });
@@ -399,7 +399,7 @@ describe('サーバーの試験のコード', () => {
     const { request, deliver, screen } = serverTestCode(server);
     expect(await (await request('/caller', { caller: { account: 'a1' } })).json()).toEqual({ caller: { account: 'a1' } });
     expect(await (await request('/caller')).json()).toEqual({ caller: null });
-    expect(await (await deliver('/me', { endUser: { id: 'u1', installationId: 'i1' } })).json()).toEqual({ endUser: { id: 'u1', installationId: 'i1' } });
+    expect(await (await deliver('/me', { endUser: { id: 'u1', installation_id: 'i1' } })).json()).toEqual({ endUser: { id: 'u1', installation_id: 'i1' } });
     expect(await (await deliver('/me')).json()).toEqual({ endUser: null });
     expect(await (await screen()).text()).toBe('https://api.example.jp/v0');
     expect(await (await screen('https://api.other.example')).text()).toBe('https://api.other.example/v0');

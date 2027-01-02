@@ -64,7 +64,7 @@ export const SPEECH_FORMATS = SpeechFormatSchema.enum;
 const MEDIA_COMPLETED_EVENTS = { transcription: 'transcription.completed', image_generation: 'image_generation.completed', speech_synthesis: 'speech_synthesis.completed' } as const satisfies Readonly<Record<MediaCompleted['kind'], string>>;
 
 /** メディアの本体（bytes はバイト数。ホスティングするアプリは、埋め込みの上限を超えるファイルを参照で受け、formRequestOf の部分で送る。source_url を宣言した提供者は署名つき URL でも受ける） */
-export type MediaBody = Readonly<{ body: Blob | PortFileReference | PortFileUrl; mediaType: string; bytes: number }>;
+export type MediaBody = Readonly<{ body: Blob | PortFileReference | PortFileUrl; media_type: string; bytes: number }>;
 
 /** プロバイダーの外への要求（マニフェストの outbound の宣言に当たる要求だけ。鍵はコアが付ける） */
 export type MediaEgress = (input: string | URL, init?: CodeFetchInit) => Promise<Response>;
@@ -76,13 +76,13 @@ export type TranscriptionRequest = Readonly<{ audio: MediaBody; language: string
 export type ImageGenerationRequest = Readonly<{ prompt: string; aspect: ImageAspect; quality: ImageQuality; count: number; format: ImageFormat; transparent: boolean; sources: readonly MediaBody[]; mask: MediaBody | null }>;
 
 /** 生成した画像（幅と高さは画素） */
-export type GeneratedImage = Readonly<{ body: Uint8Array<ArrayBuffer>; mediaType: string; width: number; height: number }>;
+export type GeneratedImage = Readonly<{ body: Uint8Array<ArrayBuffer>; media_type: string; width: number; height: number }>;
 
 /** 画像の生成の結果（tier は提供元の品質の段階の名前で計測の次元、provenance は提供元が来歴の情報を付けたか） */
-export type ImageGenerationOutcome = Readonly<{ status: 'succeeded'; images: readonly GeneratedImage[]; model: string; tier: string; provenance: boolean; usage: MediaReportedUsage; inputTokens?: Readonly<Record<ImageInputTokenKind, number>> }> | MediaFailure;
+export type ImageGenerationOutcome = Readonly<{ status: 'succeeded'; images: readonly GeneratedImage[]; model: string; tier: string; provenance: boolean; usage: MediaReportedUsage; input_tokens?: Readonly<Record<ImageInputTokenKind, number>> }> | MediaFailure;
 
-/** 音声の合成の結果（durationMs は分からなければ null） */
-export type SpeechOutcome = Readonly<{ status: 'succeeded'; audio: Readonly<{ body: Uint8Array<ArrayBuffer>; mediaType: string; durationMs: number | null }>; model: string; usage: MediaReportedUsage }> | MediaFailure;
+/** 音声の合成の結果（duration_ms は分からなければ null） */
+export type SpeechOutcome = Readonly<{ status: 'succeeded'; audio: Readonly<{ body: Uint8Array<ArrayBuffer>; media_type: string; duration_ms: number | null }>; model: string; usage: MediaReportedUsage }> | MediaFailure;
 
 /**
  * 音声と画像のポートのプロバイダーの処理（AppServerParts の provides。上限はマニフェストの provides の limits）

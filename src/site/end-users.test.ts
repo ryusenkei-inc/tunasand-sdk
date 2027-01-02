@@ -40,9 +40,9 @@ describe('createEndUsersClient', () => {
       return Response.json({ code: 'internal_error' }, { status: 500 });
     };
     const endUsers = createEndUsersClient(delivery);
-    expect(await endUsers.verify('t')).toEqual({ ok: false, error: 'end_user_not_linked', requestId: 'r1' });
+    expect(await endUsers.verify('t')).toEqual({ ok: false, error: 'end_user_not_linked', request_id: 'r1' });
     expect(await endUsers.lookup('m1')).toEqual({ ok: true, value: result('active') });
-    await expect(endUsers.link({ idToken: 't', inviteCode: 'c1' })).rejects.toMatchObject({ name: 'DeliveryError', status: 500, code: 'internal_error' });
+    await expect(endUsers.link({ id_token: 't', invite_code: 'c1' })).rejects.toMatchObject({ name: 'DeliveryError', status: 500, code: 'internal_error' });
     expect(calls.map((c) => c.path)).toEqual(['/end-users:verify', '/end-users:lookup', '/end-users:link']);
     expect(calls.map((c) => c.body)).toEqual([{ id_token: 't' }, { end_user_id: 'm1' }, { id_token: 't', invite_code: 'c1' }]);
   });

@@ -1,5 +1,6 @@
 import type { AppMailDeclaration } from './types.ts';
 import type * as gen from '../../gen/app/types.gen.ts';
+import type { SendAppMailData } from '../../gen/workspace/types.gen.ts';
 import { AppMailDomainSchema, MailAddressSchema, MailDomainStatusSchema } from '../../gen/app/schemas.gen.ts';
 import type { Immutable } from '../../internal/immutable.ts';
 
@@ -26,47 +27,28 @@ export const isMailDomain = (value: string): boolean => value.length <= OUTGOING
 /** Message-ID の形か（山括弧つき、`@` を1つ含む） */
 const isMessageId = (value: string): boolean => MESSAGE_ID.test(value);
 
-/** 添付（name は受け手に見せるファイルの名前、contentType は MIME の型） */
-export type AppMailAttachment = Readonly<{ name: string; contentType: string; content: Blob }>;
+type SendAppMailBody = SendAppMailData['body'];
+
+/** 添付（name は受け手に見せるファイルの名前、content_type は MIME の型、content は中身で、SDK が base64 にして送る） */
+export type AppMailAttachment = Immutable<Omit<NonNullable<SendAppMailBody['attachments']>[number], 'content'>> & Readonly<{ content: Blob }>;
 
 /**
- * メールの送信の依頼（テキストと添付）
- * - from: 差出人、replyTo: 返信先（どちらもドメインはプロジェクトの検証済みのドメイン）
- * - inReplyTo、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（山括弧つき）
+ * メールの送信の依頼（公開の API の /app/mail:send の本文。添付の中身は Blob）
+ * - from: 差出人、reply_to: 返信先（どちらもドメインはプロジェクトの検証済みのドメイン）
+ * - in_reply_to、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（山括弧つき）
  * - purpose: 同意の目的、key: 依頼を見分ける鍵（重複を除くのは呼ぶアプリ）、attachments: 添付
  */
-export type AppMailSendRequest = Readonly<{
-  to: string;
-  from: Readonly<{ address: string; name?: string }>;
-  replyTo?: string;
-  subject: string;
-  text: string;
-  inReplyTo?: string;
-  references?: readonly string[];
-  attachments?: readonly AppMailAttachment[];
-  purpose: string;
-  key: string;
-}>;
+export type AppMailSendRequest = Immutable<Omit<SendAppMailBody, 'attachments'>> & Readonly<{ attachments?: readonly AppMailAttachment[] }>;
 
-/** 送る添付（filename は受け手に見せる名前、contentType は MIME の型） */
-export type OutgoingMailAttachment = Readonly<{ filename: string; contentType: string; content: Uint8Array }>;
+/** 送る添付（filename は受け手に見せる名前、content_type は MIME の型） */
+export type OutgoingMailAttachment = Omit<Immutable<NonNullable<gen.OutgoingMail['attachments']>[number]>, 'content'> & Readonly<{ content: Uint8Array }>;
 
 /**
  * コアの関門を通した送るメール（送信の部品に渡す）
- * - inReplyTo、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（古い順）
+ * - in_reply_to、references: 返信の元の Message-ID と、スレッドの Message-ID の連なり（古い順）
  * - key: 送信の依頼の鍵（送信の部品が冪等の鍵に使う）
  */
-export type OutgoingMail = Readonly<{
-  from: Readonly<{ address: string; name?: string }>;
-  to: Readonly<{ address: string }>;
-  replyTo?: string;
-  subject: string;
-  text: string;
-  inReplyTo?: string;
-  references?: readonly string[];
-  attachments?: readonly OutgoingMailAttachment[];
-  key: string;
-}>;
+export type OutgoingMail = Omit<Immutable<gen.OutgoingMail>, 'attachments'> & Readonly<{ attachments?: readonly OutgoingMailAttachment[] }>;
 
 /** 外への要求の関数（送信の部品に渡す） */
 export type MailTransportEgress = (input: string | URL, init?: RequestInit) => Promise<Response>;

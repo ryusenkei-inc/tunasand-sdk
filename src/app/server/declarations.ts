@@ -4,19 +4,16 @@
 import type { Step } from '@ryusenkei/core/jobs';
 import type { z } from 'zod';
 import type { ParamValue } from '../../internal/messages.ts';
-import type { GetGeneralSettingsResponses } from '../../gen/workspace/types.gen.ts';
+import type * as W from '../../gen/workspace/types.gen.ts';
 import type { Country, Currency } from '@tunasand/spec/tax';
 import type { Collection, CollectionSchema, ResolvedCollection } from '../../internal/schemaDocument.ts';
 import type {
   AppChannel,
-  AppChannelFollow,
   AppChannelKind,
   AppImageGenerationProvider,
   AppInboundMail,
   AppMailDomain,
   AppMailSendRequest,
-  AppMailSendResult,
-  AppSiteOrigin,
   AppSpeechProvider,
   AppTranscriptionProvider,
   CalendarBusy,
@@ -65,15 +62,12 @@ import type {
   PaymentCheckout,
   PaymentCheckoutRequest,
   PaymentConfirmRequest,
-  PaymentNavigation,
   PaymentPortalRequest,
   PaymentRecordedData,
   PaymentReflection,
   PaymentSubscriptionChangeRequest,
-  PlatformFeeTerms,
   ProviderSendRequest,
   ReflectionResult,
-  SaleOffer,
   SearchChannelStateChanged,
   SearchChannelStateInput,
   SearchInspection,
@@ -94,8 +88,6 @@ import type { AppManifest } from '../manifest.ts';
 import type {
   ActivityEventData,
   CountedActivity,
-  EndUserCheckoutRequest,
-  EndUserSubscriptionChange,
   EntitlementSavedData,
   ImportCompletedData,
   PaymentConfirmResult,
@@ -105,24 +97,18 @@ import type {
   AggregateRange,
   AggregateRollup,
   AggregateValues,
+  AppCallOptions,
   AppCaller,
-  AppChannelConsent,
   AppCollectionTarget,
   AppDeliveryCaller,
   AppDeliveryEndUser,
   AppDispatched,
-  AppEmailConfirmation,
-  AppEmailConfirmationSource,
   AppEndUserIdentity,
   AppEndUserIssuer,
-  AppEntitlementGrant,
-  AppEntitlementPeriod,
-  AppEntryNote,
   AppEventEffect,
   AppEventName,
   AppEventPreview,
   AppHmacHash,
-  AppIdentifyStart,
   AppInboundAccepted,
   AppInboundEvent,
   AppInboundReceipt,
@@ -131,7 +117,6 @@ import type {
   AppListedRecord,
   AppNotifyRequest,
   AppNotifyResult,
-  AppOrganization,
   AppPageRequest,
   AppPortFailure,
   AppRecord,
@@ -140,7 +125,6 @@ import type {
   AppRecordPage,
   AppRecordQuery,
   AppRecordSaved,
-  AppRegion,
   AppRouteArea,
   AppRouteCredentials,
   AppRouteMethod,
@@ -184,8 +168,17 @@ export type SegmentCondition = Readonly<{ op: gen.SegmentCondition['op']; items:
 /** 呼び出しのプロジェクトの文脈（中身はコアだけが読み、値はコアだけが作る） */
 export type AppScope = Readonly<{ readonly __appScope: never }>;
 
-/** 口の呼び出しの任意の値（idempotencyKey は業務で決まる冪等の鍵。同じ鍵の再送は最初の結果を返す。なしは呼ぶたびに新しい鍵） */
-export type AppCallOptions = Readonly<{ idempotencyKey?: string }>;
+/** 人を作るときの入口のメタ情報（trigger は自分のマニフェストの entry_triggers の key。公開の API の /end-users/{id}/entry-changes の本文） */
+export type AppEntryNote = Immutable<W.CreateEndUserEntryChangeData['body']>;
+
+/** メールアドレスの確認の発行の元（フォームの回答か、スタッフの依頼。公開の API の /email-confirmations:issue の本文） */
+export type AppEmailConfirmationSource = Immutable<W.IssueEmailConfirmationsData['body']>;
+
+/** 発行したメールアドレスの確認（公開の API の /email-confirmations:issue の応答の confirmation） */
+export type AppEmailConfirmation = Immutable<NonNullable<W.IssueEmailConfirmationsResponses[200]['confirmation']>>;
+
+/** プロジェクトの地域の設定（公開の API の GET /settings/general の country、currency、time_zone） */
+export type AppRegion = Immutable<Pick<W.GetGeneralSettingsResponses[200], 'country' | 'currency' | 'time_zone'>>;
 
 /** 経路の応答の宣言（status は成功の状態、also はもう1つの成功の状態、body は本文の zod の定義） */
 type AppRouteResponse = Readonly<{ status: 200 | 201 | 204; also?: 200 | 201 | 204 | readonly (200 | 201 | 204)[]; body?: z.ZodType }>;
@@ -376,6 +369,7 @@ export type AppStep = Step;
  * - コアが定期（recent、間隔はコアの1か所の定数）と、管理者の手動・環境のコピーの後（full）に実行する
  * - 何度流しても同じ結果にする。戻り値は書いた行の数、元のデータの接続がなければ null（未実行）
  * - 読む量が元のデータの量で伸びるため、処理は step の手順の並びで書く。full は長い処理として手順ごとに保存しながら進む
+ * - ホスティングするアプリは、recent を種類 schedule の名前 aggregate-<名前>、full を名前 @full:<名前> の1回の呼び出しで流し、手順はその呼び出しの中で進める
  */
 export type AggregateRebuild = Readonly<{
   label: string;
@@ -512,9 +506,9 @@ export type AppEventHandlers<C = Record<never, never>> = { readonly [T in AppEve
  * メッセージのポートのプロバイダーの処理
  * - send: コアが能力、テスト環境、同意と抑止を確かめた後に呼ぶ。宛先の解決と内容の検査はプロバイダー。一時的な失敗は例外
  *   外部のサービスの冪等の鍵は idempotencyKeyOf(scope)（コアが要求の鍵から作る。同じ送信の再送で同じ値）
- * - channel: 送るチャネル（依頼の channelId のチャネルか、プロジェクトの既定のチャネル）。channel_kinds で送信の種類を宣言しないプロバイダーは null
+ * - channel: 送るチャネル（依頼の channel_id のチャネルか、プロジェクトの既定のチャネル）。channel_kinds で送信の種類を宣言しないプロバイダーは null
  * - fetchContent: 受信の画像と動画の本体の参照（content）の取得。コアの取り込みが呼ぶ。channel は受けたチャネル。一時的な失敗は例外
- * - markRead: 受信の既読の値（readMark）で既読を付ける。コアがテスト環境を確かめた後に呼ぶ。なければ既読を持たないチャネル
+ * - markRead: 受信の既読の値（read_mark）で既読を付ける。コアがテスト環境を確かめた後に呼ぶ。なければ既読を持たないチャネル
  */
 export type AppMessageProvider = Readonly<{
   send: (scope: AppScope, request: ProviderSendRequest, channel: AppChannel | null) => Promise<MessageProviderResult>;
@@ -552,11 +546,11 @@ export type AppSearchProvider = Readonly<{
 
 /**
  * 決済のポートのプロバイダーの処理（コアがオファー、価格、購入者を確かめた後に呼ぶ）
- * - checkout: 支払いの画面の URL を作る。外部の価格は request.price.lookupKey で対応づけ、なければ作る。決済のアカウントが受け取れない状態なら refused
+ * - checkout: 支払いの画面の URL を作る。外部の価格は request.price.lookup_key で対応づけ、なければ作る。決済のアカウントが受け取れない状態なら refused
  * - portal: 購入者の顧客の支払いの画面（解約、支払い方法、領収書）の URL を作る
  * - confirm: 申し込みを取り直し、依頼の人、環境、チャネルの申し込みなら ctx.payments で反映して状態を返す（ほかは null）
  * - changeSubscription: 購読の価格を替える（timing の now はすぐに差額を請求、period_end は期間の終わりに日割りなし）。反映は受信で行う
- * - channel: 依頼の決済のチャネル（依頼の channelId のチャネルか、プロバイダーの決済の種類の既定のチャネル）
+ * - channel: 依頼の決済のチャネル（依頼の channel_id のチャネルか、プロバイダーの決済の種類の既定のチャネル）
  * - 外部のサービスの一時的な失敗は例外
  * - checkout と changeSubscription の外部のサービスの冪等の鍵は idempotencyKeyOf(scope)（コアが要求の鍵から作る。同じ依頼の再送で同じ値）
  */
@@ -584,7 +578,7 @@ export type AppHostingProvider = Readonly<{
 /**
  * 決済の口（反映と手数料の条件は決済のポートのプロバイダーだけ。paymentPort.ts）
  * - 主体はインストール済みアプリ自身で、許可はマニフェストの能力 `@end_users` の `write_entitlements`
- * - channelId はこのインストールに結んだ、決済の能力のあるチャネルだけ（ほかは app_channel_undeclared）
+ * - channel_id はこのインストールに結んだ、決済の能力のあるチャネルだけ（ほかは app_channel_undeclared）
  * - 拒否は AppPortError
  */
 export type AppPaymentsPort = Readonly<{
@@ -592,7 +586,7 @@ export type AppPaymentsPort = Readonly<{
   /** 決済の記録の反映（支払い1回ごと。買い切りはコアが権利を付けて終える。継続は購読の反映の後に呼ぶと、記録をその購読に結ぶ） */
   reflectPayment: (scope: AppScope, reflection: PaymentReflection) => Promise<AppPortResult<ReflectionResult>>;
   /** この環境のプロジェクトの今のプラットフォームの手数料の条件（率、返金と異議の戻し方。続いている購読の率を揃えるときと、返金と異議の受信で読む） */
-  platformFee: (scope: AppScope) => Promise<AppPortResult<PlatformFeeTerms>>;
+  platformFee: (scope: AppScope) => Promise<AppPortResult<Immutable<W.PlatformFee>>>;
   /**
    * エンドユーザーの代理の呼び出しの操作（paymentPort.ts の「エンドユーザーの画面の決済の口」。scope は配信の経路の ctx.scope）
    * - 本人のない scope は forbidden（target は end_user）。アプリの実効の同意に `@end_users` の purchase が要る
@@ -601,12 +595,12 @@ export type AppPaymentsPort = Readonly<{
    * - 宣言のないアプリの呼び出しは UsageError の app_port_undeclared
    * - 拒否のコードは公開の API の申し込みと同じ（payment_not_accepting、already_entitled、payment_customer_missing など）
    */
-  offers: (scope: AppScope, filter?: SaleOfferFilter) => Promise<AppPortResult<readonly SaleOffer[]>>;
+  offers: (scope: AppScope, filter?: SaleOfferFilter) => Promise<AppPortResult<readonly Immutable<W.Offer>[]>>;
   account: (scope: AppScope) => Promise<AppPortResult<PaymentAccount>>;
-  checkout: (scope: AppScope, request: EndUserCheckoutRequest, options?: AppCallOptions) => Promise<AppPortResult<PaymentNavigation>>;
+  checkout: (scope: AppScope, request: Immutable<Omit<W.CheckoutPaymentsData['body'], 'end_user_id'>>, options?: AppCallOptions) => Promise<AppPortResult<Immutable<W.PaymentPage>>>;
   confirm: (scope: AppScope, checkoutRef: string) => Promise<AppPortResult<Readonly<{ state: PaymentConfirmState }>>>;
-  portal: (scope: AppScope, returnUrl: string) => Promise<AppPortResult<PaymentNavigation>>;
-  changeSubscription: (scope: AppScope, change: EndUserSubscriptionChange, options?: AppCallOptions) => Promise<AppPortResult<Readonly<{ timing: SubscriptionChangeTiming }>>>;
+  portal: (scope: AppScope, returnUrl: string) => Promise<AppPortResult<Immutable<W.PaymentPage>>>;
+  changeSubscription: (scope: AppScope, change: Immutable<Omit<W.SwitchPaymentsPlanData['body'], 'end_user_id'>>, options?: AppCallOptions) => Promise<AppPortResult<Readonly<{ timing: SubscriptionChangeTiming }>>>;
 }>;
 
 /** 占有するレコード（client は持ち主を示す値。レコードの書き込みのクエリ hold と同じ値の書き込みは止めない） */
@@ -715,7 +709,7 @@ export type AppEndUsersPort = Readonly<{
   setStatus: (scope: AppScope, endUserId: string, status: EndUserStatus) => Promise<AppPortResult<void>>;
   erase: (scope: AppScope, endUserId: string) => Promise<AppPortResult<EndUserErasure>>;
   /** entry は人を作るときの入口のメタ情報（きっかけは自分のマニフェストの entry_triggers の key。作らなかったときは使わない） */
-  ensure: (scope: AppScope, identity: AppEndUserIdentity, entry?: AppEntryNote) => Promise<AppPortResult<Readonly<{ endUserId: string; created: boolean }>>>;
+  ensure: (scope: AppScope, identity: AppEndUserIdentity, entry?: AppEntryNote) => Promise<AppPortResult<Readonly<{ end_user: Immutable<W.EndUser>; created: boolean }>>>;
   /** 紐付けの連携のプロフィールを置き換える（null は消す）。能力は `ensure` */
   setLinkProfile: (scope: AppScope, identity: AppEndUserIdentity, profile: AppLinkProfile) => Promise<AppPortResult<void>>;
   /** 連携状態の変化の履歴に1件足す（追記だけ。同じきっかけと出来事の ID は足さない）。能力は `ensure` */
@@ -732,7 +726,7 @@ export type AppEndUsersPort = Readonly<{
   linkedAt: (scope: AppScope, endUserId: string, issuer: AppEndUserIssuer) => Promise<AppPortResult<string | null>>;
   /**
    * メールアドレスの確認のコードを発行する。能力は `ensure`
-   * - 回答（collection と recordId）: 匿名のフォームの送信で作った未確認の人に、回答のメールアドレスで発行する
+   * - 回答（collection と record_id）: 匿名のフォームの送信で作った未確認の人に、回答のメールアドレスで発行する
    *   フォームの宣言の confirm_email のフォームで、回答の人の項目の人が未確認のときだけ。アドレスごとの回数の上限を超えたときも null
    * - スタッフの依頼（end_user.email_confirmation_requested の相手の人と request_id）: 依頼で書いた確認待ちのアドレスで発行し直す
    *   確認待ちのアドレスがなければ null
@@ -741,11 +735,11 @@ export type AppEndUsersPort = Readonly<{
   issueEmailConfirmation: (scope: AppScope, source: AppEmailConfirmationSource) => Promise<AppPortResult<AppEmailConfirmation | null>>;
   /** 確認のメールの返信でアドレスを確かめる（address は認証を通った送り主。コードの人の確認待ちのアドレスと合えば confirmed が true）。能力は `ensure` */
   confirmEmail: (scope: AppScope, reply: Readonly<{ code: string; address: string }>) => Promise<AppPortResult<Readonly<{ confirmed: boolean }>>>;
-  recordConsent: (scope: AppScope, endUserId: string, consent: AppChannelConsent) => Promise<AppPortResult<void>>;
+  recordConsent: (scope: AppScope, endUserId: string, consent: Immutable<Pick<W.CreateEndUserConsentData['body'], 'channel' | 'purpose' | 'state' | 'key'>>) => Promise<AppPortResult<void>>;
   setChannelBlock: (scope: AppScope, endUserId: string, channelId: string, blocked: boolean) => Promise<AppPortResult<void>>;
   entitlements: (scope: AppScope, endUserId: string) => Promise<AppPortResult<readonly EndUserEntitlementView[]>>;
-  grantEntitlement: (scope: AppScope, endUserId: string, grant: AppEntitlementGrant) => Promise<AppPortResult<EndUserEntitlementView>>;
-  changeEntitlement: (scope: AppScope, endUserId: string, entitlementId: string, period: AppEntitlementPeriod) => Promise<AppPortResult<EndUserEntitlementView>>;
+  grantEntitlement: (scope: AppScope, endUserId: string, grant: Immutable<W.CreateEndUserEntitlementData['body']>) => Promise<AppPortResult<EndUserEntitlementView>>;
+  changeEntitlement: (scope: AppScope, endUserId: string, entitlementId: string, period: Immutable<W.UpdateEndUserEntitlementData['body']>) => Promise<AppPortResult<EndUserEntitlementView>>;
   endEntitlement: (scope: AppScope, endUserId: string, entitlementId: string) => Promise<AppPortResult<EndUserEntitlementView>>;
   /** ラベルを付ける（付いていれば attached が false で何もしない）。能力は `update` */
   attachLabel: (scope: AppScope, endUserId: string, labelId: string) => Promise<AppPortResult<Readonly<{ attached: boolean }>>>;
@@ -775,11 +769,11 @@ export type AppEndUsersPort = Readonly<{
  *   提供の範囲を限ったファイルはプロジェクトの署名の鍵で署名し、本体を暗号化したファイルは復号して返す配信 API の短い期限の URL、全員に提供するファイルは署名のない URL
  *   署名できなければ拒否: 読めないレコードと項目が指さないファイルは not_found、公開中でないファイルは invalid_state の not_published、
  *   鍵のないプロジェクトは invalid_state の signing_key_missing、配信の構成がなければ not_configured
- *   expiresInSec は期限までの秒（既定と上限はコアが決める）
+ *   expires_in_sec は期限までの秒（既定と上限はコアが決める）
  */
 export type AppFilesPort = Readonly<{
   read: (scope: AppScope, target: Readonly<{ collection: string; record: string; field: string }>) => Promise<AppPortResult<Blob | null>>;
-  sign: (scope: AppScope, target: Readonly<{ collection: string; record: string; field: string; file: string }>, options?: Readonly<{ expiresInSec?: number }>) => Promise<AppPortResult<string>>;
+  sign: (scope: AppScope, target: Readonly<{ collection: string; record: string; field: string; file: string }>, options?: Immutable<Pick<W.SignFileData['body'], 'expires_in_sec'>>) => Promise<AppPortResult<string>>;
 }>;
 
 /**
@@ -830,7 +824,7 @@ export type AppSchedulePort = Readonly<{ wakeAt: (scope: AppScope, at: string) =
  *   ほかのチャネルとプロバイダーのないチャネルは permanent。readBusy は同じチャネルと範囲の結果をコアが決める短い間だけ再利用し、
  *   fresh は再利用しない。live の方針でない環境では、プロバイダーを呼ばず、空きは予定なし、書き込みと一覧は test_environment
  * - プロバイダー（provides）: eventChanged と channelStateChanged で受信を出す
- *   channelId はこのインストールに結んだチャネルだけ（ほかは invalid_input）
+ *   channel_id はこのインストールに結んだチャネルだけ（ほかは invalid_input）
  *   受け手の失敗は例外
  * - 宣言のない側の呼び出しは app_port_undeclared の UsageError
  */
@@ -849,7 +843,7 @@ export type AppCalendarPort = Readonly<{
  *   ほかのチャネル、プロバイダーのないチャネル、条件の誤り（isSearchPerformanceQuery、URL の字数）は permanent
  *   live の方針でない環境では、プロバイダーを呼ばず test_environment
  * - プロバイダー（provides）: channelStateChanged で受信を出す
- *   channelId はこのインストールに結んだチャネルだけ（ほかは invalid_input）。受け手の失敗は例外
+ *   channel_id はこのインストールに結んだチャネルだけ（ほかは invalid_input）。受け手の失敗は例外
  * - 宣言のない側の呼び出しは app_port_undeclared の UsageError
  */
 export type AppSearchPort = Readonly<{
@@ -897,7 +891,7 @@ export type ReadableSchema = Readonly<{ schema: CollectionSchema; resolved_colle
  * - boundCollectionOf: ほかの同梱のアプリ（app はアプリの id）がマニフェストのコレクションの名前に結んだコレクションの id
  *   入っていない、結んでいない、今のスキーマにない、プロジェクトの文脈の外（規則の scope）なら null。値は読めず、読むのは能力の範囲だけ
  * - resolveSlugs: 配信するコレクションのスラッグか id と、レコードのスラッグを id に
- *   配信の API が出す値だけを返し、配信しないコレクションは null
+ *   能力の宣言を求めない。配信の API が出す値だけを返し、配信しないコレクションは null
  * - connection: 外部の接続の読み込み元（この環境で接続していなければ null。接続の状態はコアがこの環境の読み込み元の有無で決める）
  * - readableSchema: 今のコンテンツスキーマのうち、アプリが読めるコレクションと、その resolved_collections（ReadableSchema。結び付いたコレクションと、マニフェストの capabilities の能力で読むコレクション）
  *   能力で読むコレクションは、records の口に名前の代わりにコレクションの id を渡して読む
@@ -925,8 +919,8 @@ type ServerContext<S, C> = AppSetupContext<S> &
     mail: AppMailPort;
     /** アプリのチャネル（AppChannelsPort） */
     channels: AppChannelsPort;
-    channelFollows: (scope: AppScope) => Promise<readonly AppChannelFollow[]>;
-    siteOrigins: (scope: AppScope) => Promise<readonly AppSiteOrigin[]>;
+    channelFollows: (scope: AppScope) => Promise<readonly Immutable<W.Channel>[]>;
+    siteOrigins: (scope: AppScope) => Promise<readonly Immutable<W.Site>[]>;
     identify: AppIdentifyPort;
     records: AppRecordsPort<C>;
     files: AppFilesPort;
@@ -960,8 +954,8 @@ type ServerContext<S, C> = AppSetupContext<S> &
      * 画面に渡してよい値（決済のサービスの公開可能キーなど）。未登録は null、宣言のないキーは UsageError の app_secret_undeclared
      */
     publisherPublicValue: (scope: AppScope, key: string) => Promise<string | null>;
-    /** この環境のプロジェクトの組織（外部のサービスに作る組織の単位のアカウントの名前と連絡先。contactEmail は参加済みの owner の最初のメールアドレス） */
-    organization: (scope: AppScope) => Promise<AppOrganization>;
+    /** この環境のプロジェクトの組織（外部のサービスに作る組織の単位のアカウントの名前と、公開の事業者の情報） */
+    organization: (scope: AppScope) => Promise<Immutable<W.ProjectOrganization>>;
     /** この環境のプロジェクトの地域の設定（今の保存した値。税の規則、法の表記、書類の書式はアプリの中の国ごとの表を country で引く） */
     region: (scope: AppScope) => Promise<AppRegion>;
   }>;
@@ -1050,7 +1044,7 @@ export type AppDefinitionInput<S, R extends AppRouteDeclarations, D extends AppD
  */
 export type AppSetupContext<S> = Readonly<{
   settings: S;
-  site: Readonly<{ id: string; name: string; timeZone: string; weekStart: GetGeneralSettingsResponses[200]['week_start'] }>;
+  site: Immutable<Pick<W.GetGeneralSettingsResponses[200], 'id' | 'name' | 'time_zone' | 'week_start'>>;
 }>;
 
 /** 各側のアプリ（P は側ごとの内容、create は組み立ての時点で1回） */
@@ -1209,10 +1203,10 @@ export type AppDispatchRequest = Readonly<{ body: Uint8Array; headers: Headers }
  * - decline: 本人確認を拒んだ人の戻り先。使えない切符は not_found（target は ticket）
  */
 export type AppIdentifyPort = Readonly<{
-  start: (scope: AppScope, input: AppIdentifyStart) => Promise<AppPortResult<string | null>>;
+  start: (scope: AppScope, input: Immutable<W.StartAppIdentifyTicketsData['body']>) => Promise<AppPortResult<string | null>>;
   redeem: (scope: AppScope, ticket: string) => Promise<AppPortResult<string | null>>;
   inspect: (scope: AppScope, ticket: string) => Promise<AppPortResult<Readonly<{ channel: string }> | null>>;
-  complete: (scope: AppScope, ticket: string, proof: Readonly<{ idToken: string }>) => Promise<AppPortResult<string>>;
+  complete: (scope: AppScope, ticket: string, proof: Immutable<Omit<W.CompleteAppIdentifyTicketsData['body'], 'ticket'>>) => Promise<AppPortResult<string>>;
   decline: (scope: AppScope, ticket: string) => Promise<AppPortResult<string>>;
 }>;
 
@@ -1234,13 +1228,13 @@ export type AppIdentifyPort = Readonly<{
  * - fillSettings: チャネルの設定の空のキーにだけ値を入れる（入れたら true）。キーは種類の宣言の settings だけで、入っているキー、ほかのキーと列は変えない
  *   書く時点でも空のときだけ書くので、並行の呼び出しと人の変更では先に入った値が残る。操作の履歴はアプリの channel.fillSettings
  * - registerExternalKey: アプリが持ち主の秘密値で外部のサービスに作ったアカウントのキーを、チャネルのプロジェクトの組織の空のモードにだけ書く
- *   キーは組織と種類に付き、組織のプロジェクトの同じ種類のチャネルが共有する（channel.externalKeys に出る）
+ *   キーは組織と種類に付き、組織のプロジェクトの同じ種類のチャネルが共有する（チャネルの external_keys に出る）
  *   使えるのは持ち主の秘密値（publisher_secrets）を宣言したアプリの、external_key を定義した種類だけ
  *   （ほかは app_channel_undeclared の UsageError）
  *   saved: 書いた（同じキーを含む）、exists: 組織のそのモードに別のキーがある（置き換えない）、taken: 同じ種類とモードのほかの組織にある
  * - reportExternalState: キーを定義したアプリが外部のサービスから読んだアカウントの状態を、チャネルの組織のそのモードのキーに書く
  *   使えるのは registerExternalKey と同じアプリと種類だけ。キーのないモードは not_found、形の違う状態は invalid_input
- *   結果は書いたか（前の値の observedAt より古い状態は書かずに false）
+ *   結果は書いたか（前の値の observed_at より古い状態は書かずに false）
  * - acceptInbound: アプリが外部のサービスから取り直した出来事（取りこぼしの照合）を、受信と同じ受け付けの記録に入れ、同じ process で処理させる
  *   チャネルの種類の inbound の name を、この環境のモードで処理するアプリ自身のチャネルだけ（ほかは not_found）
  *   宣言のない name は app_channel_undeclared の UsageError
@@ -1248,8 +1242,8 @@ export type AppIdentifyPort = Readonly<{
  * チャネルの作成、削除、空でない設定の変更と秘密値の入力は公開の API の経路（/v0/channels）で行い、口には置かない
  */
 export type AppChannelsPort = Readonly<{
-  list: (scope: AppScope) => Promise<readonly AppChannel[]>;
-  get: (scope: AppScope, channelId: string) => Promise<AppChannel | null>;
+  list: (scope: AppScope) => Promise<readonly Immutable<W.Channel>[]>;
+  get: (scope: AppScope, channelId: string) => Promise<Immutable<W.Channel> | null>;
   verifyHmac: (scope: AppScope, channelId: string, key: string, check: AppHmacCheck) => Promise<AppPortResult<boolean>>;
   configured: (scope: AppScope, channelId: string, key: string) => Promise<AppPortResult<boolean>>;
   configuredOf: (scope: AppScope, key: string) => Promise<AppPortResult<Readonly<Record<string, boolean>>>>;
@@ -1287,7 +1281,7 @@ export type AppMailDomainsPort = Readonly<{
  * - domains: プロジェクトのドメインの持ち主の記録（mail.send）
  */
 export type AppMailPort = Readonly<{
-  send: (scope: AppScope, request: AppMailSendRequest) => Promise<AppPortResult<AppMailSendResult>>;
+  send: (scope: AppScope, request: AppMailSendRequest) => Promise<AppPortResult<Immutable<W.AppMailSendResult>>>;
   domains: AppMailDomainsPort;
 }>;
 

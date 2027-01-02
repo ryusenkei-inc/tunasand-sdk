@@ -1,5 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CodeHandlers, CodeOperations } from '../app/code.ts';
+import type * as Gen from '../gen/app/types.gen.ts';
+import { SiteOperationResultShape } from '../gen/app/shapes.gen.ts';
+import type { Immutable } from '../internal/immutable.ts';
 import { type OperationScope, shareScopes, sharedScopes } from '../internal/operationScopes.ts';
 
 /* 公開の SDK のエントリポイント site/operations: 処理している呼び出しの操作を、引数で渡さずに使う
@@ -25,15 +28,40 @@ const guarded = (scope: Scope): CodeOperations => Object.freeze({
   log: async (level: 'info' | 'warn' | 'error', message: string) => openOf(scope).log(level, message),
 });
 
-/**
- * 処理している呼び出しの操作
- * @throws Error `operations_outside_call`（処理の外）、OperationError `closed`（呼び出しの終わりの後）
- */
-export function operations(): CodeOperations {
+/** JSON の結果を返すサイトの操作の名前（文書の SiteOperationResult） */
+export type SiteCallName = Gen.SiteOperationResult['name'];
+/** サイトの操作の入力（文書の SiteOperationCall） */
+export type SiteOperationInput<N extends Gen.SiteOperationCall['name']> = Immutable<Extract<Gen.SiteOperationCall, { name: N }>['input']>;
+/** サイトの操作の結果（文書の SiteOperationResult） */
+export type SiteOperationOutput<N extends SiteCallName> = Immutable<Extract<Gen.SiteOperationResult, { name: N }>['result']>;
+
+/** 処理している呼び出しの操作（call は操作の名前から、文書の入力と結果の型） */
+export type SiteOperations = Omit<CodeOperations, 'call'> & Readonly<{ call: <N extends SiteCallName>(name: N, input: SiteOperationInput<N>) => Promise<SiteOperationOutput<N>> }>;
+
+const isResultOf = <N extends SiteCallName>(name: N, value: unknown): value is Readonly<{ name: N; result: SiteOperationOutput<N> }> => SiteOperationResultShape.is(value) && value.name === name;
+
+const currentOperations = (): CodeOperations => {
   const scope = scopes.getStore();
   if (!scope) throw new Error('operations_outside_call');
   openOf(scope);
   return guarded(scope);
+};
+
+/**
+ * 処理している呼び出しの操作
+ * @throws Error `operations_outside_call`（処理の外）、OperationError `closed`（呼び出しの終わりの後）、
+ *   Error `operation_result_unexpected`（call の結果が文書の SiteOperationResult の形でない）
+ */
+export function operations(): SiteOperations {
+  const given = currentOperations();
+  return Object.freeze({
+    ...given,
+    call: async <N extends SiteCallName>(name: N, input: SiteOperationInput<N>): Promise<SiteOperationOutput<N>> => {
+      const answer = { name, result: await given.call(name, input) };
+      if (!isResultOf(name, answer)) throw new Error('operation_result_unexpected');
+      return answer.result;
+    },
+  });
 }
 
 /** 本文の終わり、打ち切り、失敗のどれかで1回だけ end を呼ぶ応答（本文のない応答はすぐに呼ぶ） */
@@ -82,10 +110,10 @@ export async function provideOperations<T>(given: CodeOperations, work: () => T 
 export function withOperations(handlers: CodeHandlers): CodeHandlers {
   const { request, event, check, schedule } = handlers;
   return {
-    request: request && ((call, given) => provideOperations(given, () => request(call, operations()))),
-    event: event && ((call, given) => provideOperations(given, () => event(call, operations()))),
-    check: check && ((call, given) => provideOperations(given, () => check(call, operations()))),
-    schedule: schedule && ((call, given) => provideOperations(given, () => schedule(call, operations()))),
+    request: request && ((call, given) => provideOperations(given, () => request(call, currentOperations()))),
+    event: event && ((call, given) => provideOperations(given, () => event(call, currentOperations()))),
+    check: check && ((call, given) => provideOperations(given, () => check(call, currentOperations()))),
+    schedule: schedule && ((call, given) => provideOperations(given, () => schedule(call, currentOperations()))),
   };
 }
 
