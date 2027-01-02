@@ -815,6 +815,17 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(thrown(() => appServerCode(server(() => ({ aggregates: { daily_views: aggregate } as AppServerParts['aggregates'] }))))).toMatchObject({ message: 'code_aggregate_undeclared: daily_views', target: 'daily_views' });
   });
 
+  test('集計の全体の作り直しの名前 @full:<名前> の呼び出しで、そのコレクションの rebuild を full で1回呼び、集計のコレクションでない名前は失敗すること', async () => {
+    const extents: unknown[] = [];
+    const collections = [{ name: 'daily_views', label: 'd', kind: 'aggregate', fields: [] }] as const;
+    const code = appServerCode(server(() => ({ aggregates: { daily_views: { label: 'a', rebuild: async (_scope: AppScope, extent: unknown) => (extents.push(extent), 3) } } }), { manifest: { collections } }));
+    expect(await code({ trigger: 'schedule', name: '@full:daily_views', scheduled_at: 't' }, recorder().ops)).toEqual({ ok: true });
+    expect(extents).toEqual(['full']);
+    await expect(code({ trigger: 'schedule', name: '@full:other', scheduled_at: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
+    await expect(code({ trigger: 'schedule', name: '@full:', scheduled_at: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
+    expect(extents).toEqual(['full']);
+  });
+
   test('組み立てで site と settings を読むアプリは、呼び出しごとにプロジェクトとインストールの設定値を引いて組み立てること', async () => {
     const answer = (_m: string, path: string) => (path === '/settings/general' ? json(GENERAL) : json({ id: 'i1', settings: { label: 'saved' } }));
     const settings = { parse: (input: Readonly<Record<string, unknown>>) => ({ label: String(input.label ?? 'default') }) };

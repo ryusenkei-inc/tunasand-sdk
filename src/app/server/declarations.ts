@@ -369,6 +369,7 @@ export type AppStep = Step;
  * - コアが定期（recent、間隔はコアの1か所の定数）と、管理者の手動・環境のコピーの後（full）に実行する
  * - 何度流しても同じ結果にする。戻り値は書いた行の数、元のデータの接続がなければ null（未実行）
  * - 読む量が元のデータの量で伸びるため、処理は step の手順の並びで書く。full は長い処理として手順ごとに保存しながら進む
+ * - ホスティングするアプリは、recent を種類 schedule の名前 aggregate-<名前>、full を名前 @full:<名前> の1回の呼び出しで流し、手順はその呼び出しの中で進める
  */
 export type AggregateRebuild = Readonly<{
   label: string;

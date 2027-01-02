@@ -81,7 +81,7 @@ import type {
      inboundDispatch と externalKeyCheck（種類 request の publisher。組み立てを通さずに呼ぶ。形は appCalls.ts）
      sitePages（種類 request の page。キーはマニフェストの site_pages の path で、メソッドの処理を呼び、メソッドがなければ405。appScope はインストールで、defer は渡さない）
      recordListValues（種類 request。キーはマニフェストの list_values の key で、そのルートの処理。行は呼んだ人の資格で読み直す）
-     aggregates（種類 schedule。キーはマニフェストの集計のコレクションの名前で、schedules の aggregate-<名前>（定義が足す）の呼び出しで直近 recent を作り直す。全体 full の作り直しは呼び出しの種類にないので組まない）
+     aggregates（種類 schedule。キーはマニフェストの集計のコレクションの名前で、schedules の aggregate-<名前>（定義が足す）の呼び出しで直近 recent を、名前 @full:<名前> の呼び出しで全体 full を作り直す）
      onSchedule（種類 schedule の名前 @wake。コアが schedule.wakeAt の予定の時刻に呼ぶ）
      preview（種類 request の preview。マニフェストの event_preview と一致する。コアは読み取りだけで呼び、答えは AppEventEffect の配列）
      indicators（種類 request。キーはマニフェストの route の指標の名前で、そのルートの処理。期間の受け方は同梱の指標の経路と同じ）
@@ -984,6 +984,9 @@ const PARTS: readonly (keyof AppServerParts)[] = ['saveChecks', 'routes', 'deliv
 /** 予定の時刻（schedule.wakeAt）に onSchedule を呼ぶ種類 schedule の名前（コアの APP_WAKE_SCHEDULE。定期の処理の名前の形の外） */
 const APP_WAKE_SCHEDULE = '@wake';
 
+/** 集計のコレクションの全体 full の作り直しの種類 schedule の名前（コアの aggregateFullScheduleOf。定期の処理の名前の形の外） */
+const aggregateFullScheduleOf = (collection: string): string => `@full:${collection}`;
+
 /** ホスティングするアプリのコードが on で AppEvent の形（HostedAppEvent）で受ける種類（コアの受け手 apps.on が配る種類） */
 const HOSTED_EVENT_SHAPES: readonly AppEventName[] = ['form.submitted', 'end_user.created', 'end_user.status_changed', 'end_user.deleted', 'end_user.merged', 'end_user.email_confirmation_requested', 'import.completed', 'label.attached', 'label.detached', 'activity.occurred', 'activity.rescheduled', 'activity.retracted', 'message.received', 'message.media_ready', 'calendar.event_changed', 'calendar.channel_state_changed', 'search.channel_state_changed', 'transcription.completed', 'image_generation.completed', 'speech_synthesis.completed', 'payment.recorded'];
 
@@ -1092,7 +1095,7 @@ async function deliveredTo<T extends AppEventName>(on: AppEventHandlers, scope: 
 /** 手順をその場で進める（集計の作り直しの手順。定期の呼び出しの中で終える） */
 const directStep: AppStep = { do: (_name, run) => run(), sleep: (_name, ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
 
-/** 定期で流す処理（マニフェストの schedules の名前ごと。一度だけの移行の処理は流さない。集計は直近の作り直しを流す） */
+/** 種類 schedule の名前で流す処理（マニフェストの schedules の名前ごと。一度だけの移行の処理は流さない。集計は aggregate-<名前> で直近、@full:<名前> で全体の作り直しを流す） */
 type ScheduledRun = Readonly<{ name: string; run: (scope: AppScope) => Promise<unknown> }>;
 
 /** 公開の前の検査で、段とコレクションが合う規則の問題（コレクションはインストールが読めるスキーマの定義と、その resolved_collections） */
@@ -1292,6 +1295,7 @@ function assembledOf<S>(app: AppDefinition<S>, parts: AppServerParts): Assembled
     runs: [
       ...jobSchedules.map((name): ScheduledRun => ({ name, run: (scope) => jobs[name]!.run(scope) })),
       ...aggregateCollections.map((collection): ScheduledRun => ({ name: aggregateScheduleNameOf(collection), run: (scope) => aggregates[collection]!.rebuild(scope, 'recent', directStep) })),
+      ...aggregateCollections.map((collection): ScheduledRun => ({ name: aggregateFullScheduleOf(collection), run: (scope) => aggregates[collection]!.rebuild(scope, 'full', directStep) })),
     ],
   };
 }
