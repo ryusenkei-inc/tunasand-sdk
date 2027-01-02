@@ -180,15 +180,16 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   });
 
   /** 公開の API を答えの関数で返す操作（呼んだメソッド、パス、本文を記録する） */
-  const recorder = (answer: (method: string, path: string) => Response = () => json({})) => {
+  const recorder = (answer: (method: string, path: string, body: unknown) => Response = () => json({})) => {
     const sent: unknown[] = [];
     const keys: (string | null)[] = [];
     const ops = {
       open: async (name: string, given: { method: string; path: string; headers: [string, string][]; body: string | null }) => {
         expect(name).toBe('api');
-        sent.push([given.method, given.path, given.body === null ? null : JSON.parse(given.body)]);
+        const body: unknown = given.body === null ? null : JSON.parse(given.body);
+        sent.push([given.method, given.path, body]);
         keys.push(given.headers.find(([h]) => h === 'idempotency-key')?.[1] ?? null);
-        return answer(given.method, given.path);
+        return answer(given.method, given.path, body);
       },
       fetch: async () => new Response('egress'),
     } as unknown as CodeOperations;
@@ -283,25 +284,44 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     expect(ensured.sent).toEqual([['POST', '/end-users:ensure', { ...issuer, subject: 's1', entry: { trigger: 'line', event_id: 'ev-1' } }]]);
   });
 
-  test('files の読み取りと署名をレコードの項目が指すファイルのルートに、resolveSlugs をスラッグの絞り込みの一覧に組むこと', async () => {
-    const NEWS = '01900000-0000-7000-8000-000000000002';
+  test('files の読み取りと署名をレコードの項目が指すファイルのルートに組むこと', async () => {
     const answers: Readonly<Record<string, Response>> = {
       '/app/collections/lesson': json({ id: COLLECTION, slug: 'c', fields: { body: 'body_key' } }),
       [`/collections/${COLLECTION}/records/r1?perspective=latest&fields=body_key`]: json({ _id: 'r1', body_key: { id: 'f1' } }),
       [`/files/f1/content?collection=${COLLECTION}&record=r1&field=body_key`]: new Response('中身'),
       '/files/f1:sign': json({ url: 'https://media.example/f1' }),
-      '/schema': json(schemaOf([{ id: NEWS, slug: 'news' }])),
-      [`/collections/${NEWS}/records?filter%5B_slug%5D%5Bin%5D=a&filter%5B_slug%5D%5Bin%5D=b&perspective=latest&fields=_id%2C_slug&limit=100`]: page([{ _id: 'r1', _slug: 'a' }]),
     };
     const { ops, sent } = recorder((_m, path) => answers[path]?.clone() ?? new Response(null, { status: 404 }));
     const holder = { collection: 'lesson', record: 'r1', field: 'body' };
-    const results = await inRun(async ({ files, resolveSlugs }, scope) => {
+    const results = await inRun(async ({ files }, scope) => {
       const read = await files.read(scope, holder);
-      return [read.ok && (await read.value?.text()), await files.sign(scope, { ...holder, file: 'f1' }, { expires_in_sec: 60 }), await resolveSlugs(scope, 'news', ['a', 'b', 'a']), await resolveSlugs(scope, 'missing', ['a'])];
+      return [read.ok && (await read.value?.text()), await files.sign(scope, { ...holder, file: 'f1' }, { expires_in_sec: 60 })];
     }, ops);
-    expect(results).toEqual(['中身', { ok: true, value: 'https://media.example/f1' }, { collection: NEWS, ids: { a: 'r1' } }, null]);
+    expect(results).toEqual(['中身', { ok: true, value: 'https://media.example/f1' }]);
     expect(sent).toContainEqual(['POST', '/files/f1:sign', { collection: COLLECTION, record: 'r1', field: 'body_key', expires_in_sec: 60 }]);
     await expect(inRun(({ files }, scope) => files.sign(scope, { ...holder, field: 'other', file: 'f1' }), ops)).rejects.toThrow('app_collection_undeclared');
+  });
+
+  test('resolveSlugs は /schema を読まずに POST /app/slugs:resolve を100件ごとに呼び、能力のないインストールでも配信するコレクションのスラッグを id に解き、配信しないコレクションは null にすること', async () => {
+    const ARTICLE = '01900000-0000-7000-8000-000000000003';
+    const recordOfSlug: Readonly<Record<string, string>> = { a: 'r1', b: 'r2' };
+    const resolveBody = z.object({ collection: z.string(), slugs: z.array(z.string()) });
+    const { ops, sent } = recorder((method, path, body) => {
+      if (path === '/schema') return json(schemaOf([]));
+      if (method !== 'POST' || path !== '/app/slugs:resolve') return new Response(null, { status: 404 });
+      const { collection, slugs } = resolveBody.parse(body);
+      if (collection !== 'article' && collection !== ARTICLE) return json({ resolved: null });
+      return json({ resolved: { collection: ARTICLE, ids: Object.fromEntries(slugs.flatMap((slug) => { const id = recordOfSlug[slug]; return id === undefined ? [] : [[slug, id]]; })) } });
+    });
+    const many = [...Array.from({ length: 100 }, (_, i) => `s${i}`), 'b'];
+    const results = await inRun(async ({ resolveSlugs }, scope) => [await resolveSlugs(scope, 'article', ['a', 'gone', 'a']), await resolveSlugs(scope, 'private', ['a']), await resolveSlugs(scope, ARTICLE, many)], ops);
+    expect(results).toEqual([{ collection: ARTICLE, ids: { a: 'r1' } }, null, { collection: ARTICLE, ids: { b: 'r2' } }]);
+    expect(sent).toEqual([
+      ['POST', '/app/slugs:resolve', { collection: 'article', slugs: ['a', 'gone'] }],
+      ['POST', '/app/slugs:resolve', { collection: 'private', slugs: ['a'] }],
+      ['POST', '/app/slugs:resolve', { collection: ARTICLE, slugs: many.slice(0, 100) }],
+      ['POST', '/app/slugs:resolve', { collection: ARTICLE, slugs: ['b'] }],
+    ]);
   });
 
   test('organization は GET /organization の組織を返すこと', async () => {

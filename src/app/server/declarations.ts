@@ -890,7 +890,7 @@ export type ReadableSchema = Readonly<{ schema: CollectionSchema; resolved_colle
  * - boundCollectionOf: ほかの同梱のアプリ（app はアプリの id）がマニフェストのコレクションの名前に結んだコレクションの id
  *   入っていない、結んでいない、今のスキーマにない、プロジェクトの文脈の外（規則の scope）なら null。値は読めず、読むのは能力の範囲だけ
  * - resolveSlugs: 配信するコレクションのスラッグか id と、レコードのスラッグを id に
- *   配信の API が出す値だけを返し、配信しないコレクションは null
+ *   能力の宣言を求めない。配信の API が出す値だけを返し、配信しないコレクションは null
  * - connection: 外部の接続の読み込み元（この環境で接続していなければ null。接続の状態はコアがこの環境の読み込み元の有無で決める）
  * - readableSchema: 今のコンテンツスキーマのうち、アプリが読めるコレクションと、その resolved_collections（ReadableSchema。結び付いたコレクションと、マニフェストの capabilities の能力で読むコレクション）
  *   能力で読むコレクションは、records の口に名前の代わりにコレクションの id を渡して読む

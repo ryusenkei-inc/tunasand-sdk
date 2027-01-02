@@ -15,7 +15,7 @@ import { API_BASE } from '../../internal/apiBase.ts';
 import { isRecord, isTextOrNull } from '../../internal/guards.ts';
 import { type Guard, type Shape, shapedOf } from '../../internal/shape.ts';
 import { AggregateValuesShape, AppEventPreviewShape, AppMailDomainShape, AppNotifyResultShape, AppPortFailureShape, AppRecordIntakeShape, AppRecordSavedShape, CalendarBusyShape, CalendarFailureKindShape, CalendarListingShape, CalendarWriteShape, ChannelModeShape, EntitlementSavedDataShape, MessageReadResultShape, MessageSendResultShape, PublishCheckRequestShape, ReflectionResultShape, SaveCheckRequestShape, SearchFailureKindShape, SearchInspectionShape, SearchPerformanceReadingShape, SearchPropertiesReadingShape } from '../../gen/app/shapes.gen.ts';
-import { AttachLabelResponseShape, BatchDeleteAppCalendarEventsResponseShape, BatchResolveActionItemsResponseShape, CheckEventsResponseShape, CheckoutPaymentsResponseShape, CompleteAppIdentifyTicketsResponseShape, ConfirmEmailConfirmationResponseShape, ConfirmPaymentsResponseShape, CountEndUsersResponseShape, CreateCollectionRecordResponseShape, CreateCollectionRecordsLinkedResponseShape, CreateEndUserEntitlementResponseShape, DetachLabelResponseShape, EndEndUserEntitlementResponseShape, EnsureEndUsersResponseShape, EraseEndUserResponseShape, GetAppCollectionResponseShape, GetAppResponseShape, GetAppStateResponseShape, GetAppViewsDailyResponseShape, GetAppVisibleRecordsResponseShape, GetChannelResponseShape, GetCollectionRecordResponseShape, GetEndUserResponseShape, GetGeneralSettingsResponseShape, GetOrganizationResponseShape, GetPlatformFeeResponseShape, GetSchemaResponseShape, HoldCollectionRecordResponseShape, IssueEmailConfirmationsResponseShape, ListAppConnectionsResponseShape, ListChannelsResponseShape, ListCollectionRecordsResponseShape, ListEndUserEntitlementsResponseShape, ListEndUserIdentitiesResponseShape, ListEndUserSubscriptionsResponseShape, ListOffersResponseShape, ListPaymentRecordsResponseShape, ListSitesResponseShape, LookupAppIdentifyTicketsResponseShape, OpenPaymentsPortalResponseShape, QueryEndUsersResponseShape, RebuildCollectionRecordsResponseShape, RecordAppViewsResponseShape, RedeemAppIdentifyTicketsResponseShape, RejectAppIdentifyTicketsResponseShape, RollupCollectionRecordsResponseShape, SendAppMailResponseShape, SignFileResponseShape, StartAppIdentifyTicketsResponseShape, SwitchPaymentsPlanResponseShape, UpdateEndUserEntitlementResponseShape } from '../../gen/workspace/shapes.gen.ts';
+import { AttachLabelResponseShape, BatchDeleteAppCalendarEventsResponseShape, BatchResolveActionItemsResponseShape, CheckEventsResponseShape, CheckoutPaymentsResponseShape, CompleteAppIdentifyTicketsResponseShape, ConfirmEmailConfirmationResponseShape, ConfirmPaymentsResponseShape, CountEndUsersResponseShape, CreateCollectionRecordResponseShape, CreateCollectionRecordsLinkedResponseShape, CreateEndUserEntitlementResponseShape, DetachLabelResponseShape, EndEndUserEntitlementResponseShape, EnsureEndUsersResponseShape, EraseEndUserResponseShape, GetAppCollectionResponseShape, GetAppResponseShape, GetAppStateResponseShape, GetAppViewsDailyResponseShape, GetAppVisibleRecordsResponseShape, GetChannelResponseShape, GetCollectionRecordResponseShape, GetEndUserResponseShape, GetGeneralSettingsResponseShape, GetOrganizationResponseShape, GetPlatformFeeResponseShape, GetSchemaResponseShape, HoldCollectionRecordResponseShape, IssueEmailConfirmationsResponseShape, ListAppConnectionsResponseShape, ListChannelsResponseShape, ListCollectionRecordsResponseShape, ListEndUserEntitlementsResponseShape, ListEndUserIdentitiesResponseShape, ListEndUserSubscriptionsResponseShape, ListOffersResponseShape, ListPaymentRecordsResponseShape, ListSitesResponseShape, LookupAppIdentifyTicketsResponseShape, OpenPaymentsPortalResponseShape, QueryEndUsersResponseShape, RebuildCollectionRecordsResponseShape, RecordAppViewsResponseShape, RedeemAppIdentifyTicketsResponseShape, RejectAppIdentifyTicketsResponseShape, ResolveAppSlugsResponseShape, RollupCollectionRecordsResponseShape, SendAppMailResponseShape, SignFileResponseShape, StartAppIdentifyTicketsResponseShape, SwitchPaymentsPlanResponseShape, UpdateEndUserEntitlementResponseShape } from '../../gen/workspace/shapes.gen.ts';
 import { heldEventOf } from './heldEvent.ts';
 import { newAppScope } from './scope.ts';
 import { plainDateOf, utcTextOf } from '../../internal/temporal.ts';
@@ -58,7 +58,7 @@ import type {
    - 組んだ口: records（list、get、getMany、query、find、create、createLinked、update、delete、intake、collectionId、bound、rollup、rebuild）、collections、region（GET /settings/general）、organization（GET /organization）、readableSchema（GET /schema）、endUsers（/end-users と /labels。主体はインストール）、notify（/action-items と /inbox-items）、resolveNotices、settingsOf、egress（操作 fetch）
      records はマニフェストの名前を GET /app/collections/{name} で環境の ID とフィールドの key に解き、/collections/{ID}/records を最新の版で読み書きする（書き込みの条件は _when、作成の日時は _created_at）
      identify（/app/identify-tickets）、schedule（wakeAt は /app/schedule:set）
-     files（read はレコードの項目が指すファイルの GET /files/{file}/content、sign は /files/{file}:sign）、resolveSlugs（一覧の filter[_slug][in]）、events（holds と times は /events:check）
+     files（read はレコードの項目が指すファイルの GET /files/{file}/content、sign は /files/{file}:sign）、resolveSlugs（/app/slugs:resolve）、events（holds と times は /events:check）
      views（record は /app/views:record。閲覧者はコアが公開の API の経路の要求から決める）、connection（GET /app/connections で接続していれば読み込み元。analytics-engine の daily は /app/views/daily）
      state（get、getMany、set、delete は /app/state。hold と release は公開の API のレコードの :hold と :release で、経路を呼んだ人のない呼び出しは拒否）
      payments のエンドユーザーの代理の操作（/offers、/payment-records、/end-users/{ID}/subscriptions、/payments:*。本人は deliveryRoutes の文脈の scope の本人で、本人のない scope は forbidden）
@@ -905,21 +905,15 @@ async function visibleOf(scope: AppScope, collection: string, ids: readonly stri
   return res.ok ? (await bodyOf(GetAppVisibleRecordsResponseShape)(res)).visible : apiFailed(res);
 }
 
-/** 配信するコレクション（スラッグか ID）のレコードのスラッグの id（配信の一覧の filter[_slug][in]。配信しないコレクションは null） */
+/** 配信するコレクション（スラッグか ID）のレコードのスラッグの id（POST /app/slugs:resolve を100件ずつ。能力の宣言を求めない。配信しないコレクションは null） */
 async function resolveSlugsOf(scope: AppScope, collection: string, slugs: readonly string[]): Promise<ResolvedSlugs | null> {
-  const id = COLLECTION_ID.test(collection) ? collection : (await schemaOf(callOf(scope))).schema.collections.find((c) => c.slug === collection)?.id;
-  if (id === undefined) return null;
-  const ids: Record<string, string> = {};
   const unique = [...new Set(slugs)];
-  const chunks = unique.length ? Array.from({ length: Math.ceil(unique.length / IDS_MAX) }, (_, i) => unique.slice(i * IDS_MAX, (i + 1) * IDS_MAX)) : [[]];
-  for (const chunk of chunks) {
-    const query = new URLSearchParams([...chunk.map((slug) => ['filter[_slug][in]', slug]), ['perspective', 'latest'], ['fields', '_id,_slug'], ['limit', String(PAGE_MAX)]]);
-    const res = await api(callOf(scope), 'GET', `/collections/${encodeURIComponent(id)}/records?${query}`);
-    if (res.status === 403 || res.status === 404) return null;
-    if (!res.ok) return apiFailed(res);
-    for (const r of (await bodyOf(ListCollectionRecordsResponseShape)(res)).data) if (r._slug !== undefined && chunk.includes(r._slug)) ids[r._slug] = r._id;
-  }
-  return { collection: id, ids };
+  const res = await api(callOf(scope), 'POST', '/app/slugs:resolve', { collection, slugs: unique.slice(0, IDS_MAX) });
+  if (!res.ok) return apiFailed(res);
+  const { resolved } = await bodyOf(ResolveAppSlugsResponseShape)(res);
+  if (resolved === null || unique.length <= IDS_MAX) return resolved;
+  const rest = await resolveSlugsOf(scope, resolved.collection, unique.slice(IDS_MAX));
+  return rest && { collection: resolved.collection, ids: { ...resolved.ids, ...rest.ids } };
 }
 
 /** 通知（対応するまで残る通知は要対応の項目、ほかは受信箱。対象のコレクションは環境の ID） */
