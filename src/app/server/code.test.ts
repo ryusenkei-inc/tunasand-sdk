@@ -36,7 +36,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
       expect([name, given.method]).toEqual(['api', 'GET']);
       paths.push(given.path);
       return routes[given.path]?.clone() ?? new Response(null, { status: 404 });
-    } } as unknown as CodeOperations;
+    }, log: async () => {} } as unknown as CodeOperations;
     return { ops, paths };
   };
   /** 投げた例外（投げなければ undefined） */
@@ -183,6 +183,7 @@ describe('同梱のアプリの形のサーバーの変換', () => {
   const recorder = (answer: (method: string, path: string, body: unknown) => Response = () => json({})) => {
     const sent: unknown[] = [];
     const keys: (string | null)[] = [];
+    const logs: [string, string][] = [];
     const ops = {
       open: async (name: string, given: { method: string; path: string; headers: [string, string][]; body: string | null }) => {
         expect(name).toBe('api');
@@ -192,8 +193,9 @@ describe('同梱のアプリの形のサーバーの変換', () => {
         return answer(given.method, given.path, body);
       },
       fetch: async () => new Response('egress'),
+      log: async (level: string, message: string) => void logs.push([level, message]),
     } as unknown as CodeOperations;
-    return { ops, sent, keys };
+    return { ops, sent, keys, logs };
   };
   type Ctx = Parameters<AppServer['create']>[0];
   /** 定期の処理の呼び出しの中で口を使う（結果を返す） */
@@ -824,6 +826,16 @@ describe('同梱のアプリの形のサーバーの変換', () => {
     await expect(code({ trigger: 'schedule', name: '@full:other', scheduled_at: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
     await expect(code({ trigger: 'schedule', name: '@full:', scheduled_at: 't' }, recorder().ops)).rejects.toThrow('code_trigger_unregistered');
     expect(extents).toEqual(['full']);
+  });
+
+  test('種類 schedule の処理の戻り値を実行のログに info で残し、書いた行の数は count、null は skipped と書くこと', async () => {
+    const counts = [3, null];
+    const collections = [{ name: 'daily_views', label: 'd', kind: 'aggregate', fields: [] }] as const;
+    const code = appServerCode(server(() => ({ aggregates: { daily_views: { label: 'a', rebuild: async () => counts.shift() ?? null } } }), { manifest: { collections } }));
+    const { ops, logs } = recorder();
+    await code({ trigger: 'schedule', name: '@full:daily_views', scheduled_at: 't' }, ops);
+    await code({ trigger: 'schedule', name: 'aggregate-daily_views', scheduled_at: 't' }, ops);
+    expect(logs).toEqual([['info', '@full:daily_views: count 3'], ['info', 'aggregate-daily_views: skipped']]);
   });
 
   test('組み立てで site と settings を読むアプリは、呼び出しごとにプロジェクトとインストールの設定値を引いて組み立てること', async () => {

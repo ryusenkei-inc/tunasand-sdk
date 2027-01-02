@@ -72,7 +72,7 @@ import type {
    - 組んだ部品: saveChecks（種類 check の save_check。キーはマニフェストの checks の save_check のコレクションの名前。答えの values は検査が変えた項目だけ）、
      rules（種類 check の publish_check。キーはコレクション。段とコレクションが合う規則の問題。名前のキーはマニフェストの checks にそのコレクションの publish_check の宣言が要る）、
      publishChecks（種類 check の publish_check。キーはマニフェストの publish_checks の ID。段が合い、読めるコレクションが publish_checks に宣言した検査の問題を rules の問題に続ける）、
-     routes（種類 request。定義の routes の名前の処理）、deliveryRoutes（種類 request の delivery。定義の deliveryRoutes の名前の処理）、jobs（種類 schedule。キーはマニフェストの schedules の名前）
+     routes（種類 request。定義の routes の名前の処理）、deliveryRoutes（種類 request の delivery。定義の deliveryRoutes の名前の処理）、jobs（種類 schedule。キーはマニフェストの schedules の名前。jobs と aggregates の戻り値の件数は、実行のログに info で書き、null は skipped と書く）
      経路の入力（routes と deliveryRoutes）: 処理の前に宣言の query と本文の zod で検査し、誤りは invalid_input の400（issues の path は query か body から）。壊れた JSON の本文は body_not_json
      on の record.saved（種類 event。HostedRecordSaved を AppEvent にし、declared の1件ごとに呼ぶ。空なら declared を null で1回）と entitlement.saved（HostedEntitlementSaved を AppEvent に）
      on のほかの種類（種類 event。HOSTED_EVENT_SHAPES。HostedAppEvent を AppEvent にして1回呼ぶ）
@@ -1096,7 +1096,7 @@ async function deliveredTo<T extends AppEventName>(on: AppEventHandlers, scope: 
 const directStep: AppStep = { do: (_name, run) => run(), sleep: (_name, ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
 
 /** 種類 schedule の名前で流す処理（マニフェストの schedules の名前ごと。一度だけの移行の処理は流さない。集計は aggregate-<名前> で直近、@full:<名前> で全体の作り直しを流す） */
-type ScheduledRun = Readonly<{ name: string; run: (scope: AppScope) => Promise<unknown> }>;
+type ScheduledRun = Readonly<{ name: string; run: (scope: AppScope) => Promise<number | null> }>;
 
 /** 公開の前の検査で、段とコレクションが合う規則の問題（コレクションはインストールが読めるスキーマの定義と、その resolved_collections） */
 async function ruleProblemsOf(scope: AppScope, parts: AppServerParts, input: PublishCheckRequest): Promise<readonly Problem[]> {
@@ -1467,7 +1467,8 @@ export function appServerCode(server: Server): CodeHandler {
       }
       const run = (await parts(operations)).runs.find((r) => r.name === name);
       if (!run) throw new Error('code_trigger_unregistered');
-      await run.run(scopeOf(manifest, operations));
+      const count = await run.run(scopeOf(manifest, operations));
+      await operations.log('info', `${name}: ${count === null ? 'skipped' : `count ${count}`}`);
       return { ok: true };
     },
     check: async ({ input }: CodeCheck, operations) => checkAnswerOf(await parts(operations), scopeOf(manifest, operations), checkRequestOf(input)),
