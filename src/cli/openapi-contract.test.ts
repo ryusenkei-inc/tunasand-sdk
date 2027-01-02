@@ -332,6 +332,23 @@ describe('tunasand login、project、app と文書', () => {
     expect(problems).toEqual([]);
   });
 
+  it('テンプレートのディレクトリの publish が、create_organization_template の本文と応答の形に合うこと', async () => {
+    const { dir, env } = signedIn();
+    const document = {
+      id: '1f48896a-ab43-4d20-9175-7902599a0c9f', slug: 'media', version: 1, name: 'Webメディア', description: '記事を書き、公開の前に担当者が確認します。',
+      apps: { 'tunasand:articles': {}, 'tunasand:review': {} },
+      roles: [{ id: 'writer', label: 'ライター', permissions: { 'tunasand:articles:articles': { create: 'all', update: 'own' } }, display: { suites: ['app:tunasand:articles'] } }],
+    };
+    written(dir, 'template.json', document);
+    const { fetcher, calls, problems } = documented(DOCUMENTS, serve({
+      [`POST /v0/organizations/${ORG}/templates`]: () => reply({ id: document.id, slug: document.slug, version: document.version, published: true }, 201),
+    }));
+    vi.spyOn(terminal, 'out').mockImplementation(() => undefined);
+    expect(await runLoginCli('publish', ['--org', ORG, '--dir', dir, '--json'], env, fetcher)).toBe(LOGIN_EXIT_CODES.ok);
+    expect(calls).toEqual(['create_organization_template']);
+    expect(problems).toEqual([]);
+  });
+
   it('app secret の list と set と delete が、持ち主の秘密値と接続のクライアントの操作で、値を出さないこと', async () => {
     const { dir, env } = signedIn();
     const file = written(dir, '.env', 'STRIPE_SECRET_KEY=publisher_0123456789wxyz\nSTRIPE_PUBLISHABLE_KEY=pk_test_cli\nCLIENT_ID=client-id\nCLIENT_SECRET=client-secret-value\n');

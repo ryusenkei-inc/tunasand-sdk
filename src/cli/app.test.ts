@@ -28,6 +28,8 @@ const server: AppServer<typeof app> = { app, create: () => ({ ${handlers} }) };
 export default server;
 `;
 const appFiles = (manifest: unknown, routes?: string) => ({ 'src/index.ts': declarationOf(manifest, routes), 'src/hosted.ts': hostedOf(routes ? HANDLERS : '') });
+/** テンプレートの文書（公開の経路の本文の形） */
+const TEMPLATE = { id: '1f48896a-ab43-4d20-9175-7902599a0c9f', slug: 'standard', version: 2, name: '基本の構成', description: '標準の機能だけで始めます。', apps: { 'tunasand:forms': {} } };
 const SCREENS = `import { startRemoteScreens } from '@tunasand/sdk/app/screen';
 void startRemoteScreens({ 'page:home': () => null });
 `;
@@ -204,6 +206,23 @@ describe('tunasand check', () => {
   it('--manifestのファイルだけを検査すること', async () => {
     put({ 'site/tunasand-app.json': JSON.stringify({ $schema: './node_modules/@tunasand/spec/schemas/tunasand-app.schema.json', manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト' } }) });
     expect(await check('--manifest', join(dir, 'site', 'tunasand-app.json'))).toBe(0);
+  });
+
+  it('template.jsonのあるディレクトリは、dist/なしで文書の形だけを検査して通すこと', async () => {
+    put({ 'template.json': JSON.stringify(TEMPLATE) });
+    expect(await check()).toBe(0);
+    expect(lines).toEqual([`checked: ${join(dir, 'template.json')}`]);
+  });
+
+  it('形の違うテンプレートの文書を箇所つきで拒み、読めない文書はtemplate_unreadableで止まること', async () => {
+    const file = join(dir, 'template.json');
+    put({ 'template.json': JSON.stringify({ ...TEMPLATE, version: 0, apps: { articles: {} }, extra: true }) });
+    expect(await check()).toBe(2);
+    expect(lines).toEqual(expect.arrayContaining([expect.stringContaining(`${file}: /extra (additionalProperties`), expect.stringContaining(`${file}: /version (minimum`), expect.stringContaining(`${file}: /apps (pattern`)]));
+    lines.length = 0;
+    put({ 'template.json': '{' });
+    expect(await check()).toBe(1);
+    expect(lines).toEqual([`template_unreadable: ${file}`]);
   });
 
   it.each([[['--unknown', 'x']], [['--dir']], [['--dir', 'a', '--dir', 'b']]])('引数 %j は使い方を出して終わること', async (argv) => {
