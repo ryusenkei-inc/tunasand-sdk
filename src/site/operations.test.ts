@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { codeErrorOf, type CodeHandlers, type CodeOperations, defineCode } from '../app/code.ts';
-import { operations, provideOperations, scopedValue, withOperations } from './operations.ts';
+import { operations, provideOperations, scopedValue, type SiteOperations, withOperations } from './operations.ts';
 
-/** 名前を返すだけの操作 */
+/** 受けた呼び出しを記録し、site.values.get の形で呼び出しの主を返す操作 */
+const received: unknown[] = [];
+const KEY = { key: 'k' };
 const named = (who: string): CodeOperations => ({
-  call: async (name, input) => ({ who, name, input }),
+  call: async (name, input) => (received.push([who, name, input]), { value: who }),
   open: async (name) => new Response(`${who}:${name}`),
   fetch: async (input) => new Response(`${who}:${String(input)}`),
   log: async () => {},
@@ -21,7 +23,8 @@ describe('操作の入口', () => {
     await provideOperations(named('a'), async () => {
       const o = operations();
       expect(Object.isFrozen(o)).toBe(true);
-      expect(await o.call('x', { n: 1 })).toEqual({ who: 'a', name: 'x', input: { n: 1 } });
+      expect(await o.call('site.values.get', KEY)).toEqual({ value: 'a' });
+      expect(received.at(-1)).toEqual(['a', 'site.values.get', KEY]);
       expect(await (await o.open('f')).text()).toBe('a:f');
       expect(await (await o.fetch('https://x.example/')).text()).toBe('a:https://x.example/');
       expect(await o.log('info', 'm')).toBeUndefined();
@@ -32,7 +35,7 @@ describe('操作の入口', () => {
     const handler = defineCode(withOperations({ ...NONE, request: async ({ request: r }) => {
       const wait = Number(new URL(r.url).pathname.slice(1));
       const seen: unknown[] = [];
-      const note = async () => { seen.push(((await operations().call('x')) as { who: string }).who); };
+      const note = async () => { seen.push((await operations().call('site.values.get', KEY)).value); };
       await note();
       await tick(wait);
       await Promise.all([note(), tick(wait).then(note)]);
@@ -53,7 +56,7 @@ describe('操作の入口', () => {
   });
 
   it('本文の終わりの後は、先に取り出した操作も使えない', async () => {
-    let kept!: CodeOperations;
+    let kept!: SiteOperations;
     let later!: Promise<unknown>;
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -63,11 +66,11 @@ describe('操作の入口', () => {
       return new Response('body', { status: 201, headers: { 'x-a': '1' } });
     } }))(request(), named('a'))) as Response;
     expect([response.status, response.headers.get('x-a')]).toEqual([201, '1']);
-    expect(await kept.call('x')).toMatchObject({ who: 'a' });
+    expect(await kept.call('site.values.get', KEY)).toEqual({ value: 'a' });
     expect(await response.text()).toBe('body');
     release();
     expect(await later).toBe('closed');
-    for (const use of [() => kept.call('x'), () => kept.open('x'), () => kept.fetch('https://x.example/'), () => kept.log('info', 'x')]) {
+    for (const use of [() => kept.call('site.values.get', KEY), () => kept.open('x'), () => kept.fetch('https://x.example/'), () => kept.log('info', 'x')]) {
       expect(await closedOf(use)).toBe('closed');
     }
   });
@@ -77,10 +80,10 @@ describe('操作の入口', () => {
     ['本文の失敗', async (r: Response) => { await r.text().catch(() => {}); }, new ReadableStream({ pull: () => { throw new Error('x'); } })],
     ['本文なし', async () => {}, null],
   ])('%s でも閉じる', async (_, finish, body) => {
-    let kept!: CodeOperations;
+    let kept!: SiteOperations;
     const response = await provideOperations(named('a'), () => { kept = operations(); return new Response(body); });
     await finish(response);
-    expect(await closedOf(() => kept.call('x'))).toBe('closed');
+    expect(await closedOf(() => kept.call('site.values.get', KEY))).toBe('closed');
   });
 
   it('本文の失敗を、普通の終わりにしない', async () => {
@@ -96,22 +99,32 @@ describe('操作の入口', () => {
   });
 
   it('例外と、要求のほかの種類の終わりで閉じる', async () => {
-    let kept!: CodeOperations;
+    let kept!: SiteOperations;
     const keep = () => { kept = operations(); };
     await expect(provideOperations(named('a'), () => { keep(); throw new Error('x'); })).rejects.toThrow('x');
-    expect(await closedOf(() => kept.call('x'))).toBe('closed');
-    const seen: CodeOperations[] = [];
+    expect(await closedOf(() => kept.call('site.values.get', KEY))).toBe('closed');
+    const seen: (() => Promise<unknown>)[] = [];
     const handler = defineCode(withOperations({
       request: null,
-      event: async ({ name }, o) => { seen.push(o); return { ok: name === 'n' && Boolean(await operations().call('x')) }; },
-      check: () => { seen.push(operations()); return { issues: [], values: { a: 1 } }; },
-      schedule: () => { seen.push(operations()); return { ok: false }; },
+      event: async ({ name }, o) => { seen.push(() => o.call('x')); return { ok: name === 'n' && Boolean(await operations().call('site.values.get', KEY)) }; },
+      check: () => { const o = operations(); seen.push(() => o.call('site.values.get', KEY)); return { issues: [], values: { a: 1 } }; },
+      schedule: () => { const o = operations(); seen.push(() => o.call('site.values.get', KEY)); return { ok: false }; },
     }));
     expect(await handler({ trigger: 'event', name: 'n', id: 'i', occurred_at: 't', data: 1 }, named('a'))).toEqual({ ok: true });
     expect(await handler({ trigger: 'check', name: 'n', input: 1 }, named('a'))).toEqual({ issues: [], values: { a: 1 } });
     expect(await handler({ trigger: 'schedule', name: 'n', scheduled_at: 't' }, named('a'))).toEqual({ ok: false });
-    for (const o of seen) expect(await closedOf(() => o.call('x'))).toBe('closed');
+    for (const use of seen) expect(await closedOf(use)).toBe('closed');
     expect(seen).toHaveLength(3);
+  });
+
+  it('call は操作の名前から文書の SiteOperationCall の入力と SiteOperationResult の結果の型を返し、結果が文書の形でなければ例外にすること', async () => {
+    const previewing: CodeOperations = { ...named('a'), call: async () => ({ end_user: 'e1' }) };
+    await provideOperations(previewing, async () => {
+      const got = await operations().call('site.preview.end_user', {});
+      expectTypeOf(got).toEqualTypeOf<Readonly<{ end_user: string | null }>>();
+      expect(got).toEqual({ end_user: 'e1' });
+      await expect(operations().call('site.values.get', KEY)).rejects.toThrow('operation_result_unexpected');
+    });
   });
 
   it('受けない種類は、受けないまま', async () => {
@@ -137,7 +150,7 @@ describe('標準の fetch のハンドラー', () => {
   /** 経路の道具（Hono の app.fetch など）の形: Request を受けて Response を返す */
   const app = { fetch: async (r: Request): Promise<Response> => {
     const { pathname } = new URL(r.url);
-    if (pathname === '/api/hello') return Response.json(await operations().call('hello', { body: await r.text() }));
+    if (pathname === '/api/hello') return Response.json(await operations().call('site.values.get', { key: await r.text() }));
     return new Response('not found', { status: 404 });
   } };
   const code = defineCode(withOperations({ ...NONE, request: ({ request: r }) => app.fetch(r) }));
@@ -145,7 +158,8 @@ describe('標準の fetch のハンドラー', () => {
   it('経路と本文と操作が、そのまま動く', async () => {
     const post = new Request('https://site.example/api/hello', { method: 'POST', body: 'hi' });
     const response = (await code({ trigger: 'request', request: post }, named('a'))) as Response;
-    expect(await response.json()).toEqual({ who: 'a', name: 'hello', input: { body: 'hi' } });
+    expect(await response.json()).toEqual({ value: 'a' });
+    expect(received.at(-1)).toEqual(['a', 'site.values.get', { key: 'hi' }]);
     expect(((await code(request('/none'), named('a'))) as Response).status).toBe(404);
   });
 });

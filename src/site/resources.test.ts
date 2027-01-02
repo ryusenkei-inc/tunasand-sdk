@@ -22,9 +22,10 @@ describe('ファイルの読み取りのクライアント', () => {
 describe('画面のトークンの検証のクライアント', () => {
   it('トークンを screen_token.verify に渡し、クレームか null を返す', async () => {
     const seen: unknown[] = [];
-    const verifying: CodeOperations = { ...opened, call: async (name, input) => (seen.push([name, input]), { claims: (input as { token: string }).token === 'good' ? { aud: 'i' } : null }) };
+    const claims = { iss: 'tunasand', aud: 'i', sub: 'u', env: 'e', slot: 's', collection: null, records: [], iat: 1, exp: 2 };
+    const verifying: CodeOperations = { ...opened, call: async (name, input) => (seen.push([name, input]), { claims: (input as { token: string }).token === 'good' ? claims : null }) };
     await provideOperations(verifying, async () => {
-      expect(await verifyScreenToken('good')).toEqual({ aud: 'i' });
+      expect(await verifyScreenToken('good')).toEqual(claims);
       expect(await verifyScreenToken('bad')).toBeNull();
     });
     expect(seen).toEqual([['screen_token.verify', { token: 'good' }], ['screen_token.verify', { token: 'bad' }]]);

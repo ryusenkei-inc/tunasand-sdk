@@ -1,6 +1,6 @@
 import type * as Gen from '../gen/app/types.gen.ts';
 import type { Immutable } from '../internal/immutable.ts';
-import { operations } from './operations.ts';
+import { operations, type SiteCallName, type SiteOperationInput, type SiteOperationOutput } from './operations.ts';
 
 /* 公開の SDK のエントリポイント site/resources: サイトの資源（同意した database と storage、期限つきの値、トークン）と、成果物の静的ファイルの読み取りのクライアント
    プロジェクトの公開中のファイルは、公開の API（delivery の createDeliveryClient の file）で読む
@@ -21,13 +21,8 @@ export type SiteValueWritten = Immutable<Gen.SiteValueWritten>;
 /** 画像の変換の指定（配信の URL のクエリ。rect は元の画像の切り抜きの画素） */
 type ImageParams = Immutable<Gen.ImageParams>;
 
-/** 資源の操作の名前（文書の SiteOperationCall） */
-type SiteOperationName = Gen.SiteOperationCall['name'];
-type SiteOperationInput<N extends SiteOperationName> = Immutable<Extract<Gen.SiteOperationCall, { name: N }>['input']>;
-type SiteOperationOutput<N extends SiteOperationName> = Immutable<Extract<Gen.SiteOperationResult, { name: N }>['result']>;
-
-const call = <N extends SiteOperationName>(name: N, input: SiteOperationInput<N>): Promise<SiteOperationOutput<N>> => operations().call(name, input) as Promise<SiteOperationOutput<N>>;
-const open = <N extends SiteOperationName>(name: N, input: SiteOperationInput<N>): Promise<Response> => operations().open(name, input);
+const call = <N extends SiteCallName>(name: N, input: SiteOperationInput<N>): Promise<SiteOperationOutput<N>> => operations().call(name, input);
+const open = <N extends Gen.SiteOperationCall['name']>(name: N, input: SiteOperationInput<N>): Promise<Response> => operations().open(name, input);
 
 /** 1つの文の結果（失敗はバッチと同じ値） */
 export type SiteQueryResult = Readonly<{ rows: readonly SiteRow[] }> | Exclude<SiteBatchResult, Readonly<{ results: unknown }>>;
