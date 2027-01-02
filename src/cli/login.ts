@@ -8,6 +8,7 @@ import {
   createOrganizationApp,
   createOrganizationAppUpload,
   createOrganizationAppVersion,
+  createOrganizationPort,
   createOrganizationTemplate,
   createProject,
   deleteOrganizationAppConnectionClient,
@@ -32,6 +33,7 @@ import { ORGANIZATION_KEY_ALG, sendEach, signOrganizationJwt, signPublishJwt } f
 import { APP_DIST } from './app.ts';
 import { readArtifact } from './artifact/artifact.ts';
 import { manifestWithoutSchema } from './artifact/manifest.ts';
+import { portDocumentOf, portFileOf } from './port.ts';
 import { templateDocumentOf, templateFileOf } from './template.ts';
 import { CLI_VERSION } from '../internal/accountClient.ts';
 import { envFileEntries } from './credentials.ts';
@@ -53,6 +55,7 @@ import { appKeyClientOf, type CliSession, cliSessionOf, type ConsoleClient, cons
      CI の資格は TUNASAND_PUBLISH_KEY の秘密鍵の JWK: 組織の公開の鍵（ML-DSA-65、組織の JWT。登録もできる）か、アプリの公開の鍵（tunasand site keygen、アプリの JWT。--app はアプリの ID）
      テンプレートのディレクトリ（--dir に template.json がある）は、文書の形を確かめてから組織のテンプレートの公開の経路へ送る（資格は login か組織の公開の鍵）
      出力は ID、slug、版と、最新と同じ文書なら unchanged。--json は1行の JSON（id、slug、version、published）
+     ポートのディレクトリ（--dir に port.json がある）も同じ形で、組織のポートの公開の経路へ送る。出力は ID、slug、メジャー、リビジョン。--json は1行の JSON（id、slug、major、revision、published）
    - --org は組織の ID（UUID）かスラッグ（org list の組織から引く）。なければ TUNASAND_ORG。公開の鍵の資格は ID だけ
    - app secret list|set|delete: アプリの持ち主の秘密値（--app はアプリの ID か名前空間）。set の値は環境変数か --env-file の .env から読む
      set と delete は tunasand login の本人の確認から10分の間だけ通る。list --env-file は .env の値の末尾が登録の末尾と同じキーを並べる
@@ -65,7 +68,7 @@ const LOGIN_WAIT_MS = 600_000;
 
 const MESSAGES = {
   usage:
-    'usage: tunasand login [--console <url>] [--no-browser] | logout | whoami | org <list|create --name <name> --slug <slug>> | project <list|create --org <id> --slug <slug> --name <name> [--apps <a,b>]|use <id>> | app <list --org <id>|register --org <id> [--app-name <name>] [--ui <dir>] <tunasand-app.json>> | publish [--org <id>] [--app <id|name>] [--dir <app|template>] [--artifact <dir>] [--json] [<tunasand-app.json>] | app secret <list --org <id> --app <id|name> [--env-file <file>]|set --org <id> --app <id|name> --name publisher:<key> --mode <live|sandbox> --from-env <name> [--public-value-from-env <name>] [--env-file <file>]|set --org <id> --app <id|name> --name connection:<kind> --client-id-from-env <name> --client-secret-from-env <name> [--env-file <file>]|delete --org <id> --app <id|name> --name <name> [--mode <mode>]>',
+    'usage: tunasand login [--console <url>] [--no-browser] | logout | whoami | org <list|create --name <name> --slug <slug>> | project <list|create --org <id> --slug <slug> --name <name> [--apps <a,b>]|use <id>> | app <list --org <id>|register --org <id> [--app-name <name>] [--ui <dir>] <tunasand-app.json>> | publish [--org <id>] [--app <id|name>] [--dir <app|template|port>] [--artifact <dir>] [--json] [<tunasand-app.json>] | app secret <list --org <id> --app <id|name> [--env-file <file>]|set --org <id> --app <id|name> --name publisher:<key> --mode <live|sandbox> --from-env <name> [--public-value-from-env <name>] [--env-file <file>]|set --org <id> --app <id|name> --name connection:<kind> --client-id-from-env <name> --client-secret-from-env <name> [--env-file <file>]|delete --org <id> --app <id|name> --name <name> [--mode <mode>]>',
   open: (url: string) => `open: ${url}`,
   waiting: 'waiting: ブラウザーで「許可する」を押す',
   loggedIn: (console: string, store: string) => `logged_in: ${console}（保存先 ${store}）`,
@@ -84,9 +87,11 @@ const MESSAGES = {
   appNotFound: (ref: string) => `not_found: ${ref}（tunasand app list）`,
   appNameMissing: (file: string) => `app_name_missing: ${file}（tunasand build か --app）`,
   appIdRequired: 'app_id_required: アプリの公開の鍵の --app はアプリの ID',
-  organizationKeyRequired: 'organization_key_required: テンプレートの公開の鍵は組織の公開の鍵',
+  organizationKeyRequired: (kind: string) => `organization_key_required: ${kind}の公開の鍵は組織の公開の鍵`,
   templateUnreadable: (file: string) => `template_unreadable: ${file}`,
-  templateProblem: (file: string, path: string, message: string) => `${file}: ${path} (${message})`,
+  documentProblem: (file: string, path: string, message: string) => `${file}: ${path} (${message})`,
+  portUnreadable: (file: string) => `port_unreadable: ${file}`,
+  portPublished: (id: string, slug: string, major: number, revision: number, published: boolean) => `${published ? 'published' : 'unchanged'}: ${id} ${slug} major ${major} revision ${revision}`,
   templatePublished: (id: string, slug: string, version: number, published: boolean) => `${published ? 'published' : 'unchanged'}: ${id} ${slug} version ${version}`,
   orgIdRequired: 'org_id_required: 公開の鍵の --org は組織の ID',
   orgNotFound: (ref: string) => `not_found: ${ref}（tunasand org list）`,
@@ -287,7 +292,7 @@ async function publishTemplate({ api: client }: ConsoleClient, organization: str
   const read = await templateDocumentOf(file);
   if ('unreadable' in read) return (terminal.error(MESSAGES.templateUnreadable(file)), LOGIN_EXIT_CODES.failed);
   if ('problems' in read) {
-    for (const p of read.problems) terminal.error(MESSAGES.templateProblem(file, p.path, p.message));
+    for (const p of read.problems) terminal.error(MESSAGES.documentProblem(file, p.path, p.message));
     return LOGIN_EXIT_CODES.failed;
   }
   const saved = await createOrganizationTemplate({ client, path: { organization }, body: read.document });
@@ -295,14 +300,27 @@ async function publishTemplate({ api: client }: ConsoleClient, organization: str
   return LOGIN_EXIT_CODES.ok;
 }
 
-/** 公開の資格（鍵がなければ login の資格。組織の公開の鍵は組織の JWT、アプリの公開の鍵は app のアプリの JWT。app が null のテンプレートは組織の鍵だけ） */
-function publishClientOf(session: CliSession, env: Env, options: Options, org: string, app: string | null, fetcher: typeof fetch): ConsoleClient | Readonly<{ error: string }> {
+/** ポートの文書を組織のポートの公開の経路へ送る（形の合わない文書は送らない） */
+async function publishPort({ api: client }: ConsoleClient, organization: string, file: string, json: boolean): Promise<number> {
+  const read = await portDocumentOf(file);
+  if ('unreadable' in read) return (terminal.error(MESSAGES.portUnreadable(file)), LOGIN_EXIT_CODES.failed);
+  if ('problems' in read) {
+    for (const p of read.problems) terminal.error(MESSAGES.documentProblem(file, p.path, p.message));
+    return LOGIN_EXIT_CODES.failed;
+  }
+  const saved = await createOrganizationPort({ client, path: { organization }, body: read.document });
+  terminal.out(json ? JSON.stringify({ id: saved.id, slug: saved.slug, major: saved.major, revision: saved.revision, published: saved.published }) : MESSAGES.portPublished(saved.id, saved.slug, saved.major, saved.revision, saved.published));
+  return LOGIN_EXIT_CODES.ok;
+}
+
+/** 公開の資格（鍵がなければ login の資格。組織の公開の鍵は組織の JWT、アプリの公開の鍵は app のアプリの JWT。app が文書の名前のテンプレートとポートは組織の鍵だけ） */
+function publishClientOf(session: CliSession, env: Env, options: Options, org: string, app: string | Readonly<{ document: string }>, fetcher: typeof fetch): ConsoleClient | Readonly<{ error: string }> {
   const secret = env.TUNASAND_PUBLISH_KEY;
   if (!secret) return session;
   const key: JsonWebKey = JSON.parse(secret);
   const keyed = (jwt: (audience: string) => Promise<string>) => appKeyClientOf(consoleOriginOf(options.console, env), jwt, fetcher, userAgentOf(CLI_VERSION.value));
   if (key.alg === ORGANIZATION_KEY_ALG) return keyed((audience) => signOrganizationJwt(key, org, audience));
-  if (app === null) return { error: MESSAGES.organizationKeyRequired };
+  if (typeof app !== 'string') return { error: MESSAGES.organizationKeyRequired(app.document) };
   if (!isUuid(app)) return { error: MESSAGES.appIdRequired };
   return keyed((audience) => signPublishJwt(key, app, audience));
 }
@@ -427,9 +445,15 @@ export async function runLoginCli(area: string, argv: readonly string[], env: En
     if (area === 'publish' && org) {
       const template = templateFileOf(resolve(options.dir || '.'));
       if (template) {
-        const client = publishClientOf(session, env, options, org, null, fetcher);
+        const client = publishClientOf(session, env, options, org, { document: 'テンプレート' }, fetcher);
         if ('error' in client) return (terminal.error(client.error), LOGIN_EXIT_CODES.failed);
         return await publishTemplate(client, org, template, options.json === 'true');
+      }
+      const port = portFileOf(resolve(options.dir || '.'));
+      if (port) {
+        const client = publishClientOf(session, env, options, org, { document: 'ポート' }, fetcher);
+        if ('error' in client) return (terminal.error(client.error), LOGIN_EXIT_CODES.failed);
+        return await publishPort(client, org, port, options.json === 'true');
       }
       const input = publishInputOf(options, positional[0]);
       const ref = options.app || input.name;

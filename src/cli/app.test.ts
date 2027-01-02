@@ -30,6 +30,18 @@ export default server;
 const appFiles = (manifest: unknown, routes?: string) => ({ 'src/index.ts': declarationOf(manifest, routes), 'src/hosted.ts': hostedOf(routes ? HANDLERS : '') });
 /** テンプレートの文書（公開の経路の本文の形） */
 const TEMPLATE = { id: '1f48896a-ab43-4d20-9175-7902599a0c9f', slug: 'standard', version: 2, name: '基本の構成', description: '標準の機能だけで始めます。', apps: { 'tunasand:forms': {} } };
+/** ポートの文書（公開の経路の本文の形。操作の使用量 usage と提供の meters を含む） */
+const PORT = {
+  id: '7c1b6d2e-3f4a-4b5c-8d9e-0a1b2c3d4e5f', slug: 'transcribe', major: 1, kind: 'operation',
+  operations: {
+    transcribe: {
+      args: [{ name: 'audio', schema: { type: 'string' } }], result: { type: 'object', properties: { text: { type: 'string' } } }, mode: 'sync',
+      usage: [{ id: '0a6f0b1c-2d3e-4f50-8a9b-1c2d3e4f5a6b', slug: 'audio_minutes', unit: 'minutes', kind: 'event', amount: { from: 'input', pointer: '/audio/minutes' }, dimensions: [{ key: 'model', from: 'input', pointer: '/model' }, { key: 'provider', from: 'provider' }], rated: true }],
+    },
+  },
+  provide: { meters: [{ usage: 'audio_minutes', dimensions: ['model'] }] },
+  ja: { label: '文字起こし', operations: { transcribe: '文字起こし' }, usage: { audio_minutes: '音声の分' } },
+};
 const SCREENS = `import { startRemoteScreens } from '@tunasand/sdk/app/screen';
 void startRemoteScreens({ 'page:home': () => null });
 `;
@@ -223,6 +235,38 @@ describe('tunasand check', () => {
     put({ 'template.json': '{' });
     expect(await check()).toBe(1);
     expect(lines).toEqual([`template_unreadable: ${file}`]);
+  });
+
+  it('port.jsonのあるディレクトリは、dist/なしで文書の形だけを検査して通すこと', async () => {
+    put({ 'port.json': JSON.stringify(PORT) });
+    expect(await check()).toBe(0);
+    expect(lines).toEqual([`checked: ${join(dir, 'port.json')}`]);
+  });
+
+  it('形の違うポートの文書を箇所つきで拒み、読めない文書はport_unreadableで止まること', async () => {
+    const file = join(dir, 'port.json');
+    const dimension = { key: 'k', from: 'input', pointer: '/k' };
+    const [usage] = PORT.operations.transcribe.usage;
+    const operations = { transcribe: { ...PORT.operations.transcribe, usage: [{ ...usage, unit: 'seconds', dimensions: Array.from({ length: 5 }, () => dimension) }] } };
+    put({ 'port.json': JSON.stringify({ ...PORT, operations, provide: { meters: [{ usage: 'audio_minutes' }] }, major: 0, extra: true }) });
+    expect(await check()).toBe(2);
+    expect(lines).toEqual(expect.arrayContaining([
+      expect.stringContaining(`${file}: /extra (additionalProperties`),
+      expect.stringContaining(`${file}: /major (minimum`),
+      expect.stringContaining(`${file}: /operations/transcribe/usage/0/unit (enum`),
+      expect.stringContaining(`${file}: /operations/transcribe/usage/0/dimensions (maxItems`),
+      expect.stringContaining(`${file}: /provide/meters/0 (required`),
+    ]));
+    lines.length = 0;
+    put({ 'port.json': '{' });
+    expect(await check()).toBe(1);
+    expect(lines).toEqual([`port_unreadable: ${file}`]);
+  });
+
+  it('port.jsonのあるディレクトリでも--manifestは、そのマニフェストだけを検査すること', async () => {
+    put({ 'port.json': JSON.stringify(PORT), 'site/tunasand-app.json': JSON.stringify({ manifest_version: 1, runtime: 'hosted', ja: { label: 'サイト' } }) });
+    expect(await check('--manifest', join(dir, 'site', 'tunasand-app.json'))).toBe(0);
+    expect(lines).toEqual([`checked: ${join(dir, 'site', 'tunasand-app.json')}`]);
   });
 
   it.each([[['--unknown', 'x']], [['--dir']], [['--dir', 'a', '--dir', 'b']]])('引数 %j は使い方を出して終わること', async (argv) => {

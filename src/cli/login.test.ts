@@ -23,6 +23,19 @@ const listed = (names: readonly string[]) => ({ data: names.map((name) => ({ id:
 /** テンプレートの文書 */
 const TEMPLATE = { id: '1f48896a-ab43-4d20-9175-7902599a0c9f', slug: 'standard', version: 2, name: '基本の構成', description: '標準の機能だけで始めます。', apps: { 'tunasand:forms': {} } };
 
+/** ポートの文書 */
+const PORT = {
+  id: '7c1b6d2e-3f4a-4b5c-8d9e-0a1b2c3d4e5f', slug: 'transcribe', major: 1, kind: 'operation',
+  operations: {
+    transcribe: {
+      args: [{ name: 'audio', schema: { type: 'string' } }], result: { type: 'object', properties: { text: { type: 'string' } } }, mode: 'sync',
+      usage: [{ id: '0a6f0b1c-2d3e-4f50-8a9b-1c2d3e4f5a6b', slug: 'audio_minutes', unit: 'minutes', kind: 'event', amount: { from: 'input', pointer: '/audio/minutes' }, dimensions: [{ key: 'model', from: 'input', pointer: '/model' }], rated: true }],
+    },
+  },
+  provide: { meters: [{ usage: 'audio_minutes', dimensions: ['model'] }] },
+  ja: { label: '文字起こし', operations: { transcribe: '文字起こし' }, usage: { audio_minutes: '音声の分' } },
+};
+
 const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -248,6 +261,47 @@ describe('tunasand app', () => {
     expect(await runLoginCli('publish', ['--dir', dir], { TUNASAND_PUBLISH_KEY: appKey, TUNASAND_CONSOLE_URL: CONSOLE, TUNASAND_ORG: ORG }, fetcher)).toBe(1);
     expect(fetcher).not.toHaveBeenCalled();
     expect(error.mock.calls.map(([line]) => String(line))).toEqual([`${join(dir, 'template.json')}: /version (minimum: must be >= 1)`, 'organization_key_required: テンプレートの公開の鍵は組織の公開の鍵']);
+    error.mockRestore();
+  });
+
+  it('publish はポートのディレクトリの port.json を組織のポートの経路へ1回ずつ送り、--json は応答の revision と published を出すこと', async () => {
+    const { dir, env } = signedInEnv();
+    const port = join(dir, 'transcribe');
+    mkdirSync(port);
+    writeFileSync(join(port, 'port.json'), JSON.stringify(PORT));
+    const sent: [string, string, unknown][] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      sent.push([init.method!, url, JSON.parse(String(init.body))]);
+      return Response.json({ id: PORT.id, slug: PORT.slug, major: PORT.major, revision: 3, published: sent.length === 1 }, { status: 201 });
+    }) as typeof fetch;
+    const out = vi.spyOn(terminal, 'out').mockImplementation(() => {});
+    expect(await runLoginCli('publish', ['--org', ORG, '--dir', port, '--json'], env, fetcher)).toBe(0);
+    expect(await runLoginCli('publish', ['--dir', port], { ...env, TUNASAND_ORG: ORG }, fetcher)).toBe(0);
+    expect(sent).toEqual([
+      ['POST', `${CONSOLE}${API_BASE}/organizations/${ORG}/ports`, PORT],
+      ['POST', `${CONSOLE}${API_BASE}/organizations/${ORG}/ports`, PORT],
+    ]);
+    expect(out.mock.calls.map(([line]) => line)).toEqual([
+      JSON.stringify({ id: PORT.id, slug: 'transcribe', major: 1, revision: 3, published: true }),
+      `unchanged: ${PORT.id} transcribe major 1 revision 3`,
+    ]);
+    out.mockRestore();
+  });
+
+  it('publish は形の違うポートの文書と、アプリの公開の鍵のポートを送らずに失敗すること', async () => {
+    const { dir, env } = signedInEnv();
+    const dimension = { key: 'k', from: 'input', pointer: '/k' };
+    const [usage] = PORT.operations.transcribe.usage;
+    const operations = { transcribe: { ...PORT.operations.transcribe, usage: [{ ...usage, dimensions: Array.from({ length: 5 }, () => dimension) }] } };
+    writeFileSync(join(dir, 'port.json'), JSON.stringify({ ...PORT, operations }));
+    const fetcher = vi.fn() as unknown as typeof fetch;
+    const error = vi.spyOn(terminal, 'error').mockImplementation(() => {});
+    expect(await runLoginCli('publish', ['--org', ORG, '--dir', dir], env, fetcher)).toBe(1);
+    writeFileSync(join(dir, 'port.json'), JSON.stringify(PORT));
+    const appKey = JSON.stringify({ kty: 'EC', crv: 'P-256', alg: 'ES256' });
+    expect(await runLoginCli('publish', ['--dir', dir], { TUNASAND_PUBLISH_KEY: appKey, TUNASAND_CONSOLE_URL: CONSOLE, TUNASAND_ORG: ORG }, fetcher)).toBe(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(error.mock.calls.map(([line]) => String(line))).toEqual([`${join(dir, 'port.json')}: /operations/transcribe/usage/0/dimensions (maxItems: must NOT have more than 4 items)`, 'organization_key_required: ポートの公開の鍵は組織の公開の鍵']);
     error.mockRestore();
   });
 });
